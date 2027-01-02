@@ -1,14 +1,29 @@
+import { cubic } from '../../surfaces/pages';
 import { hash4 } from '../../surfaces/core.ts';
+
+export const meanFour = (a: number, b: number, c: number, d: number) => (a + b + c + d) / 4;
 
 export class Tile {
   n: number; dx: number; lv: Float32Array[]; wrap: boolean;
-  constructor(h: Float32Array, n: number, dx: number, wrap = true) {
+  constructor(h: Float32Array, n: number, dx: number, wrap = true, reduce = meanFour) {
     this.n = n; this.dx = dx; this.wrap = wrap; this.lv = [h];
-    for (let m = n; m > 4; m >>= 1) { const a = this.lv.at(-1)!, k = m >> 1, b = new Float32Array(k * k); for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) b[y * k + x] = (a[2 * y * m + 2 * x]! + a[2 * y * m + 2 * x + 1]! + a[(2 * y + 1) * m + 2 * x]! + a[(2 * y + 1) * m + 2 * x + 1]!) / 4; this.lv.push(b); }
+    for (let side = n; side > 1; side >>= 1) {
+      const fine = this.lv.at(-1)!;
+      const half = side >> 1, coarse = new Float32Array(half * half);
+      for (let y = 0; y < half; y++) for (let x = 0; x < half; x++) {
+        const first = 2 * y * side + 2 * x;
+        coarse[y * half + x] = reduce(fine[first]!, fine[first + 1]!, fine[first + side]!, fine[first + side + 1]!);
+      }
+      this.lv.push(coarse);
+    }
   }
   at(x: number, y: number, fp: number): number {
-    const l = Math.max(0, Math.min(this.lv.length - 1.001, Math.log2(fp / this.dx))), i = l | 0, t = l - i;
-    if (fp < this.dx * 0.6) return this.cubic(x, y); const a = this.lin(x, y, i); return t < 0.02 ? a : a * (1 - t) + t * this.lin(x, y, i + 1);
+    if (fp < this.dx * 0.6) return this.cubic(x, y);
+    const level = Math.max(0, Math.min(this.lv.length - 1, Math.log2(fp / this.dx)));
+    const fine = Math.floor(level), between = level - fine;
+    if (fine === this.lv.length - 1) return this.lv[fine]![0]!;
+    const height = this.lin(x, y, fine);
+    return between === 0 ? height : height + between * (this.lin(x, y, fine + 1) - height);
   }
   lin(x: number, y: number, l: number): number {
     const n = this.n >> l, k = 1 / (this.dx * (1 << l)), a = this.lv[l]!, u = x * k - 0.5, v = y * k - 0.5, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, m = n - 1;
@@ -17,7 +32,7 @@ export class Tile {
   private w(i: number, m: number) { return this.wrap ? i & m : i < 0 ? 0 : i > m ? m : i; }
   cubic(x: number, y: number): number {
     const n = this.n, m = n - 1, a = this.lv[0]!, u = x / this.dx - 0.5, v = y / this.dx - 0.5, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j;
-    const X0 = f * (-0.5 + f * (1 - 0.5 * f)), X1 = 1 + f * f * (-2.5 + 1.5 * f), X2 = f * (0.5 + f * (2 - 1.5 * f)), X3 = f * f * (-0.5 + 0.5 * f), Y0 = g * (-0.5 + g * (1 - 0.5 * g)), Y1 = 1 + g * g * (-2.5 + 1.5 * g), Y2 = g * (0.5 + g * (2 - 1.5 * g)), Y3 = g * g * (-0.5 + 0.5 * g);
+    const [X0, X1, X2, X3] = cubic(f), [Y0, Y1, Y2, Y3] = cubic(g);
     const a0 = this.w(i - 1, m), a1 = this.w(i, m), a2 = this.w(i + 1, m), a3 = this.w(i + 2, m); let s = 0;
     for (let q = 0; q < 4; q++) { const r = this.w(j - 1 + q, m) * n; s += (q === 0 ? Y0 : q === 1 ? Y1 : q === 2 ? Y2 : Y3) * (X0 * a[r + a0]! + X1 * a[r + a1]! + X2 * a[r + a2]! + X3 * a[r + a3]!); } return s;
   }

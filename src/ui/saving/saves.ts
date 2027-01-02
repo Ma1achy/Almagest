@@ -3,6 +3,7 @@ import type { ChangeShelf } from '../../names/change/shelf';
 import type { Snapshot } from '../../names/change/log';
 import type { SaveFault } from '../../names/saving/fault';
 import { commonIn } from '../../universe/common';
+import { filterSavingChanges, stepsFromItems } from '../../session/saving/history';
 import { toFile, type Made, type ReadFile, type Universes } from '../universe/list';
 
 export interface SaveDoors { readonly shelf: Universes; changeShelf(): Promise<ChangeShelf> }
@@ -62,7 +63,9 @@ export async function takeSave(doors: SaveDoors, read: ReadFile, id = doors.shel
   const listed = shelf.put(made);
   if (!listed.ok) return listed;
   const changes = await doors.changeShelf(), store = storeOf(changes, made);
-  const planted = await changes.plant(store, async () => succeeded({ v: 1 as const, world: made.world ?? store.world, items: [...list, ...tiles], undo: [], redo: [] }));
+  const { valid } = filterSavingChanges(list);
+  const items = [...valid, ...tiles];
+  const planted = await changes.plant(store, async () => succeeded({ v: 1 as const, world: made.world ?? store.world, items, undo: stepsFromItems(items), redo: [] }));
   if (!planted.ok) return planted;
   return succeeded(made);
 }

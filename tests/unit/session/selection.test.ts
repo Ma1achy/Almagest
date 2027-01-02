@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../src/engine/render/camera/flight/state';
-import { FlatFirstStars, FlatStars } from '../../../src/engine/render/debug-picture/stars';
+import { FlatFirstStars, FlatStars } from '../../../src/engine/render/debug-picture/points/stars';
 import type { StarSelection } from '../../../src/engine/render/star-life/level';
 import { DEBUG } from '../../../src/engine/run/config/debug-overlay';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as stride } from '../../../src/makers/cosmos/galaxy/types';
 import { BareSelection } from '../../../src/session/selection';
 import { flightFrames } from '../../../src/universe/time/scene-frames';
 import { openWeb } from '../engine/render/web/open';
@@ -24,7 +24,7 @@ function fixture() {
     base: { baseStars: new Float32Array() }, data: {}, dynamic: new Float32Array(3 * stride).fill(7),
   });
   const addressed = {
-    galaxy: { address }, radiusPx: 100, stars, stats: { dynamicPrimCount: 1, splatsChanged: true },
+    galaxy: { address }, radiusPx: 100, stars, stats: { dynamicPrimCount: 1, pointsChanged: true },
   } as StarSelection['open'][number];
   const wider = {
     galaxy: { address: 'neighbour' }, radiusPx: 200, stars: new FlatFirstStars(new Float32Array()),
@@ -46,9 +46,9 @@ it('sends changed rows from the addressed galaxy when the worker wakes a still v
   const { selection, request, addressed, wider, stars } = fixture();
   wider.stats = addressed.stats;
   selection.answer({ ...request, viewChanged: true });
-  addressed.stats = { ...addressed.stats!, dynamicPrimCount: 2, splatsChanged: true };
+  addressed.stats = { ...addressed.stats!, dynamicPrimCount: 2, pointsChanged: true };
   const answer = selection.answer({ ...request, viewChanged: false, wake: true });
   expect(answer.result.dynamic).toEqual(stars.dynamic.slice(0, 2 * stride));
-  addressed.stats.splatsChanged = false;
+  addressed.stats.pointsChanged = false;
   expect(selection.answer({ ...request, viewChanged: false, wake: true }).result.dynamic).toBeUndefined();
 });

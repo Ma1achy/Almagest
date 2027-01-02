@@ -23,10 +23,10 @@ vi.mock('../../../../src/session/web/reach', async original => ({
 }));
 
 vi.mock('../../../../src/session/workers/crew', async original => {
-  const actual = await original<typeof import('../../../../src/session/workers/crew')>(), { pageCrew } = actual;
+  const actual = await original<typeof import('../../../../src/session/workers/crew')>();
   const { FlatBodies } = await import('../../../../src/session/bodies');
-  return { ...actual, pageCrew: (wake: Parameters<typeof pageCrew>[0]) => ({
-    ...pageCrew(wake), ground: new FlatBodies(() => {}, () => ({ ask() {}, stop() {} })),
+  return { ...actual, pageCrew: (wake: Parameters<typeof actual.pageCrew>[0]) => ({
+    ...actual.pageCrew(wake), ground: async () => new FlatBodies(() => {}, () => ({ ask() {}, stop() {} })),
   }) };
 });
 
@@ -43,9 +43,13 @@ it('keeps the eye and drawn galaxy together through play, a jump and a return', 
   vi.stubGlobal('reportError', (cause: unknown) => { faults.push(cause); });
   await import('../../../../src/session/workers/crew');
   const { session, turn } = await visit(destination);
+  session.debug.system = 'bare';
   const flat = session.flat!;
   const until = async (ready: () => boolean) => {
-    for (let i = 0; i < 240 && !ready(); i++) await turn();
+    for (let i = 0; i < 240 && !ready(); i++) {
+      await turn();
+      if (flat.numbers.requests === flat.numbers.replies) await vi.dynamicImportSettled();
+    }
     expect(faults).toEqual([]);
     if (!ready()) {
       const reading = flat.answer?.reading;
@@ -120,7 +124,7 @@ it('keeps the eye and drawn galaxy together through play, a jump and a return', 
     const ground = travel.grounded[0]!;
     travel.stars.keep(ground.id);
     const solid = travel.flightFrames().solid!.find(body => body.frame.id.endsWith('/' + ground.id))!;
-    const rows = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const rows = [-1, 0, 0, 0, 1, 0, 0, 0, 1];
     const local = async (frame: typeof system, offset: Vec3, name: string) => {
       travel.put({ at: offset, rows }, frame);
       expect(eye().frame.id, name).toBe(frame.id);
@@ -178,6 +182,6 @@ it('keeps the last place when the catalogue cannot place a galaxy and recovers o
   expect(missing.request).toBe(request);
   galaxies.useEpoch(now);
   const back = galaxyPicture(galaxies, { ...request, time: 0n });
-  expect(valueOf(back.time).frame).toEqual(opened.frames.scene);
+  expect(valueOf(back.time!).frame).toEqual(opened.frames.scene);
   expect(back.request.frames).toBe(opened.frames);
 });

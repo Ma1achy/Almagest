@@ -30,11 +30,9 @@ import {
 import { aggregateChildrenGives, decomposeSystemChildren } from '../levels';
 import type {
   StarCoronaRecord,
-  SwarmRecord,
-  TownRecord,
   Vec3,
-  WorldDayNightRecord,
 } from '../records';
+import { withNightCityPower, type EmitterRecord } from './emit';
 import { sourcesForPlace } from '../sources/place';
 import type { PlaceSourcesQuery } from '../sources/records';
 
@@ -284,9 +282,9 @@ export function lifeWebFeed(
 export function civilisationsFeed(input: {
   readonly systemAddress: string;
   readonly star: StarCoronaRecord;
-  readonly worlds: readonly WorldDayNightRecord[];
-  readonly swarm?: SwarmRecord;
-  readonly towns?: readonly TownRecord[];
+  readonly worlds: readonly EmitterRecord[];
+  readonly swarm?: EmitterRecord;
+  readonly towns?: readonly EmitterRecord[];
   readonly observerDistanceM: number;
   readonly observerMoment: Moment;
 }): Result<CivilisationObservableReading, LightFault> {
@@ -303,7 +301,7 @@ export function civilisationsFeed(input: {
   ];
   const bareChildren = decomposeSystemChildren({
     star: input.star,
-    worlds: input.worlds.map(w => ({ ...w, nightCityPowerW: 0 })),
+    worlds: input.worlds.map(w => withNightCityPower(w, 0)),
   });
 
   const twelveBandWatts = {} as Record<BandId12, number>;
@@ -334,9 +332,20 @@ export function civilisationsFeed(input: {
   }
 
   let nightLightsWatts = 0;
-  for (const w of input.worlds) nightLightsWatts += w.nightCityPowerW ?? 0;
+  for (const w of input.worlds) {
+    for (const layer of w.surfaces ?? []) {
+      if (layer.name === 'Nightside settlement lights') nightLightsWatts += layer.powerDrivenW ?? 0;
+    }
+  }
   for (const t of input.towns ?? []) {
-    nightLightsWatts += t.population * (t.powerPerPersonW ?? 2500) * (t.nightLightingShare ?? 0.015);
+    for (const layer of t.surfaces ?? []) {
+      if (layer.name === 'Street and window lighting') nightLightsWatts += layer.powerDrivenW ?? 0;
+    }
+    for (const group of t.excitedGroups ?? []) {
+      if (group.name === 'Street and window lighting peaks') {
+        for (const band of group.bands) nightLightsWatts += band.watts ?? 0;
+      }
+    }
   }
 
   const beaconBand = bandAroundUm(lightSpeedUmS / H21.nu, 1e-4, 'water-hole-21cm');

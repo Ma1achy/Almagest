@@ -1,7 +1,7 @@
-import { mat3ToQuat } from '../../../core/physics/frames/rotation';
+import { quatToRowMajorCam } from '../../../core/physics/frames/rotation';
 import { USUAL_UNIVERSE } from '../../../core/random/universe';
 import { attempt, failed, succeeded, type Result } from '../../../core/result';
-import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, type CameraState } from '../../../engine/render/camera/flight/state';
+import { cameraEye, cameraFocalPx, cameraQuaternion, defaultCamera, type CameraState } from '../../../engine/render/camera/flight/state';
 import { HOME } from '../../../universe/address/home';
 import { placeKey, placeParts } from '../../../universe/address/place-key';
 import { commonIn, setCommon, type Settings } from '../../../universe/common';
@@ -54,7 +54,15 @@ export function sceneFromAddress(address: string | null | undefined): PlaceRecor
 
 export function addressFromSave(save: UniverseSave): string {
   const state = save.view?.state;
-  if (state && placeParts(state).ok) return state;
+  if (state) {
+    const direct = placeParts(state);
+    if (direct.ok && parseGalaxyAddress(direct.value.galaxy)) return state;
+    const saved = attempt(() => (JSON.parse(state) as { address?: unknown } | null)?.address, () => ({ kind: 'damaged camera state' }));
+    if (saved.ok && typeof saved.value === 'string') {
+      const place = placeParts(saved.value);
+      if (place.ok && parseGalaxyAddress(place.value.galaxy)) return saved.value;
+    }
+  }
   const scene = save.view?.scene;
   if (scene && 'galaxy' in scene) {
     const galaxy = galaxyKey(scene.galaxy);
@@ -64,19 +72,15 @@ export function addressFromSave(save: UniverseSave): string {
 }
 
 export function cameraToPlace(camera: CameraState, about?: string): PlaceCamera {
-  const rotation = cameraRotationMatrix(camera);
-  const mirror = camera.winding < 0;
-  if (mirror) for (const index of [0, 3, 6]) rotation[index] = -rotation[index]!;
   const orbit = (camera.mode ?? 'orbit') === 'orbit';
   const fov = Math.min(179, Math.max(0.01, 2 * DEG * Math.atan(camera.height / 2 / (cameraFocalPx(camera) * (camera.digitalZoom ?? 1)))));
   const place = camera.mode === 'fly' && camera.place ? camera.place.at : undefined;
   return {
     ...(place ? { frame: place.frame.id, cell: [...place.cell] as Vector3, offset: [...place.offset] as Vector3 } : { offset: [...cameraEye(camera)] as Vector3 }),
-    turn: mat3ToQuat(rotation),
+    turn: cameraQuaternion(camera),
     fov,
     mode: orbit ? 'orbit' : 'fly',
     ...(camera.freeZeroGFly ? { level: true } : {}),
-    ...(mirror ? { mirror: true } : {}),
     ...(about !== undefined ? { about } : {}),
     ...(orbit ? { pivot: [...camera.panGal] as Vector3 } : {}),
   };
@@ -86,10 +90,9 @@ export function placeToCamera(place: PlaceCamera, widthPx = 1280, heightPx = 720
   const cam: CameraState = {
     ...defaultCamera(widthPx, heightPx),
     freeZeroGFly: !!place.level,
-    winding: place.mirror ? -1 : 1,
   };
   const focalPx = heightPx / 2 / Math.tan(place.fov * Math.PI / 360);
-  const rotation = cameraRotationMatrix({ ...defaultCamera(2, 2), mode: 'fly', flyQuat: place.turn, winding: 1 });
+  const rotation = quatToRowMajorCam(place.turn);
   const eye = place.offset;
   const dist = place.pivot ? Math.hypot(eye[0] - place.pivot[0], eye[1] - place.pivot[1], eye[2] - place.pivot[2]) : 0;
   if (place.mode === 'orbit' && place.frame === undefined && place.pivot && dist > 0) {

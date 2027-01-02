@@ -21,7 +21,7 @@ import {
 import { featherSum, feathersAt } from '../flow/feathers';
 import { smoothstep01, type GalaxyStructureContext } from '../../../subsystems/disc-pattern';
 import { evalFlocculentResponse } from '../../../subsystems/disc/features';
-import { bins, turn, normalise } from './azimuth';
+import { bins, ringAngle, turn, normalise } from './azimuth';
 import { shield, cloudShare } from './shielding';
 import { spiralRing } from './spiral';
 import { distributeGas, compressGas } from './mixture';
@@ -83,12 +83,12 @@ export const barCalm = (ctx: GalaxyStructureContext, sceneR: number) =>
 export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, flow: BarFlow | null, n = bins, offset = 0) {
   const params = ringParameters(ctx, m, g, r, n, flow);
   const { sceneR, activity, barGate, local, compression, capture, structure, lane: width, wander, cell, holes, feathers } = params;
-  const barProfile = barRow(ctx, flow, sceneR, p.barMinimum);
+  const barProfile = barRow(ctx, flow, sceneR, p.barMinimum, ctx.hand);
   const W = new Float64Array(n), HI = new Float64Array(n), H2 = new Float64Array(n), lanes = new Float64Array(n), fragments = new Float64Array(n);
   const patch = new Float64Array(n), gates = new Float64Array(n), near = new Float64Array(n), hole = new Float64Array(n), patchy = new Float64Array(n);
   const calm = barCalm(ctx, sceneR);
   for (let i = 0; i < n; i++) {
-    const phi = turn * (i + .5) / n + offset, { shift, log, gate } = structureAt(structure, r, phi, cell);
+    const phi = ringAngle(i, n, offset, ctx.hand), { shift, log, gate } = structureAt(structure, r, phi, cell);
     const wandered = phi - wander * shift;
     patch[i] = calm * log;
     gates[i] = calm * gate;
@@ -101,7 +101,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     patchy[i] = patchGain(LANE_SIGMA, log, gate);
     lanes[i] = lane * compression * patchy[i]!;
     fragments[i] = 1 + 3 * Math.max(0, Math.min(1, ctx.params.flocc)) * fl ** 2;
-    W[i] = ringProfile(ctx, params, phi, fl, shock - 1) * (flow ? barWeight(barProfile, phi - ctx.barAngleRad, flow.density) : 1);
+    W[i] = ringProfile(ctx, params, phi, fl, shock - 1) * (flow ? barWeight(barProfile, ctx.hand * (phi - ctx.barAngleRad), flow.density) : 1);
   }
   const { hi, h2, cold } = distributeGas(m, g, r, params, ARM_SHARE, W, HI, H2, lanes, fragments);
   const bar = n > bins ? barLane(ctx, flow, sceneR, r, n, offset, !!g.ring, patchy) : { front: 0, lanes: W };

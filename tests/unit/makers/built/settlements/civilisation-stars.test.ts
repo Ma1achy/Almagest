@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { childOf, draw, inSpace } from '../../../../../src/core/random/chain';
-import { arrivalYears, buildWorldCivilisation, LIGHT_YEARS_PER_PC, MOST_REACH_PC, momentAtElapsedYears, politiesNear, spaceDistance3Pc, starAt, starSeenFrom, sumsByHolder, type Hold, type PolityScene, type SpacePoint3Pc, type StarAnswer, type StarsNear, type StarWorlds } from '../../../../../src/makers/built/settlements';
+import { arrivalYears, buildCivilisationFromRecord, LIGHT_YEARS_PER_PC, MOST_REACH_PC, momentAtElapsedYears, politiesNear, spaceDistance3Pc, starAt, starSeenFrom, sumsByHolder, type Hold, type PolityScene, type SpacePoint3Pc, type StarAnswer, type StarsNear, type StarWorlds } from '../../../../../src/makers/built/settlements';
 import { runSettlementsVerb } from '../../../../../src/engine/render/settlements';
 import { EARTH, WORLDS } from './civilisation-worlds';
 import { plainGround } from './settlement-ground';
@@ -104,8 +104,9 @@ describe('from afar', () => {
 
 it('a colony hands its people, date and craft to the towns of its world', () => {
   const colony = held.find(a => a.status === 'colony' && a.record)!, record = colony.record!;
-  const world = buildWorldCivilisation(record.causes, { peoplesRarity: 1 }, NOW, { forcePresent: true, peopleSeed: record.peopleSeed, originMoment: record.originMoment, baseRecord: record.baseRecord, development: { brings: new Set(['metal', 'electric', 'atom', 'orbit', 'system']) } }, { surfaceFactory: () => plainGround(), regionCount: 1, gridSize: 24, maxSitesPerRegion: 3 })!;
-  expect([world.record.peopleSeed, world.record.origin]).toEqual([record.peopleSeed, record.origin]);
+  const world = buildCivilisationFromRecord(record, NOW, undefined, { surfaceFactory: () => plainGround(), regionCount: 1, gridSize: 24, maxSitesPerRegion: 3 });
+  expect(world.record).toBe(record);
+  expect(world.record.origin).toBe('arrived');
   expect(MOST_REACH_PC).toBe(1000);
 });
 

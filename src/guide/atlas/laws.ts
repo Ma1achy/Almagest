@@ -5,7 +5,7 @@ import { hillFraction, rocheLimitM } from '../../core/physics/orbits/roche';
 import { solvents, liquidSpanK, meltVapourPa, type Solvent } from '../../core/physics/matter/solvents';
 import { astronomicalUnitM, atomicMassKg, boltzmannJK, gravityM3KgS2, solarMassKg, solarRadiusM, stefanWm2K4 } from '../../core/physics/constants';
 import { kepler3 } from '../../core/physics/orbits/period';
-import { exp, positivePower as pow, sin } from '../../core/math/det';
+import { exp, positivePower as pow } from '../../core/math/det';
 import { PI, clamp } from '../../core/math/vec';
 import type { World } from './record';
 
@@ -158,4 +158,3 @@ export const sunWidth = (w: World): Degrees => {
   const r = Math.sqrt(s.lum) / (t * t);
   return wide(2 * r * RS, s.far * AU);
 };
-export { sin };

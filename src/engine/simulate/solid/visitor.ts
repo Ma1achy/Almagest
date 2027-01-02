@@ -2,7 +2,8 @@ import { type Space, type Body, type Touch, SKIN, TOO_LONG } from './space';
 import type { MetresPerSecond2, KgPerM3, Metres, SignedUnit, Radians, MetresPerSecond, UnitInterval } from '../../../core/units';
 import { type Vector3, unit, flat, len, along, add, sub, mul, dot, cross, outOf, into, clamp } from './geometry/vec';
 import { exp, cos, sin } from '../../../core/math/det';
-import { look, wishWay, turnWith, near } from './steering';
+import { LEAST_STEP, stepShare } from '../../../core/physics/dynamics/stride';
+import { look, wishWay, turnWith, near, plumbed, upOf } from './steering';
 import type { Matter } from './ground/triangles';
 
 export const STEPS = 120, STEP_SECONDS = 1 / STEPS;
@@ -46,6 +47,7 @@ export interface Visitor {
   walked: Metres; pace: UnitInterval;
     lag: number; dip: number; dipV: number;
     guard?: { n: Vector3; at: number }; room: number;
+  plumb?: Vector3;
     tell?: string;
 }
 
@@ -77,7 +79,7 @@ export function visitor(eye: Vector3, ahead: Vector3, mode: Visitor['mode'] = 'w
     room: 1 };
 }
 export function bodyOf(s: Visitor, eye = s.eye, high = s.high): { p: Vector3; body: Body } {
-  const up = unit(eye);
+  const up = upOf(s, eye);
   if (s.mode === 'fly') return { p: eye, body: { r: BALL, tall: 0, up } };
   const r = Math.min(WIDE, (high + CROWN) / 2);
   return { p: along(eye, up, r - high), body: { r, tall: high + CROWN - 2 * r, up } };
@@ -87,10 +89,11 @@ export function gait(g: MetresPerSecond2, kind = true): { walk: MetresPerSecond;
   // Walking keeps the Froude number v^2 / (g leg) (Minetti 2001; Kram and others 1997). Over 1 g strength, not balance, is the limit (ours).
   const x = g / EARTH, heavy = x > 1 ? 1 / x : 1, walk = 1.4 * Math.sqrt(x) * heavy, run = 4.2 * Math.sqrt(Math.sqrt(x)) * heavy;
   // source: ESTIMATE, 2g leg push over 0.4 m (0.4 m jump on Earth)
-  const jump = Math.sqrt(2 * 0.4 * Math.max(2 * EARTH - g, 1.2));
+  const legWorkJKg = (2 * EARTH - g) * 0.4;
+  const jump = Math.sqrt(2 * Math.max(0, legWorkJKg));
   return { walk: kind ? Math.max(walk, 1.2) : walk, run: kind ? Math.max(run, 2.4) : run, jump };
 }
-export const pull = (w: World, r: number) => { const q = w.space.contents.relief.radiusM / r; return w.gravity * (q < 1 ? q * q : 1 / Math.max(q, 1)); };
+export const pull = (w: World, eye: Vector3) => { const { relief } = w.space.contents, r = len(eye), there = relief.plumb?.(mul(eye, 1 / r)); if (there) return there.gravityMS2; const q = relief.radiusM / r; return w.gravity * (q < 1 ? q * q : 1 / Math.max(q, 1)); };
 
 function slide(space: Space, s: Visitor, way: Vector3, touches: Touch[]): void {
   let rest = way;
@@ -120,7 +123,7 @@ export function freeSpot(space: Space, s: Visitor): { eye: Vector3; moved: numbe
   const fits = (eye: Vector3) => { const b = bodyOf(s, eye); return space.fits(b.p, b.body); };
   if (fits(s.eye)) return { eye: s.eye, moved: 0 };
   const R = space.contents.relief.radiusM,
-    up = unit(s.eye),
+    up = upOf(s),
     over = (eye: Vector3): Vector3 => { const d = unit(eye), h = R + space.ground.height(d) + (s.mode === 'fly' ? 2 * BALL : s.high) + 0.05;
     return len(eye) < h ? mul(d, h) : eye; };
   const straight = over(s.eye); if (fits(straight)) return { eye: straight, moved: len(sub(straight, s.eye)) };
@@ -138,6 +141,7 @@ const holds = (n: Vector3, up: Vector3, m: { hold: number }) => { const c = dot(
 export function step(w: World, s: Visitor, wish: Wish, set: Settings = SETTINGS): void {
   const { space } = w; s.step++; s.tell = undefined;
   if (space.step !== s.step) space.at(s.step);
+  plumbed(w, s);
   if (s.on && s.mover) ride(space, s);
   if (!set.through) {
     const b = bodyOf(s), to = space.pushed(b.p, b.body, s.on ? s.mover : undefined);
@@ -146,7 +150,7 @@ export function step(w: World, s: Visitor, wish: Wish, set: Settings = SETTINGS)
   }
   if (wish.fly && s.mode !== 'fly') {
     s.mode = 'fly';
-    if (s.on) s.v = along(s.v, unit(s.eye), 1.2);
+    if (s.on) s.v = along(s.v, upOf(s), 1.2);
     s.on = s.rest = s.swims = false;
     s.mover = undefined;
     s.high = BALL;
@@ -154,7 +158,7 @@ export function step(w: World, s: Visitor, wish: Wish, set: Settings = SETTINGS)
     s.guard = undefined;
   }
   else if (wish.land && s.mode === 'fly') s.mode = 'walk';
-  const up = unit(s.eye);
+  const up = upOf(s);
   look(w, s, wish, up);
   if (s.mode === 'fly') fly(w, s, wish, set); else if (set.through) { s.eye = along(s.eye, wishWay(s, wish, up), 1.4 * STEP_SECONDS); } else walk(w, s, wish, set, up);
   turnWith(w, s, up);
@@ -179,7 +183,7 @@ function unstick(space: Space, s: Visitor): void {
     if (!g || g.gap > -SKIN) return;
     s.rest = false;
     if (g.gap < -0.4 || n === 5) {
-      const f = freeSpot(space, s), up = unit(s.eye), d = sub(f.eye, s.eye), lift = dot(d, up), aside = len(flat(d, up));
+      const f = freeSpot(space, s), up = upOf(s), d = sub(f.eye, s.eye), lift = dot(d, up), aside = len(flat(d, up));
       s.eye = f.eye;
       if (f.moved > 0.4) {
         s.lag = 0;
@@ -187,7 +191,7 @@ function unstick(space: Space, s: Visitor): void {
       }
       return;
     }
-    const by = mul(g.n, -g.gap + SKIN / 2); s.lag -= dot(by, unit(s.eye)); s.eye = add(s.eye, by);
+    const by = mul(g.n, -g.gap + SKIN / 2); s.lag -= dot(by, upOf(s)); s.eye = add(s.eye, by);
   }
 }
 
@@ -200,8 +204,8 @@ function footing(w: World, s: Visitor, hit: Touch, up: Vector3): { m: Matter; n:
 }
 
 function walk(w: World, s: Visitor, wish: Wish, set: Settings, up: Vector3): void {
-  const { space } = w, R = space.contents.relief.radiusM, r = len(s.eye), g = pull(w, r), G = gait(g, set.kind);
-  const level = w.water ? w.water.surfaceM : space.contents.relief.water?.(up);
+  const { space } = w, R = space.contents.relief.radiusM, r = len(s.eye), g = pull(w, s.eye), G = gait(g, set.kind);
+  const level = w.water ? w.water.surfaceM : space.contents.relief.water?.(unit(s.eye));
   const deep = level === undefined ? -Infinity : level + R - (r - s.high), asked = wishWay(s, wish, up), wants = len(asked) > 1e-6;
   s.under = level !== undefined && r - R < level - 0.1;
   if (!s.swims && deep > 1.2 && s.high > 0.9 || s.under && !s.on) { if (!s.swims) { s.swims = true; s.on = s.rest = false; s.mover = undefined; } }
@@ -213,10 +217,10 @@ function walk(w: World, s: Visitor, wish: Wish, set: Settings, up: Vector3): voi
     const under = { t: 0, at: s.eye, n: s.floor, what: s.stands ?? 'ground' } as Touch, f = footing(w, s, under, up);
     const slope = dot(asked, s.floor) / Math.max(dot(s.floor, up), 0.2);
     const base = wish.pace ?? G.walk, fast = wish.pace !== undefined ? 3 * base : G.run;
-    const wade = clamp(deep / 1.1, 0, 1), most = (wish.run && !wish.crouch ? fast : wish.crouch ? 0.5 * base : base) * (f.m.pace ?? 1) * (1 - 0.5 * wade);
+    const wade = clamp(deep / 1.1, 0, 1), most = Math.max(LEAST_STEP, stepShare(f.m.hold)) * (wish.run && !wish.crouch ? fast : wish.crouch ? 0.5 * base : base) * (f.m.pace ?? 1) * (1 - 0.5 * wade);
     // source: Tobler (1993), 6 exp(-3.5 |tan + 0.05|) km/h
     const speed = most * exp(-3.5 * (Math.abs(-slope + 0.05) - 0.05)), to = wants ? along(asked, up, -dot(asked, s.floor) / Math.max(dot(s.floor, up), 0.2)) : [0, 0, 0] as Vector3;
-    if (wish.jump && !wish.crouch) { s.v = along(s.v, up, G.jump * (1 - 0.7 * wade)); leave(space, s); fall(w, s, asked, base, g, up); return; }
+    if (wish.jump && !wish.crouch && G.jump > 0) { s.v = along(s.v, up, G.jump * (1 - 0.7 * wade)); leave(space, s); fall(w, s, asked, base, g, up); return; }
     if (s.rest && !wants) return support(space, s, up);
     s.rest = false;
     const target = wants ? mul(to, speed) : to, d = sub(target, s.v), l = len(d), grip = Math.max(Math.min(f.m.hold, 0.9) * g, set.kind ? (f.m.hold < 0.3 ? 0.5 : 2.2) : 0);
@@ -315,7 +319,7 @@ function swim(w: World, s: Visitor, wish: Wish, up: Vector3, level: number | und
   else to = along(mul(wishWay(s, wish, up), pace), up, clamp(3 * (level + AFLOAT - alt), -1.5, 1.5));
   if (!dive && alt > level + 0.05) to = along(flat(to, up), up, clamp(3 * (level + AFLOAT - alt), -1.5, 1.5));
   if (w.water) to = add(to, w.water.flowMS);
-  s.v = add(s.v, mul(sub(to, s.v), alt > level + 0.4 ? 0 : WATER)); if (alt > level + 0.4) s.v = along(s.v, up, -pull(w, len(s.eye)) * STEP_SECONDS);
+  s.v = add(s.v, mul(sub(to, s.v), alt > level + 0.4 ? 0 : WATER)); if (alt > level + 0.4) s.v = along(s.v, up, -pull(w, s.eye) * STEP_SECONDS);
   const touches: Touch[] = []; slide(space, s, mul(s.v, STEP_SECONDS), touches);
   for (const t of touches) { const k = -dot(s.v, t.n); if (k > 0) s.v = along(s.v, t.n, k); }
   if (!dive && !below) {
@@ -368,7 +372,7 @@ function fly(w: World, s: Visitor, wish: Wish, set: Settings): void {
 
 export interface View { eye: Vector3; ahead: Vector3; top: Vector3 }
 export function viewOf(s: Visitor, set: Settings = SETTINGS): View {
-  const up = unit(s.eye), side = unit(cross(s.ahead, s.top)), k = set.sway * (s.mode === 'walk' && s.on ? Math.min(s.pace, 1.8) : 0);
+  const up = upOf(s), side = unit(cross(s.ahead, s.top)), k = set.sway * (s.mode === 'walk' && s.on ? Math.min(s.pace, 1.8) : 0);
   // source: ESTIMATE, 0.72 m step (1.44 m stride)
   const ph = s.walked / 1.44 * 2 * Math.PI, bob = k ? 0.016 * k * cos(2 * ph) : 0, sway = k ? 0.009 * k * sin(ph) : 0;
   const lift = s.lag + (set.sway > 0 ? clamp(s.dip, -0.35, 0.1) : 0) + bob, least = s.mode === 'walk' ? -(s.high - 0.35) : 0;

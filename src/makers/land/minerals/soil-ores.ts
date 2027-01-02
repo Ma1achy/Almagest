@@ -2,6 +2,7 @@ import { decay } from '../terrain/history/laws';
 import { LIQUID } from '../terrain/history/world';
 import { clamp, smooth } from '../terrain/noise';
 import type { Inventory } from '../../../universe/elements';
+import type { PlateEdge } from '../planet-sites/living/gives';
 import type { MineralMix, MineralName, TraceElements } from './catalogue';
 
 export const ICE_SPECIES = ['waterIce', 'co2Ice', 'so2Ice', 'nh3Ice', 'ch4Ice', 'coIce', 'n2Ice'] as const;
@@ -86,20 +87,37 @@ export interface OreSummary {
 export function evaluateOres(
   minerals: MineralMix,
   traces: TraceElements,
-  context: { readonly volcanic: number; readonly hydrothermal: number; readonly oxidized: boolean },
+  context: {
+    readonly volcanic: number;
+    readonly hydrothermal: number;
+    readonly oxidized: boolean;
+    readonly hadWater?: boolean;
+    readonly plateEdge?: PlateEdge;
+    readonly nearVent?: boolean;
+    readonly crustAgeMyr?: number;
+  },
 ): OreSummary {
   const deposits: OreDeposit[] = [];
   const amount = (name: MineralName) => minerals[name] ?? 0;
 
   const ironOxide = amount('haematite') + amount('magnetite') + amount('goethite');
   if (ironOxide >= 0.08) {
+    const ironWhy = context.plateEdge === 'meeting' || context.plateEdge === 'sinking'
+      ? 'Iron oxide concentrated along a convergent plate margin'
+      : context.nearVent
+        ? 'Iron oxide concentrated around a volcanic vent'
+        : context.hadWater !== false && context.plateEdge === 'spreading'
+          ? 'Hydrothermal iron oxide precipitated near a spreading ridge'
+          : context.crustAgeMyr !== undefined && context.crustAgeMyr >= 250 && context.oxidized
+            ? `Ancient iron-oxide horizon preserved in ${Math.round(context.crustAgeMyr)} Myr crust`
+            : context.oxidized
+              ? 'Oxidised iron precipitated from iron-bearing rock or ancient seas'
+              : 'Magmatic iron oxide segregated from iron-rich melt';
     deposits.push({
       kind: 'iron-oxide',
       mineral: amount('haematite') >= amount('magnetite') ? 'haematite' : 'magnetite',
       gradeShare: ironOxide,
-      why: context.oxidized
-        ? 'Oxidised iron precipitated from iron-bearing rock or ancient seas'
-        : 'Magmatic iron oxide segregated from iron-rich melt',
+      why: ironWhy,
     });
   }
 
@@ -125,13 +143,18 @@ export function evaluateOres(
 
   const sulphide = amount('troilite') + amount('pyrite') + amount('oldhamite') + amount('niningerite');
   if (sulphide >= 0.04) {
+    const sulphideWhy = context.hadWater !== false && (context.nearVent || context.plateEdge === 'spreading')
+      ? 'Hydrothermal sulphide veins precipitated along a volcanic vent or spreading ridge'
+      : context.hadWater !== false && context.plateEdge === 'sliding'
+        ? 'Hydrothermal sulphide veins precipitated along a sliding plate fault'
+        : context.hadWater !== false && context.hydrothermal > 0.25
+          ? 'Hydrothermal sulphide veins precipitated along volcanic or fault conduits'
+          : 'Immiscible sulphide phase formed in reduced or sulphur-rich melt';
     deposits.push({
       kind: 'sulphide',
       mineral: amount('pyrite') >= amount('troilite') ? 'pyrite' : 'troilite',
       gradeShare: sulphide,
-      why: context.hydrothermal > 0.25
-        ? 'Hydrothermal sulphide veins precipitated along volcanic or fault conduits'
-        : 'Immiscible sulphide phase formed in reduced or sulphur-rich melt',
+      why: sulphideWhy,
     });
   }
 
@@ -146,7 +169,7 @@ export function evaluateOres(
   }
 
   const salt = amount('halite') + amount('gypsum') + amount('kieserite') + amount('epsomite') + amount('natrite');
-  if (salt >= 0.08) {
+  if (salt >= 0.08 && context.hadWater !== false) {
     deposits.push({
       kind: 'evaporite-salt',
       mineral: amount('halite') >= amount('gypsum') ? 'halite' : 'gypsum',

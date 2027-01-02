@@ -1,15 +1,14 @@
 import { solarLuminosityW } from '../../core/physics/constants';
 import * as det from '../../core/math/det';
-import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, SUN_M, bodyOf, pairOf, periodOf, massOf, starsUnder, luminosity, type Body, type StarSystem } from './record';
+import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, SUN_M, bodyOf, pairOf, periodOf, starsUnder, luminosity, type Body, type StarSystem } from './record';
 import { balance, dwarf } from './bodies';
+import { bodyAlbedo } from './air/albedo';
 import { DISCS, settleHole } from './stars/hole';
 
 export type Edits = Record<string, number | string>;
 export interface UnplacedEdit { path: string; value: number | string; why: string }
 export interface Value { path: string; name: string; unit: string;   value: number | string; scale: number; range?: [number, number];   log?: boolean }
 
-// source: share of sunlight a world of each make sends back, as universe/systems/air/planet.ts draws them.
-const REFLECTS = { giant: .34, neptune: .3, cloud: .65, sea: .29, ice: .5, rock: .15, soot: .04, star: 0, hole: 0 } as const;
 const DEG = Math.PI / 180, MAKES = ['rock', 'ice', 'sea', 'cloud', 'neptune', 'giant', 'soot'];
 type Rule = [name: string, unit: string, scale: number, lo: number, hi: number, log?: boolean];
 const ORBIT: Record<string, Rule> = { 'orbit.a': ['Distance', 'AU', AU, 1e-5, 2e4, true], 'orbit.e': ['Ovalness', '', 1, 0, .99], 'orbit.inc': ['Tilt of the orbit', '°', DEG, 0, 180], 'orbit.node': ['Crossing point', '°', DEG, 0, 360], 'orbit.peri': ['Nearest point', '°', DEG, 0, 360], 'orbit.phase': ['Place at zero hour', 'turns', 1, 0, 1] };
@@ -168,7 +167,7 @@ export function applyEdits(from: StarSystem, edits: Edits): { system: StarSystem
     let up: Body = b;
     for (let k = 0; k < 8 && up.about && bodyOf(s, up.about) && bodyOf(s, up.about)!.kind !== 'star'; k++) up = bodyOf(s, up.about)!;
     if (warmthChanged) {
-      const lit = (of: StarSystem, world: Body, sun: Body) => balance(starsUnder(of, sun.about!).reduce((a, x) => a + luminosity(x), 0) / solarLuminosityW, sun.orbit!.a / AU, REFLECTS[world.make], sun.orbit!.e);
+      const lit = (of: StarSystem, world: Body, sun: Body) => balance(starsUnder(of, sun.about!).reduce((a, x) => a + luminosity(x), 0) / solarLuminosityW, sun.orbit!.a / AU, bodyAlbedo(world.make, world.air), sun.orbit!.e);
       const seeded = bodyOf(from, b.id);
       let top = seeded;
       for (let k = 0; k < 8 && top?.about && bodyOf(from, top.about) && bodyOf(from, top.about)!.kind !== 'star'; k++) top = bodyOf(from, top.about);
@@ -185,4 +184,3 @@ export function readEdits(x: unknown): Edits {
 }
 /** Days a body needs to come round: for the lists. */
 export const yearOf = (s: StarSystem, id: string) => periodOf(s, id) / DAY;
-export const weight = massOf;

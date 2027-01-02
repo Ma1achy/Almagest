@@ -4,6 +4,7 @@ import { convert, UNIVERSE_CELL_PC, type Vec3 } from '../../../core/physics/fram
 import { viewAxes } from '../camera/flight/view-axes';
 import { DEEPEST } from '../../../universe/catalogue/hosts';
 import type { FlatSpace } from '../debug-picture/scene';
+import { flatBox } from '../debug-picture/cells';
 import { webMarkAddress } from '../web/mark-address';
 import { mpcToMetres } from '../../simulate/web/entries';
 import { STANDS_SLOT, type WebCell, type WebNode, type WebTree } from '../web/tree';
@@ -19,6 +20,8 @@ export interface WebDraw {
 
 export interface WebSelection {
   drawnMarks: number;
+  catalogue?: boolean;
+  seaCells?: { tile: import('../web/sea').SeaTile; octants: readonly number[] }[];
   standsFor: number;
   chosenCells: WebCell[];
   levels: Record<number, number>;
@@ -44,7 +47,7 @@ function makePlane(nx: number, ny: number, nz: number): Plane {
   return { nx: ux, ny: uy, nz: uz, ax: Math.abs(ux), ay: Math.abs(uy), az: Math.abs(uz) };
 }
 
-export function webFrustum(camera: CameraState, frames: FlightFrames, space: FlatSpace, originCell: Vec3): Frustum {
+export function webFrustum(camera: CameraState, frames: FlightFrames, space: FlatSpace, originCell: Vec3): Frustum & { right: Vec3; down: Vec3; back: Vec3 } {
   const focalPx = cameraFocalPx(camera);
   let frame = space.frame;
   if (frame.id !== frames.scene.id) {
@@ -73,7 +76,7 @@ export function webFrustum(camera: CameraState, frames: FlightFrames, space: Fla
     makePlane(ty * fx + down[0], ty * fy + down[1], ty * fz + down[2]),
     makePlane(ty * fx - down[0], ty * fy - down[1], ty * fz - down[2]),
   ];
-  return { eyeMpc, planes };
+  return { eyeMpc, planes, right, down, back };
 }
 
 const NONE: readonly WebCell[] = [];
@@ -129,7 +132,7 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
   private readonly newSpans: number[] = [];
   private readonly newChunks: Uint32Array[] = [];
   private newWordCount = 0;
-  private drawnBuf = new Uint32Array(8192);
+  private drawnBuf?: Uint32Array;
   private drawnCount = 0;
   private readonly levelCounts = new Int32Array(DEEPEST + 1);
   private cachedFrustum?: Frustum;
@@ -208,7 +211,7 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
         offset += chunk.length;
       }
     }
-    return this.selection.update = { spans, words, drawn: this.drawnBuf.slice(0, this.drawnCount), ...anew && { anew }, growsUntilS: this.selection.growsUntilS };
+    return this.selection.update = { spans, words, drawn: this.drawnBuf?.slice(0, this.drawnCount) ?? new Uint32Array(0), ...anew && { anew }, growsUntilS: this.selection.growsUntilS };
   }
 
   here(parent: Cell, eye: Eye): readonly WebCell[] {
@@ -286,17 +289,25 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
   }
 
   flat(item: WebCell, _eye: Eye, out: Parameters<WorldLevel<WebCell>['flat']>[2]) {
+    const { selection } = this;
+    selection.chosenCells.push(item);
+    selection.levels[item.level] = ++this.levelCounts[item.level]!;
+    if (out.markCollection?.rows.some(({ marks }) => marks.webCells)) {
+      const { loX, loY, loZ, hiX, hiY, hiZ } = item.node, unitMpc = this.tree.unitMpc;
+      flatBox(out, out.space(this.space.frame, this.space.cell), [loX / unitMpc, loY / unitMpc, loZ / unitMpc], [hiX / unitMpc, hiY / unitMpc, hiZ / unitMpc], 0xffdedede);
+    }
+    if (!out.marksLayer('marks')) {
+      selection.standsFor += item.node.moments.count;
+      return;
+    }
     if (this.spaceIndex < 0) this.spaceIndex = out.space(this.space.frame, this.space.cell);
     const slot = item.slot;
-    const { sent, sentMask, selection } = this;
+    const { sent, sentMask } = this;
     const alreadySent = sentMask !== undefined && sentMask[slot] === 1;
     const cached = alreadySent ? (item.resolved ? item.node.openMarks : item.node.closedMarks) : undefined;
     const built = cached?.spaceIndex === this.spaceIndex ? cached : this.tree.marksFor(item, this.spaceIndex);
     selection.drawnMarks += built.markCount;
     selection.standsFor += built.standsFor;
-    selection.chosenCells.push(item);
-    selection.levels[item.level] = ++this.levelCounts[item.level]!;
-
     out.beside?.push({ slot, level: 'web', address: item.address, words: built.words, inline: !sent, galaxy: row => webMarkAddress(this.tree, item, row) });
     if (!sent) {
       const dst = out.marks;
@@ -320,6 +331,7 @@ class WebWorldLevel implements WorldLevel<WebCell, Cell> {
   }
 
   private show(slot: number, count: number, words: Uint32Array, had: boolean) {
+    this.drawnBuf ??= new Uint32Array(8192);
     if (this.drawnCount >= this.drawnBuf.length) {
       const grown = new Uint32Array(this.drawnBuf.length * 2);
       grown.set(this.drawnBuf);

@@ -3,6 +3,18 @@ import type { AnswerFault, PlaceAsked, Take } from '../address/faces';
 import type { StarPlace } from '../address';
 import { placeKey, placeParts, type PlaceParts } from '../address/place-key';
 import type { SystemAgeState } from '../ages/system';
+import type { StarSystem } from './record';
+
+const todays = new WeakMap<StarSystem, StarSystem>();
+export const todayOf = (system: StarSystem): StarSystem => todays.get(system) ?? system;
+export function datedFrom(source: StarSystem, dated: StarSystem): StarSystem {
+  const today = todayOf(source);
+  if (dated !== today) todays.set(dated, today);
+  return dated;
+}
+
+export const systemWithAge = (system: StarSystem, ageGyr: number): StarSystem =>
+  system.spec.age === ageGyr ? system : datedFrom(system, { ...system, spec: { ...system.spec, age: ageGyr } });
 
 export async function datedSystemAt(take: Take, asked: PlaceAsked): Promise<Result<{
   readonly place: Pick<PlaceParts, 'galaxy'> & { readonly star: StarPlace };

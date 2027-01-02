@@ -3,11 +3,28 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
 import { FlatHost, FlatScene } from '../../../../../src/engine/render/debug-picture/pass.gpu';
 import { SCREEN } from '../../../../../src/engine/render/debug-picture/scene';
+import { FrameLight } from '../../../../../src/engine/render/debug-picture/light';
+import { surfacePass } from '../../../../../src/engine/render/debug-picture/surface/pass.gpu';
+import { FlatView } from '../../../../../src/engine/render/debug-picture/view';
 import { GLYPHS } from '../../../../../src/engine/render/glyphs/dots';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { simulated } from '../../../session/device';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it('meters each surface pass from its own incident light', () => {
+  const light = new FrameLight(), view = new FlatView(), vertices = {} as GPUBuffer;
+  const pass = surfacePass(light, vertices, () => {}, () => {}, view);
+  expect(pass.exposure).toBe(light.exposure);
+  expect(pass.vertices).toBe(vertices);
+  expect(pass.view).toBe(view);
+  expect(pass.meter).toBeTypeOf('function');
+  pass.meter!(20);
+  expect(pass.exposure).toBe(light.gain * Math.PI / 20);
+  pass.meter!(0);
+  expect(pass.exposure).toBe(light.gain * Math.PI / 20);
+  expect(surfacePass(light, vertices, () => {}, () => {}, view).exposure).toBe(light.exposure);
+});
 
 it('keeps colour and depth across twelve catalogue passes and sums only the measured intervals', async () => {
   const { device, canvas, encoder, draw, write, submit, buffers } = simulated(true);

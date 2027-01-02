@@ -9,6 +9,7 @@ export interface MeshRows {
   head?: number;
   keep: readonly number[];
   creaseCos?: number;
+  merge?: (from: number, to: number) => void;
 }
 
 // source: projected disc area with one triangle per pixel.
@@ -56,22 +57,26 @@ interface Collapse { from: number; to: number; cost: number; span: number }
 type Triangle = [number, number, number];
 
 // source: Garland and Heckbert, Surface Simplification Using Quadric Error Metrics (1997), restricted to endpoints.
-function addPlane(q: Float64Array, n: Vector3, p: Vector3) {
+export function addPlane(q: Float64Array, n: Vector3, p: Vector3) {
   const plane = [...n, -dot(n, p)];
   for (let i = 0, k = 0; i < 4; i++) for (let j = i; j < 4; j++) q[k++]! += plane[i]! * plane[j]!;
 }
-function cost(q: Float64Array, [x, y, z]: Vector3) {
+export function quadricCost(q: Float64Array, [x, y, z]: Vector3) {
   return Math.max(0, q[0]! * x * x + q[4]! * y * y + q[7]! * z * z + q[9]!
     + 2 * (q[1]! * x * y + q[2]! * x * z + q[3]! * x + q[5]! * y * z + q[6]! * y + q[8]! * z));
 }
 
-export function reduce(m: Made, rows: MeshRows, target: number, original?: number[]): Made {
+export function reduce(m: Made, rows: MeshRows, target: number, original?: number[], sourceFaces?: number[]): Made {
   const { stride, head = 0, keep, creaseCos = .5 } = rows, count = (m.words.length - head) / stride;
   if (!Number.isInteger(stride) || !Number.isInteger(head) || head < 0 || count < 0 || !Number.isInteger(count) ||
     stride < 3 || m.index.length % 3 || m.corners || keep.some(x => !Number.isInteger(x) || x < 3 || x >= stride) ||
     m.index.some(i => i >= count) || !(target >= 0))
     broken('Give indexed triangles with complete vertex rows and valid attribute columns');
-  if (m.index.length <= 3 * target) return m;
+  if (sourceFaces) sourceFaces.length = 0;
+  if (m.index.length <= 3 * target) {
+    if (sourceFaces) for (let i = 0; i < m.index.length; i += 3) sourceFaces.push(i / 3);
+    return m;
+  }
   const f = new Float32Array(m.words.buffer, m.words.byteOffset, m.words.length);
   const points = Array.from({ length: count }, (_, i): Vector3 => {
     const o = head + stride * i;
@@ -87,6 +92,7 @@ export function reduce(m: Made, rows: MeshRows, target: number, original?: numbe
     const n = raw.map(x => x / length) as Vector3;
     for (const v of t) addPlane(quadrics[v]!, n, points[t[0]]!);
     triangles.push(t);
+    sourceFaces?.push(i / 3);
   }
   while (triangles.length > target + 1) {
     const edges = new Map<number, Edge>(), adjacent = points.map(() => new Set<number>());
@@ -112,7 +118,7 @@ export function reduce(m: Made, rows: MeshRows, target: number, original?: numbe
       const d = sub(points[a]!, points[b]!), span = dot(d, d);
       for (const from of [a, b]) if (!locked[from]) {
         const to = from === a ? b : a, point = points[to]!;
-        candidates.push({ from, to, span, cost: cost(quadrics[from]!, point) + cost(quadrics[to]!, point) });
+        candidates.push({ from, to, span, cost: quadricCost(quadrics[from]!, point) + quadricCost(quadrics[to]!, point) });
       }
     }
     candidates.sort((a, b) => a.cost - b.cost || a.span - b.span || a.from - b.from || a.to - b.to);
@@ -130,12 +136,19 @@ export function reduce(m: Made, rows: MeshRows, target: number, original?: numbe
       });
       if (folded) continue;
       moves.set(from, to);
+      rows.merge?.(from, to);
       for (const v of [from, to]) for (const w of adjacent[v]!) touched[w] = 1;
       for (let i = 0; i < 10; i++) quadrics[to]![i]! += quadrics[from]![i]!;
       if (triangles.length - moves.size * 2 <= target + 1) break;
     }
     if (!moves.size) break;
-    triangles = triangles.map(t => t.map(v => moves.get(v) ?? v) as Triangle).filter(([a, b, c]) => a !== b && b !== c && c !== a);
+    let kept = 0;
+    triangles = triangles.map(t => t.map(v => moves.get(v) ?? v) as Triangle).filter(([a, b, c], i) => {
+      if (a === b || b === c || c === a) return false;
+      if (sourceFaces) sourceFaces[kept++] = sourceFaces[i]!;
+      return true;
+    });
+    if (sourceFaces) sourceFaces.length = kept;
   }
   const reduced = compact(m, rows, triangles.flat(), original);
   if (m.parts) reduced.parts = m.parts;

@@ -1,5 +1,5 @@
 import frontWgsl from '../../../../../../src/kinds/cosmos/nebula/shaders/hii-front.wgsl?raw';
-import { HII_CHANNELS, hiiTexel, type HiiMap } from '../../../../../../src/kinds/cosmos/nebula/hii/map';
+import { HII_CHANNELS, hiiTexel, type HiiMap } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front/map';
 import { runReference } from '../../../../helpers/native';
 
 const octFn = frontWgsl.slice(frontWgsl.indexOf('fn hii_oct'), frontWgsl.indexOf('struct HiiTexel'));

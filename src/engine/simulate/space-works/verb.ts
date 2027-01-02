@@ -12,10 +12,12 @@ import {
   dissectSpaceWork,
   inspectWorkTimeline,
 } from './debug';
+import { stationCatalogue } from './stations';
 import type { SpaceWorksCostReport } from '../../run/level/cost';
 
 export type SpaceWorksVerbAction =
   | 'summary'
+  | 'stations'
   | 'apart'
   | 'timeline'
   | 'swarm'
@@ -121,7 +123,7 @@ export function runSpaceWorksVerb(
     };
   }
 
-  if (!system || !systemWorks || !systemWorks.present) {
+  if (!systemWorks || !systemWorks.present) {
     return {
       ok: true,
       action: request.action,
@@ -160,6 +162,7 @@ export function runSpaceWorksVerb(
           massBudget: {
             builtKg: systemWorks.totalBuiltMassKg,
             availableKg: systemWorks.availableSystemMassKg,
+            uncommittedKg: systemWorks.uncommittedSystemMassKg,
           },
           lightAndHeat: {
             naturalStarLuminosityW: systemWorks.naturalStarLuminosityW,
@@ -181,13 +184,16 @@ export function runSpaceWorksVerb(
         ],
       };
 
+    case 'stations':
+      return { ok: true, action: 'stations', data: { stations: stationCatalogue(systemWorks) }, why: [] };
+
     case 'apart':
     case 'timeline': {
       const action = request.action;
       const target = request.target;
-      const picked = target
-        ? systemWorks.stations.find(s => s.record.id === target || s.record.address === target)
-        : systemWorks.stations[0];
+      const matches = target ? systemWorks.stations.filter(s => [s.record.id, s.record.address, s.record.name].includes(target)) : [];
+      if (matches.length > 1) return { ok: false, action, data: null, why: ['Several works share that name. Give a work address.'] };
+      const picked = target ? matches[0] : systemWorks.stations[0];
       if (!picked) {
         return {
           ok: false,
@@ -216,6 +222,7 @@ export function runSpaceWorksVerb(
 
     case 'swarm': {
       if (request.target && request.target.includes('/collector/')) {
+        if (!system) return { ok: false, action: 'swarm', data: null, why: ['Dated collector positions are not in yet'] };
         const col = querySwarmCollectorByAddress(system, systemWorks, request.target);
         if (!col.ok) {
           return { ok: false, action: 'swarm', data: null, why: [describeSpaceWorkFault(col.error)] };

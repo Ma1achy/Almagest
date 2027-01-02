@@ -1,8 +1,9 @@
 import { failed, succeeded, type Result } from '../../../core/result';
 import {
+  FULL_SPECTRUM_BAND,
   TWELVE_BANDS,
-  integrateBandWatts,
-  planckRadianceSiWPerM2SrHz,
+  bandFromHz,
+  blackBodySurfaceWatts,
   type SpectralBand,
 } from '../../../core/physics/light/spectrum/bands';
 import { takes, type LightAddress, type ResolveOptions } from './face';
@@ -116,41 +117,62 @@ export function keepEnergy(
   const targetThermalWatts = totalSwallowedWatts + internalWatts;
   const resolvedAddress = outTakes[0]?.address ?? (typeof address === 'string' ? address : address.address);
 
-  const bandEmissivities = outTakes.map(t => (t.swallowed > 0 ? t.swallowed : 0));
-  const maxEps = Math.max(...bandEmissivities, 0);
-  const effectiveEmissivities = maxEps > 0 ? bandEmissivities : outTakes.map(() => 1e-4);
-
-  const thermalAtTemp = (tempK: number): number[] =>
-    outputBands.map((b, idx) => {
-      const eps = effectiveEmissivities[idx]!;
-      if (!(eps > 0) || !(tempK > 0)) return 0;
-      return integrateBandWatts(b, nuHz => areaM2 * Math.PI * eps * planckRadianceSiWPerM2SrHz(nuHz, tempK)).watts;
+  const emissivityByHz = new Map<number, number>();
+  let hasThermalAbsorption = false;
+  const thermalWatts = (band: SpectralBand, temperatureK: number): Result<number, LightFault> => {
+    let fault: LightFault | undefined;
+    const { watts } = blackBodySurfaceWatts(band, temperatureK, areaM2, frequencyHz => {
+      if (fault) return 0;
+      const cached = emissivityByHz.get(frequencyHz);
+      if (cached !== undefined) return cached;
+      const point = bandFromHz(frequencyHz, frequencyHz);
+      if (!point.ok) { fault = point.error; return 0; }
+      const optics = getTakes(point.value);
+      if (!optics.ok) { fault = optics.error; return 0; }
+      const emissivity = optics.value.swallowed;
+      emissivityByHz.set(frequencyHz, emissivity);
+      if (emissivity > 0) hasThermalAbsorption = true;
+      return emissivity;
     });
+    return fault ? failed(fault) : succeeded(watts);
+  };
 
   let equilibriumTemperatureK = 0;
-  let thermalByBand = outputBands.map(() => 0);
+  let totalThermalGivenOffWatts = 0;
 
   if (targetThermalWatts > 0) {
-    let loK = 1e-3;
+    let loK = 0;
     let hiK = 500;
-    const sumOf = (arr: readonly number[]) => arr.reduce((a, b) => a + b, 0);
-    while (sumOf(thermalAtTemp(hiK)) < targetThermalWatts && hiK < 1e9) {
+    const initial = thermalWatts(FULL_SPECTRUM_BAND, hiK);
+    if (!initial.ok) return initial;
+    let atHighWatts = initial.value;
+    while (hasThermalAbsorption && atHighWatts < targetThermalWatts && hiK < Number.MAX_VALUE / 4) {
+      loK = hiK;
       hiK *= 4;
+      const atHigh = thermalWatts(FULL_SPECTRUM_BAND, hiK);
+      if (!atHigh.ok) return atHigh;
+      atHighWatts = atHigh.value;
+    }
+    if (!hasThermalAbsorption || atHighWatts < targetThermalWatts) {
+      return failed({ kind: 'energy-unbalanced', address: resolvedAddress,
+        wattsIn: totalIncidentWatts + internalWatts, wattsOut: totalSentOnWatts + atHighWatts });
     }
     for (let iter = 0; iter < 60; iter++) {
-      const midK = 0.5 * (loK + hiK);
-      const val = sumOf(thermalAtTemp(midK));
-      if (val < targetThermalWatts) loK = midK;
+      const midK = loK + (hiK - loK) / 2;
+      if (midK === loK || midK === hiK) break;
+      const atMiddle = thermalWatts(FULL_SPECTRUM_BAND, midK);
+      if (!atMiddle.ok) return atMiddle;
+      if (atMiddle.value < targetThermalWatts) loK = midK;
       else hiK = midK;
     }
-    equilibriumTemperatureK = 0.5 * (loK + hiK);
-    const rawThermal = thermalAtTemp(equilibriumTemperatureK);
-    const rawSum = sumOf(rawThermal);
-    const exactScale = rawSum > 0 ? targetThermalWatts / rawSum : 0;
-    thermalByBand = rawThermal.map(w => w * exactScale);
+    equilibriumTemperatureK = loK + (hiK - loK) / 2;
+    const atBalance = thermalWatts(FULL_SPECTRUM_BAND, equilibriumTemperatureK);
+    if (!atBalance.ok) return atBalance;
+    totalThermalGivenOffWatts = atBalance.value;
   }
 
-  const byBand: BandEnergyFlow[] = outputBands.map((b, idx) => {
+  const byBand: BandEnergyFlow[] = [];
+  for (const [idx, b] of outputBands.entries()) {
     const key = `${b.nuLoHz}:${b.nuHiHz}`;
     const incW = incMap.get(key) ?? 0;
     const t = outTakes[idx]!;
@@ -159,8 +181,10 @@ export function keepEnergy(
     const spreadWatts = incW * t.spread;
     const sentOnWatts = reflectedWatts + letThroughWatts + spreadWatts;
     const swallowedWatts = incW * t.swallowed;
-    const thermalGivenOffWatts = thermalByBand[idx]!;
-    return {
+    const thermal = thermalWatts(b, equilibriumTemperatureK);
+    if (!thermal.ok) return thermal;
+    const thermalGivenOffWatts = thermal.value;
+    byBand.push({
       band: b,
       incidentWatts: incW,
       reflectedWatts,
@@ -170,10 +194,9 @@ export function keepEnergy(
       swallowedWatts,
       thermalGivenOffWatts,
       totalOutgoingWatts: sentOnWatts + thermalGivenOffWatts,
-    };
-  });
+    });
+  }
 
-  const totalThermalGivenOffWatts = thermalByBand.reduce((a, b) => a + b, 0);
   const totalEnergyInWatts = totalIncidentWatts + internalWatts;
   const totalEnergyOutWatts = totalSentOnWatts + totalThermalGivenOffWatts;
 

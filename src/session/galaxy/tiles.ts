@@ -1,13 +1,13 @@
 import { attemptAsync } from '../../core/result';
 import { noteFault } from '../../core/workers/spawn';
-import type { Shelf } from '../../engine/run/memory/shelf';
+import type { WorkShelf } from '../../engine/run/memory/shelf';
 import type { Pool } from '../../universe/web/pool';
 
 const tileKey = (buildKey: string, seed: number, i: number, size: number) =>
   `${buildKey}|universe|${seed}|${i} of ${size}`;
 
 export async function restorePoolTiles(
-  pool: Pool, shelf: Shelf, buildKey: string, seed: number, stopped: () => boolean,
+  pool: Pool, shelf: WorkShelf, buildKey: string, seed: number, stopped: () => boolean,
 ): Promise<void> {
   await Promise.all(Array.from({ length: pool.size }, async (_, i) => {
     const saved = await shelf.take(tileKey(buildKey, seed, i, pool.size)) as { tiles: Uint8Array<ArrayBuffer> } | undefined;
@@ -19,7 +19,7 @@ export async function restorePoolTiles(
 }
 
 export async function savePoolTiles(
-  pool: Pool, shelf: Shelf, buildKey: string, seed: number, stopped: () => boolean,
+  pool: Pool, shelf: WorkShelf, buildKey: string, seed: number, stopped: () => boolean,
 ): Promise<void> {
   for (let i = 0; i < pool.size && !stopped(); i++) {
     shelf.give(tileKey(buildKey, seed, i, pool.size), { tiles: new Uint8Array(await pool.to(i).save()) });

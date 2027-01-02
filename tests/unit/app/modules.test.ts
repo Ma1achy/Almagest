@@ -36,10 +36,18 @@ function circles(): string[][] {
 
 describe('the app\'s modules', () => {
   const KNOWN = [
-    ['makers/cosmos/galaxy/physics/dust/field.ts', 'makers/cosmos/galaxy/physics/dust/gamer.ts'],
+    ['makers/cosmos/galaxy/physics/dust/field.ts', 'makers/cosmos/galaxy/physics/dust/gamer/index.ts'],
   ];
   it('load each other in no new ring', () => {
     expect(circles().filter((ring) => !KNOWN.some((k) => ring.every((f) => k.includes(f))))).toEqual([]);
+  });
+
+  it('uses the shared volume and surface instead of the retired planet passes', () => {
+    expect(files.map(file => relative(src, file)).filter(file =>
+      /^kinds\/land\/planet\/(?:layer\.gpu|cloud\/pass\.gpu|solid\/pass\.gpu|sea\/pass\.gpu|living\/(?:compose|sea\/foam\.gpu))\.ts$/.test(file),
+    )).toEqual([]);
+    expect(files).toContain(join(src, 'engine/render/volume/air/part.ts'));
+    expect(files).toContain(join(src, 'engine/render/matter/surface/picture.gpu.ts'));
   });
 
   afterEach(() => { vi.unstubAllGlobals(); });

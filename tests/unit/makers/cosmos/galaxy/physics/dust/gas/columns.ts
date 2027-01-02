@@ -1,13 +1,13 @@
-import { legacyCatalogueBytes } from '../../../../../../engine/render/volume/catalogue';
-import { createHash } from 'node:crypto';
-import { generateProceduralSplats } from '../../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { PC_PER_KPC } from '../../../../../../../../src/core/physics/frames/coordinates';
+import { KAPPA_D } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/light/metallicity';
+import { verticalAt } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/flow/vertical';
 import { expect, it } from 'vitest';
 import { PRESETS } from '../../../../../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import { columnArea } from '../../../../../../../../src/makers/cosmos/galaxy/physics/dust-budget';
 import { buildGalaxyStructureContext as build } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { emitHiiNebulaeSubsystem } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/hii-nebulae';
 import { emitGasFieldDust } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/dust/gas';
-import { SplatBufferWriter } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/writer';
 import { recombination } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/light/ionisation';
 import { attenuationKLambda } from '../../../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { lineRestUm } from '../../../../../../../../src/core/physics/light/gas/recombination';
@@ -16,8 +16,8 @@ import { p, draw, change } from './samples';
 export function checkColumns() {
   it('keeps elongated, inclined extraplanar packets within the lifted dust budget', () => {
     const gas = build(PRESETS.edge_on).gas!;
-    const { splats, diagnostics } = emitGasFieldDust(gas, 2048, 1);
-    const lifted = splats.filter(s => s.phase === 'ep');
+    const { cloudRows, diagnostics } = emitGasFieldDust(gas, 2048, 1);
+    const lifted = cloudRows.filter(s => s.phase === 'ep');
     expect(lifted.length).toBeGreaterThan(0);
     let area = 0;
     for (const s of lifted) {
@@ -31,39 +31,30 @@ export function checkColumns() {
 
   it.each(['quenched_s0', 'elliptical'] as const)('settles dust in an isolated %s gas layer', name => {
     const params = { ...PRESETS[name], gasFraction: .06, dust: .7 };
-    const scene = generateProceduralSplats(params);
+    const scene = makeGalaxyPopulation(params);
     const gas = scene.structureCtx.gas!;
-    expect(gas.catalogue!.mDust).toBeGreaterThan(0);
-    expect(gas.catalogue!.mDust / gas.tables.dustMass).toBeCloseTo(1, 6);
+    const { tables } = gas;
+    const dustMassMsun = scene.dustColumnBudget * (PC_PER_KPC * gas.kpcPerUnit) ** 2 / KAPPA_D;
+    expect(dustMassMsun).toBeGreaterThan(0);
+    expect(dustMassMsun / tables.dustMass).toBeCloseTo(1, 6);
     expect(scene.absorbedBol1e6Lsun).toBeGreaterThan(0);
     expect(scene.emittedIr1e6Lsun / scene.absorbedBol1e6Lsun).toBeCloseTo(1, 6);
-    const { splats } = emitGasFieldDust(gas, 1024, 1);
-    const disc = splats.filter(s => s.phase !== 'ep');
-    const radial = disc.reduce((sum, s) => sum + s.x ** 2 + s.y ** 2, 0);
-    const vertical = disc.reduce((sum, s) => sum + s.z ** 2 + s.sz ** 2, 0);
+    let radial = 0, vertical = 0;
+    for (const ring of tables.rings) {
+      const { HI, H2 } = verticalAt(tables.vertical, ring.r);
+      const atomicDustMsun = ring.dg * ring.mHI * ring.coldMean;
+      const molecularDustMsun = ring.dg * ring.mH2;
+      radial += (atomicDustMsun + molecularDustMsun) * ring.r ** 2;
+      vertical += atomicDustMsun * (HI.rms / PC_PER_KPC) ** 2 + molecularDustMsun * (H2.rms / PC_PER_KPC) ** 2;
+    }
     expect(vertical).toBeLessThan(.1 * radial);
-    expect(generateProceduralSplats({ ...params, gasFraction: 0 }).dustColumnBudget).toBe(0);
-  });
-
-  // source: Storey & Hummer Case B at 10⁴ K and 100 cm⁻³.
-  it.each([
-    ['spiral', '657b84e5648e09caaea67c51726a879cb09b7d21ff9acb6fa759d075e44782d3', 'measured'],
-    ['barred', 'c05eab84140468de1dab8c0bb200886f55c78cd1f4fdc80d2145cf5699482735', 'measured'],
-    // source: Showcase birth heights in makers/cosmos/galaxy/generator/birthplace.ts.
-    ['spiral', 'fd96b9b5595e8af0bf929ebf8793cc2fc4f0e248520ec2a51f6df585d163a528', 'accepted', 'pattern'],
-    ['barred', '399170c53b57cf9accebfbe3e2d3a96486d2b03f9ed411029e3bd9c7581ee681', 'accepted', 'pattern'],
-    ['spiral', 'fca9fae86270498d945f690dbe4e0fea0b5a17e2aa6d3e82078ea8420fa8ded1', 'accepted'],
-    ['barred', '9b93172ba56eba899a8b9e86d84619502a6194a27b933e3ca95869e261a86f75', 'accepted'],
-  ] as [keyof typeof PRESETS, string, 'measured' | 'accepted', 'pattern'?][])('replays all packed fields of the %s gas disc', (name, digest, generator, starGroups) => {
-    const { splats: records } = generateProceduralSplats({ ...PRESETS[name], generator, starGroups });
-    const splats = legacyCatalogueBytes(records);
-    expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);
+    expect(makeGalaxyPopulation({ ...params, gasFraction: 0 }).dustColumnBudget).toBe(0);
   });
 
   it('keeps the same parents, photon budget and clearing across a fourfold packet change', () => {
     const measure = (n: number) => {
       const ctx = build(p);
-      emitHiiNebulaeSubsystem(new SplatBufferWriter(n), ctx, n, 100, p.knots);
+      emitHiiNebulaeSubsystem(ctx, n, 100, p.knots);
       return { bubbles: ctx.superbubbles, ledger: ctx.gas!.ionised };
     };
     const a = measure(380), b = measure(1520);
@@ -107,7 +98,7 @@ export function checkColumns() {
     ['bulge', .2, .0002], ['ring', 0, .0002], ['ringR', 1, .001],
     ['warpStrength', .15, .0002], ['warpAngleDeg', 25, .01], ['quenchRadius', .21, .001],
     ['arms', 1.9999, .0002], ['gasFraction', .23, .0001], ['stellarTimeMyr', 3, .0001],
-    ['outerRing', .2, .0002], ['nuclearRing', .2, .0002], ['nuclearBar', .2, .0002],
+    ['outerRing', .2, .0002], ['nuclearRing', .2, .0002],
     ['bulgeSize', .28, .0002], ['bulgeFlat', .78, .0002], ['sersicN', 2, .0002],
     ['halo', .05, .0002], ['bpPseudobulge', .2, .0002], ['discBreak', .2, .0002],
     ['lopsidedM1', .11, .0002], ['isophoteTwistDeg', 5, .01], ['boxyA4', .02, .0001],

@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { treeOf } from '../parsed.mjs';
+import { isPlug } from './plug.mjs';
 import { runtimeGraph } from './triage.mjs';
 
 export const PHYSICS_SAYS = {
@@ -10,6 +11,7 @@ export const PHYSICS_SAYS = {
 
 const strip = node => ts.isParenthesizedExpression(node) ? strip(node.expression) : node;
 const binary = (node, op) => ts.isBinaryExpression(node) && node.operatorToken.kind === op;
+const isCamera = file => file.startsWith('src/engine/') && file.includes('/camera/');
 
 function keplerLoop(loop, tree) {
   const residuals = new Set(), slopes = new Set(), values = new Map();
@@ -62,13 +64,14 @@ function keplerLoop(loop, tree) {
 export function physicsPlaces(files) {
   const faults = [];
   const fault = (rule, file, line, what) => faults.push({ rule, file, line, what, key: file + ': ' + what });
-  const { lines } = runtimeGraph(files, true);
+  const { lines } = runtimeGraph(files, true, files, (file, target) =>
+    !(file === 'src/core/plugs/cards.ts' && isCamera(target) && isPlug(target)));
   for (const [file, imports] of lines) {
     if (/^src\/(core|makers|universe)\//.test(file)) {
       for (const [target, line] of imports) {
         if (file.startsWith('src/core/') && !file.startsWith('src/core/physics/') && target.startsWith('src/core/physics/'))
           fault('core-physics', file, line, 'imports ' + target);
-        if (target.startsWith('src/engine/') && target.includes('/camera/'))
+        if (isCamera(target))
           fault('world-camera', file, line, 'imports ' + target);
       }
     }

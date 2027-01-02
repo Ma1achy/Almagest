@@ -1,5 +1,5 @@
 import type { Settings as UniverseSettings } from '../../../universe/common';
-import type { Torch } from '../../../core/physics/light/torch';
+import type { Torch } from '../../../core/physics/light/emission/torch';
 import type { Element } from './physics/abundances';
 import type { BandColour } from './spectrum/band-colours';
 import type { ImaxId } from '../../../../data/devices/imax';
@@ -16,7 +16,7 @@ import type {
   ViewSurveyModeId,
 } from './types';
 
-export type LookId = 'signature' | 'eye' | 'gallery' | 'night' | 'bench' | 'world';
+export type LookId = 'signature' | 'eye' | 'gallery' | 'portrait' | 'night' | 'bench' | 'world' | 'plain';
 export type DarkRange = 'galaxy' | 'sky' | 'web';
 export type DarkPlace = 'field' | 'cluster' | 'collision';
 export interface DarkObs {

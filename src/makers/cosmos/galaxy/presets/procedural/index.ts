@@ -8,8 +8,9 @@ import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { type ObRootDonor } from '../../subsystems/stars/star-clusters';
 import { type ProceduralGalaxyParams } from '../../types';
 import { PRESETS, type CorePresetId } from '../galaxies';
-import { isolated, emissionSettings, emitPlacedGalaxy, assembleScene } from './assembly';
-import { generateGalaxySplats } from './emission';
+import { emissionSettings, placePopulation, assembleScene } from './placements';
+import { galaxySteps } from './population';
+import { atOnce } from '../../slices';
 
 export { f16BitsToF32 };
 export { PRESETS, type CorePresetId };
@@ -38,13 +39,12 @@ export interface ProceduralGenerationOptions {
   readonly onShare?: (share: number) => void;
   readonly onBirthsReady?: (ctx: GalaxyStructureContext, resolved: number) => void;
   readonly obRootDonorSceneRevision?: string;
+  readonly skipDustAndRemnants?: boolean;
 }
 
-export interface GeneratedSplatBuffers {
+export interface GalaxyPopulation {
   readonly obRootDonors?: readonly ObRootDonor[];
-  splats: Float32Array<ArrayBuffer>;
-  residuals: Float32Array<ArrayBuffer>;
-  count: number;
+  foreground?: Float32Array<ArrayBuffer>;
   structureCtx: GalaxyStructureContext;
   galaxies?: { ctx: GalaxyStructureContext; place: VtPlace; carried?: CarriedField }[];
   carried?: { ctx: GalaxyStructureContext; field: CarriedField };
@@ -57,7 +57,6 @@ export interface GeneratedSplatBuffers {
   hRDust: number;
   hZDust: number;
   ringREff: number;
-  flowDisturbance?: Float32Array<ArrayBuffer>;
 }
 
 export interface GalaxyEmitOverrides {
@@ -68,15 +67,35 @@ export interface GalaxyEmitOverrides {
   readonly carried?: number;
 }
 
-export function generateProceduralSplats(
+export function makeGalaxyPopulation(
   params: ProceduralGalaxyParams,
   options?: ProceduralGenerationOptions,
-): GeneratedSplatBuffers {
+): GalaxyPopulation {
+  return atOnce(galaxyPopulationSteps(params, options, false));
+}
+
+export function* galaxyPopulationSteps(params: ProceduralGalaxyParams, options?: ProceduralGenerationOptions,
+  sliced = true): Generator<void, GalaxyPopulation> {
   const scene = buildGalaxyScene(params);
   if (scene.galaxies.length === 1 && scene.galaxies[0]!.map === null) {
-    return isolated(generateGalaxySplats(params, options), params);
+    return yield* individualPopulation(params, options, {}, sliced);
   }
-  const parts = scene.galaxies.map(({ spec, map }) =>
-    emitPlacedGalaxy(spec.params, map, emissionSettings(params, scene, spec.params), options));
+  const parts: GalaxyPopulation[] = [];
+  for (const { spec, map } of scene.galaxies) {
+    const settings = emissionSettings(params, scene, spec.params);
+    const part = yield* individualPopulation(spec.params, options, settings, sliced);
+    parts.push(placePopulation(part, spec.params, map, settings));
+  }
   return assembleScene(params, scene, parts, options);
+}
+
+function* individualPopulation(params: ProceduralGalaxyParams, options: ProceduralGenerationOptions | undefined,
+  settings: GalaxyEmitOverrides, sliced: boolean): Generator<void, GalaxyPopulation> {
+  const steps = galaxySteps(params, options, settings, undefined, sliced);
+  let next = steps.next();
+  while (!next.done) {
+    yield;
+    next = steps.next(null);
+  }
+  return next.value;
 }

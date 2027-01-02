@@ -25,3 +25,5 @@ export const nodeAt = (level: number, n: number) => n / (CELLS / 2 * two(level))
 export const texelM = (radiusM: number, level: number) => radiusM / (CELLS / 2 * two(level));
 export const FINEST_TEXEL_M = 0.004, DEEPEST = 25;
 export const finestLevel = (radiusM: number) => Math.min(DEEPEST, Math.max(0, Math.ceil(log2(texelM(radiusM, 0) / FINEST_TEXEL_M))));
+export const levelForCellM = (radiusM: number, cellM: number): number =>
+  Math.min(finestLevel(radiusM), Math.max(0, Math.round(log2(texelM(radiusM, 0) / cellM))));

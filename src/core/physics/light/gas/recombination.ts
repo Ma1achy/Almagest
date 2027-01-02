@@ -65,7 +65,7 @@ export function lineFilterWeight(bandId: string, restUm: number, z = 0, vKms = 0
   const c = BANDS[bandId];
   if (!c) broken('No native curve for ' + bandId);
   const um = restUm * (1 + z) * (1 + vKms / C_KMS);
-  const t = throughputAt(bandId, um) * (c.ha && restUm > .6545 && restUm < .659 ? c.ha : 1);
+  const t = throughputAt(bandId, um) * (c.ha && um > .6545 && um < .659 ? c.ha : 1);
   return c.response === 'energy' ? t / (um * c.nuNorm) : t / c.lnNorm;
 }
 

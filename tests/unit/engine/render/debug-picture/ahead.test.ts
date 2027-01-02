@@ -18,14 +18,16 @@ import { FlatGround, SIDE } from '../../../../../src/session/things/ground';
 const later = () => new Promise(r => setImmediate(r));
 
 it('makes the ground of a view to come once nothing is lacking here, and shows it whole on arriving', () => {
-  const R = 6.4e6, asked: { errorPx: number; tell(): void }[] = [];
-  const maker: PageMaker<Patch> = { stop() {}, ask: (_job, done, _failed, _reason, errorPx) => {
-    asked.push({
-      errorPx: errorPx!(),
+  const R = 6.4e6, asked: { relief: boolean; errorPx: number; reason?: string; tell(): void }[] = [];
+  const dropped = vi.fn();
+  const maker: PageMaker<Patch> = { stop() {}, ask: (job, done, _failed, _reason, errorPx) => {
+    asked.push({ relief: !!job.relief,
+      errorPx: errorPx!(), reason: _reason,
       tell: () => done(
         { heightM: new Float64Array((SIDE + 1) ** 2), lowM: 0, highM: 0, shares: new Float32Array(), waters: new Float32Array(), names: [], warmthK: undefined, rainMYear: undefined },
         0
       ) });
+    return dropped;
   } };
   const view = (upKm: number): GroundView => ({ eye: [0, 0, R / 1e3 + upKm], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 800, widthPx: 1512, heightPx: 945 });
   const ground = new FlatGround({ seed: 1, gravity: 9.8, oldestGyr: 4 }, R, () => {}, maker), out = new FlatScene(), ahead = [view(20)];
@@ -36,19 +38,26 @@ it('makes the ground of a view to come once nothing is lacking here, and shows i
     return names;
   };
   const settle = (at: GroundView, soon: GroundView[]) => {
-    let names: string[] = [];
-    for (let i = 0; i < 400; i++) { names = drawn(at, soon); if (!asked.length) return names; for (const { tell } of asked.splice(0)) tell(); }
+    let names: string[] = [], quiet = 0;
+    // source: session/things/ground.ts, an eye that rests asks for finer ground once all that it asked for before has come
+    for (let i = 0; i < 400; i++) { names = drawn(at, soon); quiet = asked.length ? 0 : quiet + 1; if (quiet === 3) return names; for (const { tell } of asked.splice(0)) tell(); }
     throw Error('Never whole');
   };
   const alone = settle(view(2000), []);
+  expect(drawn(view(2000), [view(2000), view(20)])).toEqual(alone);
+  expect(asked.length).toBeGreaterThan(0);
+  const waiting = asked.splice(0).length;
+  drawn(view(2000), [view(2000)]);
+  expect(dropped).toHaveBeenCalledTimes(waiting);
   expect(drawn(view(2000), ahead)).toEqual(alone);
   expect(asked.length).toBeGreaterThan(0);
   expect(asked.every(a => a.errorPx < 1)).toBe(true);
+  expect(asked.every(a => a.reason === 'perhaps')).toBe(true);
   expect(settle(view(2000), ahead)).toEqual(alone);
   drawn(view(20), ahead);
-  expect(ground.late).toBe(0);
+  expect(ground.late).toBe(ground.sheets);
   expect(ground.count).toBeGreaterThan(20);
-  expect(asked).toHaveLength(0);
+  expect(asked.every(({ relief }) => relief)).toBe(true);
   ground.close();
 });
 
@@ -66,7 +75,7 @@ it('makes what stands where the eye will be, and keeps it back until it is there
       } },
     reachM: () => 1 };
   const source = placing([kind]), index = new ItemIndex(), placer = new Placer(index), jobs = new Jobs({ size: 2, stop() {}, run: async (_s, _j, data) => source.jobs!.cell!.run(data) as object });
-  const soon = [ground(5000)], update = (at: NearGround, ahead?: NearGround[]) => { placer.update([kind], [at], () => ({}), () => jobs, source, undefined, 1, ahead); };
+  const soon = [ground(5000)], update = (at: NearGround, ahead?: NearGround[]) => { placer.update([kind], [at], () => ({}), () => jobs, source, 1, ahead); };
   for (let i = 0; i < 100; i++) { update(ground(0), soon); await later(); }
   expect(placer.missing).toBe(0);
   const here = index.size, made = jobs.count.made;
@@ -79,13 +88,20 @@ it('makes what stands where the eye will be, and keeps it back until it is there
   jobs.stop();
 });
 
-it('gives what may never be seen half of the makers and no more', () => {
-  const source = { id: 'wood', jobs: { cell: { estimateMs: 5000, run: () => ({}) } } } as JobSource, run = vi.fn(() => new Promise<object>(() => {}));
+it.each([false, true])('gives guesses all makers but one while nothing is asked for, half beside a picture that is, and requires slices for long guesses (sliced %s)', sliced => {
+  const source = { id: 'wood', jobs: { cell: { estimateMs: 5000, run: () => ({}), ...sliced && { *steps() { yield; return {}; } } } } } as JobSource, run = vi.fn(() => new Promise<object>(() => {}));
   const jobs = new Jobs({ size: 6, stop() {}, run });
   for (let i = 0; i < 20; i++) jobs.ask(source, 'cell', i, PERHAPS_PX / 2);
   jobs.begin(source);
-  expect(run).toHaveBeenCalledTimes(3);
+  expect(run).toHaveBeenCalledTimes(sliced ? 5 : 0);
   jobs.stop();
+  run.mockClear();
+  const beside = new Jobs({ size: 6, stop() {}, run });
+  void beside.request(source, 'cell', 'seen', 'screen').catch(() => {});
+  for (let i = 0; i < 20; i++) beside.ask(source, 'cell', i, PERHAPS_PX / 2);
+  beside.begin(source);
+  expect(run).toHaveBeenCalledTimes(sliced ? 4 : 1);
+  beside.stop();
 });
 
 it('stands on the ground that a patch draws, and a patch does not take the place of a whole page', () => {

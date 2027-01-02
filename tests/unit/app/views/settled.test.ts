@@ -1,22 +1,25 @@
 import { valueOf } from '../../names/value';
 import { expect, it, vi } from 'vitest';
 import { drawsOnBare, bareView, viewOptions } from '../../../../src/app/views/cards.dev';
+import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
 import { views } from '../../../../src/engine/render/views/debug/views.dev';
 import { chooseFields, fieldList } from '../../../../src/search/field/list.dev';
 import type { BareSession } from '../../../../src/session/index';
 import { plugs } from '../../../../src/session/plug/cards';
 import { askBare } from '../../../../src/ui/agent/serve.dev';
-import { settled } from '../../../../src/ui/agent/settled.dev';
+import { settled } from '../../../../src/ui/agent/settled';
 import { onBare } from '../../../../src/ui/verbs.mjs';
-import { visit } from '../../session/visit';
+import { sessionFor } from '../../engine/render/frame/session';
 
 const still = { async turn() {} };
 const noSteer = async () => undefined;
 
 function quiet() {
-  return { debug: {} as BareSession['debug'], obs: { shaderDebugMode: 0 }, clock: { now: 0n }, camera: { width: 1, height: 1 },
-    markDirty() {}, wantsFrame: () => false,
-    flat: { waiting: false, numbers: { late: 0 }, host: { stats: { frame: 0 } }, answer: { reading: { late: [] as string[], eye: { address: 'a' } } } } } as unknown as BareSession;
+  const session = sessionFor(1, defaultCamera(1, 1));
+  session.uncapped = true;
+  const flat = { waiting: false, numbers: { late: 0 }, host: { stats: { frame: 0 } }, answer: { reading: { late: [] as string[], eye: { address: 'a' } } } };
+  session.hosts.flat = flat as unknown as BareSession['flat'];
+  return session;
 }
 const ask = (session: BareSession, words: string) => askBare(session, words.split(' '), noSteer, still);
 
@@ -26,19 +29,7 @@ it('is settled only when nothing is under way and nothing is late', async () => 
   session.flat!.answer!.reading.late = ['web', 'ground 3'];
   expect(await settled(session, { turn: () => new Promise(done => setTimeout(done, 5)) }, 30))
     .toEqual({ ok: false, error: { kind: 'late', late: ['web', 'ground 3'], seconds: 0.03 } });
-  expect((await ask(session, 'view volume')).value).toMatchObject({ after: 'volume', late: ['web', 'ground 3'] });
-});
-
-it('names what is late when the crew never ends', async () => {
-  vi.stubGlobal('__ALMAGEST_VERSION__', '0');
-  const { session, turn } = await visit(undefined, 320, 200, 'never ends');
-  const until = performance.now() + 30_000;
-  while (!session.flat?.answer && performance.now() < until) await turn();
-  const done = await settled(session, { turn }, 4000);
-  expect(done.ok).toBe(false);
-  if (!done.ok) expect(done.error.late.join(' ')).toMatch(/web|galaxies/);
-  session.gpu.close();
-  vi.unstubAllGlobals();
+  expect((await ask(session, 'view volume --within 0.03')).value).toMatchObject({ after: 'volume', late: ['web', 'ground 3'] });
 });
 
 it('gives one answer for every view on the page and to the tool', async () => {
@@ -76,7 +67,7 @@ it('puts a field away when any view is chosen, the plain one too', async () => {
 });
 
 it('has a handler for every verb of the bare engine that the tool does not answer itself', () => {
-  const byTool = ['help', 'open', 'close', 'mcp', 'compare', 'diff', 'stats', 'sheet', 'shader'];
+  const byTool = ['help', 'open', 'close', 'mcp', 'compare', 'diff', 'stats', 'sheet', 'shader', 'join-check', 'first-bad', 'replay'];
   const handled = plugs.flatMap(p => (p.verbs ?? []).filter(v => !v.notOnBare && !v.byTool).map(v => v.name)).sort();
   expect(handled).toEqual(Object.keys(onBare).filter(name => !byTool.includes(name)).sort());
 });

@@ -4,8 +4,8 @@ import { atomicColumn, molecularColumn } from '../physics/gas/profiles';
 import { radialPair } from '../physics/gas/structure/columns';
 import { SCENE_RD } from '../../../../core/physics/dynamics/units';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
-import { f32ToF16Bits, metaArchetype, metaComponent, SplatArchetype, SplatComponent, VolumeKind, Word } from '../types';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../generated/abi.gen';
+import { C_GLOBULAR } from '../subsystems/stars/cluster-budgets';
+import { f32ToF16Bits } from '../types';
 import { randF32 } from '../../../../core/random/rng';
 import { STREAM_PHOTO_VARIATION } from '../../../../universe/stream/names';
 import { vtCellSize } from '../../../../universe/web/lattice';
@@ -249,21 +249,27 @@ export function birthplaces(map: DeformationMap, where: VtPlace, column: (r: num
     return [r * Math.cos(f), r * Math.sin(f), light[lo]!];
   };
 }
-export function moveBirths(ctx: GalaxyStructureContext, map: DeformationMap, where: VtPlace, splats: Float32Array, count: number): void {
+export function moveBirths(ctx: GalaxyStructureContext, map: DeformationMap, where: VtPlace): void {
   if (!map.smooth) return;
   const { column, radius, k } = discGas(ctx), place = birthplaces(map, where, r => column(r * k), radius / k, ctx.params.seed >>> 0);
-  const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length), sums = new Map<number, [number, number]>(), rows: [number, number, number][] = [];
-  for (let i = 0; i < count; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS, meta = words[o + Word.meta]!, kind = metaArchetype(meta);
-    if (metaComponent(meta) !== SplatComponent.CLUMP || kind === VolumeKind.STELLAR || kind === SplatArchetype.FRACTAL_DUST) continue;
-    const [x, y, w] = place(splats[o]!, splats[o + 1]!, (Math.imul(words[o]!, 0x9e3779b1) ^ words[o + 1]!) >>> 0),
-      a = splats[o + Word.log_amp]!,
-      l = a > 20 ? a : Math.log1p(Math.exp(a)),
-      sum = sums.get(kind) ?? [0, 0];
-    splats[o] = x; splats[o + 1] = y;
-    sum[0] += l; sum[1] += l * w; sums.set(kind, sum); rows.push([o, kind, l * w]);
+  if (ctx.clusters?.length) {
+    let wasLight = 0, nextLight = 0;
+    const moved: { index: number; light: number }[] = [];
+    for (let i = 0; i < ctx.clusters.length; i++) {
+      const cluster = ctx.clusters[i]!;
+      if (cluster.concentration === C_GLOBULAR) continue;
+      const [x, y, w] = place(cluster.center[0], cluster.center[1], cluster.seed >>> 0);
+      const l = cluster.lum1e6LsunR;
+      wasLight += l;
+      nextLight += l * w;
+      ctx.clusters[i] = { ...cluster, center: [x, y, cluster.center[2]] };
+      moved.push({ index: i, light: l * w });
+    }
+    if (nextLight > 0) {
+      const scale = wasLight / nextLight;
+      for (const { index, light } of moved) ctx.clusters[index]!.lum1e6LsunR = light * scale;
+    }
   }
-  for (const [o, kind, now] of rows) { const [was, all] = sums.get(kind)!, l = all > 0 ? now * was / all : 0; splats[o + Word.log_amp] = l > 20 ? l : Math.log(Math.expm1(Math.max(l, 1e-9))); }
   const young = ctx.young, was = [0, 0], all = [0, 0];
   if (!young) return;
   for (let i = 0; i < young.length; i += 5) {

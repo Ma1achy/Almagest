@@ -19,8 +19,12 @@ fn lattice_finish(word: u32) -> u32 {
   return h ^ (h >> 15u);
 }
 
+fn lattice_terrain_word(x: u32, y: u32, z: u32, seed: u32) -> u32 {
+  return lattice_sum(x, y, z) + seed * 0x165667b1u;
+}
+
 fn lattice_terrain(x: u32, y: u32, z: u32, seed: u32) -> u32 {
-  return lattice_finish(lattice_sum(x, y, z) + seed * 0x165667b1u);
+  return lattice_finish(lattice_terrain_word(x, y, z, seed));
 }
 
 fn lattice_material(x: u32, y: u32, z: u32, seed: u32) -> u32 {

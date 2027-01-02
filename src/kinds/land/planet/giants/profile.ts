@@ -1,5 +1,5 @@
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { DEFAULT_DEPTH_BAR, giantMeanAt, type GiantMean } from '../../../../makers/land/weather/giant-mean';
+import { DEFAULT_DEPTH_BAR, giantMeanAt, type GiantMean } from '../../../../makers/land/weather/giant/mean';
 import type { GiantRecord } from '../../../../makers/land/weather/records';
 import { molar } from '../../../../makers/land/planet-sites/living/record';
 import type { PlanetFromBody } from '../../../../makers/land/planet-sites/living/of-body';
@@ -8,7 +8,7 @@ import { FLOWS, KINDS, type KindName } from './kinds';
 import { kindOf } from './look';
 import { seededCirculation } from './circulation';
 
-export { DEFAULT_DEPTH_BAR } from '../../../../makers/land/weather/giant-mean';
+export { DEFAULT_DEPTH_BAR } from '../../../../makers/land/weather/giant/mean';
 
 const records = new Map<KindName, GiantRecord>();
 const seeded = new WeakMap<PlanetFromBody, GiantRecord>();
@@ -41,7 +41,7 @@ function designRecord(kind: KindName): GiantRecord {
     name: kind,
     bandLats: K.bands.map(b => b[0]), bandClouds: K.bands.map(b => b[1]), bandDyes: K.bands.map(b => b[2]), bandRoughs: K.bands.map(b => b[3]),
     jetLats: flow.jets.map(j => j[0]), jetWinds: flow.jets.map(j => j[1]),
-    reliefKm: K.relief || 12, ...K.far?.day && { day: K.far.day, night: K.far.night, shiftDeg: K.far.shift },
+    reliefKm: K.relief || 12, metals: K.metals, ...K.far?.day && { day: K.far.day, night: K.far.night, shiftDeg: K.far.shift },
     deformationRadiusM: flow.Ld,
     waves: K.waves.map(([lat, wide, much, count, driftRadS]) => ({ latRad: lat, wideRad: wide, northMS: much / (wide * flow.R), count, driftRadS })),
     vortices: flow.vortices.map(([lonDeg, latDeg, radiusM, aspectRatio, speedMS], k) =>

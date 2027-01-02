@@ -1,4 +1,4 @@
-import {installIdeal} from '../../../../../../src/engine/render/camera/graph/observe';
+import { installIdeal } from '../../../../../../src/engine/render/camera/graph/ideal';
 import {installRelease} from '../../../../../../src/engine/render/camera/graph/press';
 import {photonBudget} from '../../../../../../src/engine/render/camera/observe/budget';
 import {exposureLimits,meterResponse,shutter} from '../../../../../../src/engine/render/camera/meter/exposure';

@@ -3,13 +3,14 @@ import { lineAbundance } from '../../physics/gas/light/line-abundance';
 import { clusterGas } from '../../physics/cluster-gas';
 import { clump, type SceneDust } from '../../physics/gas/birthplace';
 import { fastField } from '../../physics/dust/fast-field';
-import { birthColumn, drawnGas, gather, type Gather } from '../../physics/gas/gather';
-import type { Drawn } from '../../physics/dust/gamer';
-import { boundEddy, LARSON_KMS } from '../../physics/nebular/stir';
-import { random } from '../../physics/gas/clouds';
+import { gamerOf } from '../../physics/dust/field';
+import { LUT_N, gamerSpectrum, type Drawn } from '../../physics/dust/gamer';
+import { birthColumn, drawnGas, gather, gatherPoint, type Gather } from '../../physics/gas/gather';
+import { atOnce } from '../../slices';
+import { boundEddy, LARSON_KMS } from '../../physics/nebular/regions/stir';
 import type { AnalyticDiscGas } from '../../physics/gas/field';
 import { denseO3, gridLogU, nebularLines, stromgrenLogU } from '../../physics/gas/light/nebula';
-import { leakedPhotons, leftByDust, regionPhotons } from '../../physics/nebular/leaks';
+import { leakedPhotons, leftByDust, regionPhotons } from '../../physics/nebular/regions/leaks';
 import { PC_CM } from '../../physics/gas/light/ionisation';
 import { params as gasParams } from '../../physics/data/params';
 import {
@@ -22,15 +23,16 @@ import {
   type FrontPast,
   type GasDensity,
   freeMyr,
-} from '../../physics/nebular/front';
+} from '../../physics/nebular/regions/front';
 import { dispersionH2, dispersionHI, verticalAt } from '../../physics/gas/flow/vertical';
 import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { evalYoungMidplaneZ } from '../../subsystems/disc/warp';
 import type { ObRootDonor } from '../../subsystems/stars/star-clusters';
 import { PLACES, clumpSize, starPlaces, settle, cloudThere, knowNeighbours, balanced } from './neighbours';
 import { starMass, ranks, lifetime, oldestMass, o3Edge, hardShare, clusterSources } from './sources';
-import { CLUSTER_MIN, HII_MIN_Q, SPREAD_MYR, CLUMP_EFFICIENCY, CLOUD_N, CLOUD_EFFICIENCY, normal, clusterMass } from './birth';
+import { HII_MIN_Q, CLUMP_EFFICIENCY, CLOUD_N, CLOUD_EFFICIENCY, normal, clusterMass } from './birth';
 import { apart, farthest } from './reach';
+import { cloudFastBound, cloudMeanBound, fastRowMax, ringBounds } from './cloud-bounds';
 import type { Cluster, HiiCluster, HiiPopulation, LineMix } from './population';
 
 export * from './birth';
@@ -47,7 +49,7 @@ export const giantGas = (sigma: number) => 14.6 * CLOUD_N * sigma ** 3;
 // source: ESTIMATE, bowls not balls
 const OFFSET = 1;
 
-export { leakedPhotons, regionPhotons } from '../../physics/nebular/leaks';
+export { leakedPhotons, regionPhotons } from '../../physics/nebular/regions/leaks';
 
 /**
  * Share of a region's volume its ionised gas fills. Dense gas is as dense in small regions as in wide ones, so it falls
@@ -157,13 +159,26 @@ export const starTeff = (m: number) => {
   return T[i]! + (T[i + 1]! - T[i]!) * Math.log(x / M[i]!) / Math.log(M[i + 1]! / M[i]!);
 };
 
-export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[], { fromDisc = true, history = true, total, onShare }: {
+export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[], opts?: {
   fromDisc?: boolean;
   history?: boolean;
   total?: number;
-  onShare?: (share: number) => void
-} = {}): HiiPopulation {
+  onShare?: (share: number) => void;
+}): HiiPopulation {
+  return atOnce(hiiClustersSteps(gas, dust, donors, opts));
+}
+
+export function* hiiClustersSteps(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[], { fromDisc = true, history = true, total, onShare }: {
+  fromDisc?: boolean;
+  history?: boolean;
+  total?: number;
+  onShare?: (share: number) => void;
+} = {}): Generator<void, HiiPopulation> {
   const layers = discLayers(gas, dust.plane), fast = fastField(dust), field: SceneField = (p, width, drawn) => fast(p[0], p[1], p[2], width, undefined, drawn), pcs = 1000 * gas.kpcPerUnit;
+  const { f } = gamerSpectrum(gamerOf(dust), dust.ratio);
+  const fastScale = f.map(x => x / dust.topPeriod);
+  const fastPeaks = fastRowMax(gamerOf(dust), dust.ratio);
+  const gasBounds = ringBounds(gas);
   const scene = (p: readonly number[], width: number) => layers.mean(p) * field(p as V3, width);
   const seed = gas.frame.params.seed >>> 0, clusters: HiiCluster[] = [];
   const pc = 1 / (1000 * gas.kpcPerUnit);
@@ -171,41 +186,73 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
   const smooth = (c: { q: number; ageMyr: number }) => { smoothQ += c.q; smoothUsed += regionPhotons(c); smoothLeaked += leakedPhotons(c); };
   const placeOf = (d: ObRootDonor) => d.positionHr.map((x, a) => x - d.movedHr[a]!) as V3, keyOf = (d: ObRootDonor) => 7919 * d.id.candidateIndex + 104729 * (d.id.generation ?? 0);
   const clouds = new Map<ObRootDonor, Gather>();
+  const active = donors.filter(d => d.ageMyr <= 12).map(d => {
+    const key = keyOf(d);
+    return { d, key, ...clusterSources(d, seed, key) };
+  });
   let done = 0;
-  if (fromDisc) for (const d of donors) {
-    onShare?.(GATHERING * done++ / donors.length);
-    if (d.ageMyr > 12 || clusterQ(clusterMass(d.birthMsun, 0), 1) < HII_MIN_Q) continue;
-    let lit = false, left = d.birthMsun;
-    for (let k = 0; k < 400 && !lit && left > CLUSTER_MIN; k++) {
-      const m = Math.min(left, clusterMass(d.birthMsun, k));
-      if (clusterQ(m, 1) < HII_MIN_Q) break;
-      left -= m; lit = clusterQ(m, d.ageMyr - SPREAD_MYR * random(seed, 1e6 + 512 * keyOf(d) + k, 0)) >= HII_MIN_Q;
-    }
-    if (!lit) continue;
+  if (fromDisc) for (const { d, key, sources } of active) {
+    onShare?.(GATHERING * done++ / active.length);
+    if (!sources.some(source => source.now >= HII_MIN_Q)) continue;
     const site = placeOf(d),
-      g = gather(site, d.birthMsun / CLOUD_EFFICIENCY, birthColumn(layers.pressure(site), Math.min(2.5, Math.max(-2.5, normal(seed, 2e8 + keyOf(d), 0)))), pcs, scene, cloudThere(d.ageMyr));
+      g = gather(site, d.birthMsun / CLOUD_EFFICIENCY, birthColumn(layers.pressure(site), Math.min(2.5, Math.max(-2.5, normal(seed, 2e8 + key, 0)))), pcs, scene, cloudThere(d.ageMyr), dust.hand);
     if (g.pull > 0) clouds.set(d, g);
+    yield;
   }
   const drawnBy = [...clouds.values()], moves = new Map(drawnBy.map(g => [g, farthest(g)]));
+  const gatherScratch = new Float64Array(6);
+  const fromScratch: V3 = [0, 0, 0];
+  const atScratch: V3 = [0, 0, 0];
+  const drawnScratch: Drawn = { at: atScratch, inner: 0, stretch: 1 };
   done = 0;
-  for (const d of donors) {
-    onShare?.(GATHERING + (1 - GATHERING) * done++ / donors.length);
-    if (d.ageMyr > 12) continue;
+  for (const { d, key, left, drawn, sources } of active) {
+    onShare?.(GATHERING + (1 - GATHERING) * done++ / active.length);
     born += d.birthMsun;
-    const slot = d.id.candidateIndex, key = keyOf(d), site = placeOf(d);
+    const slot = d.id.candidateIndex, site = placeOf(d);
     const cloudPc = Math.cbrt(d.birthMsun / CLOUD_EFFICIENCY / (CLOUD_N * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI);
     const cloud = clouds.get(d), within = (pad: number) => drawnBy.filter(g => apart(g.at, site) * pcs < g.reach + cloud!.radius + pad);
     const round = cloud ? within(within(moves.get(cloud)!).reduce((a, g) => a + moves.get(g)!, 0)) : [];
-    const there = (p: V3, width: number) => { const o = drawnGas(round, p, pcs); return o.dense * layers.mean(o.from) * field(o.from, width, o.drawn); };
-    const dense = cloud && ((p: V3, width: number) => {
-      return apart(p, site) * pcs > cloud.radius ? 0 : there(p, width);
-    });
-    const here: HiiCluster[] = [], places = cloud ? starPlaces(cloud, seed, 3e8 + key, pc, clumpSize(clusterMass(d.birthMsun, 0)), there) : [];
-    const { left, drawn, sources } = clusterSources(d, seed, key);
+    const padPc = cloud ? cloud.radius + round.reduce((a, g) => a + g.reach, 0) : 0;
+    const meanBound = cloud ? cloudMeanBound(gas, gasBounds, site, padPc) : 0;
+    const allBandsCap = Math.exp(fastPeaks[0]! + fastPeaks[LUT_N]! + fastPeaks[2 * LUT_N]! + fastPeaks[3 * LUT_N]!) * 1.001;
+    const fastCapFor = (width: number) => cloudFastBound(dust, fastScale, fastPeaks, width, 1);
+    const placeWidth = cloud ? clumpSize(clusterMass(d.birthMsun, 0)) : 0;
+    const placeFastCap = cloud ? fastCapFor(placeWidth * pc) : 0;
+    const evalDrawn = (p: V3, width: number, minNeeded: number, fastCap: number) => {
+      gatherScratch[0] = p[0]; gatherScratch[1] = p[1]; gatherScratch[2] = p[2];
+      gatherScratch[3] = 1; gatherScratch[4] = 1; gatherScratch[5] = 0;
+      for (let gi = 0; gi < round.length; gi++) {
+        fromScratch[0] = gatherScratch[0]!; fromScratch[1] = gatherScratch[1]!; fromScratch[2] = gatherScratch[2]!;
+        gatherPoint(round[gi]!, fromScratch, pcs, gatherScratch);
+      }
+      const denseVal = gatherScratch[3]!;
+      const cap = gatherScratch[4]! >= 1 ? fastCap : cloudFastBound(dust, fastScale, fastPeaks, width, Math.max(0, gatherScratch[4]!));
+      if (minNeeded > 1e-20 && denseVal * meanBound * Math.min(cap, allBandsCap) < minNeeded) return 0;
+      fromScratch[0] = gatherScratch[0]!; fromScratch[1] = gatherScratch[1]!; fromScratch[2] = gatherScratch[2]!;
+      const base = denseVal * layers.mean(fromScratch);
+      if (minNeeded > 1e-20 && base * Math.min(cap, allBandsCap) < minNeeded) return 0;
+      atScratch[0] = p[0]; atScratch[1] = p[1]; atScratch[2] = p[2];
+      const inner = gatherScratch[5]! > 0 ? 1 / Math.sqrt(gatherScratch[5]!) : 0;
+      drawnScratch.inner = inner;
+      drawnScratch.stretch = gatherScratch[4]!;
+      return base * fast(fromScratch[0], fromScratch[1], fromScratch[2], width, undefined, drawnScratch);
+    };
+    const therePlaces = (p: V3, width: number, minNeeded = 0) => evalDrawn(p, width, minNeeded, placeFastCap);
+    const here: HiiCluster[] = [], places = cloud ? starPlaces(cloud, seed, 3e8 + key, pc, placeWidth, therePlaces, sources.length, dust.hand) : [];
     for (const { k, m, i, age, now, nPeak } of sources) {
-      const flat = () => clump(dust, seed, i, [site[0], site[1], site[2] - dust.plane(site[0], site[1])], pc, [{ n: 24, scatter: k ? COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }]);
-      const wide = clumpSize(m), found = cloud && settle(places[here.length % PLACES]!, seed, i, pc, wide, dense!);
-      const place: V3 = found ? found.at : ((p: V3) => [p[0], p[1], p[2] + dust.plane(p[0], p[1])])(flat());
+      let place: V3;
+      let found: { at: V3; n: number } | undefined;
+      const wide = clumpSize(m);
+      if (cloud) {
+        const settleFastCap = fastCapFor(wide * pc);
+        const dense = (p: V3, width: number, minNeeded = 0) =>
+          apart(p, site) * pcs > cloud.radius ? 0 : evalDrawn(p, width, minNeeded, settleFastCap);
+        found = settle(places[here.length % PLACES]!, seed, i, pc, wide, dense, dust.hand);
+        place = found.at;
+      } else {
+        const p = clump(dust, seed, i, [site[0], site[1], site[2] - dust.plane(site[0], site[1])], pc, [{ n: 24, scatter: k ? COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }]);
+        place = [p[0], p[1], p[2] + dust.plane(p[0], p[1])];
+      }
       const clumpMsun = m / CLUMP_EFFICIENCY;
       const gone = Math.max(0, freeMyr(age)) / Math.max(1e-9, freeMyr(d.ageMyr));
       const birth = clusterGas(gas.tables.profiles, Math.hypot(site[0], site[1]) * gas.kpcPerUnit, Math.max(0, age) / 1000, i);
@@ -228,21 +275,22 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
     const rest = clusterQ(left, d.ageMyr);
     q += drawn + rest;
     if (rest > 0) { const n = Math.max(1, rest / HII_MIN_Q), one = { q: rest / n, ageMyr: d.ageMyr }; smoothQ += rest; smoothUsed += n * regionPhotons(one); smoothLeaked += n * leakedPhotons(one); }
+    yield;
   }
   if (fromDisc) knowNeighbours(clusters, pcs, moves);
   const mass = clusters.reduce((a, c) => a + c.massMsun, 0);
-  const drawn = {
+  const result = {
     clusters, q, smoothQ, smoothUsed, smoothLeaked, diffuseQ: leaked + smoothLeaked,
     usedQ: clusters.reduce((a, c) => a + regionPhotons(c), 0), mass, massShare: mass / Math.max(born, 1)
   };
-  return total === undefined ? drawn : balanced(drawn, total, leaked);
+  return total === undefined ? result : balanced(result, total, leaked);
 }
 
 // source: ESTIMATE, Portegies Zwart+2010 recalled (1-3 pc)
 export const CLUSTER_PC = 1;
 const CLUSTER_STARS = 24;
 // source: Kroupa IMF; ESTIMATE Ekstroem+2012 recalled (<20%) and L(m)
-function starsOf(c: Cluster, massMsun: number, seed: number) {
+function starsOf(c: Cluster, massMsun: number, seed: number, hand: 1 | -1) {
   const above8 = massMsun / 100, dead = oldestMass(c.ageMyr), rank = ranks(c);
   const stars: { at: V3; light: number }[] = [];
   let sum = 0, total = 22.8 * above8;
@@ -254,16 +302,16 @@ function starsOf(c: Cluster, massMsun: number, seed: number) {
     total += light;
     if (stars.length >= CLUSTER_STARS) continue;
     sum += light;
-    stars.push({ light, at: [0, 1, 2].map(a => CLUSTER_PC * normal(seed, c.key, 10 + 8 * k + 2 * a)) as V3 });
+    stars.push({ light, at: [0, 1, 2].map(a => (a === 1 ? hand : 1) * CLUSTER_PC * normal(seed, c.key, 10 + 8 * k + 2 * a)) as V3 });
   }
   return { stars: stars.map(s => ({ at: s.at, light: s.light / total })), share: total > 0 ? sum / total : 0 };
 }
-export function clusterStars(c: HiiCluster, seed: number, pcPerUnit: number) {
+export function clusterStars(c: HiiCluster, seed: number, pcPerUnit: number, hand: 1 | -1 = 1) {
   const own = c.massMsun - c.others.reduce((a, o) => a + o.massMsun, 0), stars: { at: V3; light: number; key: number }[] = [];
   let share = 0;
   for (const [o, mass] of [[c, own] as const, ...c.others.map(o => [o, o.massMsun] as const)]) {
     if (clusterQ(mass, o.ageMyr) < HII_MIN_Q) continue;
-    const part = starsOf(o, mass, seed), w = mass / c.massMsun;
+    const part = starsOf(o, mass, seed, hand), w = mass / c.massMsun;
     share += w * part.share;
     for (const s of part.stars) stars.push({ key: o.key, light: w * s.light, at: s.at.map((x, a) => x + (o.centre[a]! - c.centre[a]!) * pcPerUnit) as V3 });
   }

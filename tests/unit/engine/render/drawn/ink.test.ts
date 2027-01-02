@@ -16,7 +16,7 @@ import { DRAWN, blotRows, drawnShader, drawnUniform, lineRows } from '../../../.
 import { unit } from '../../../../../src/engine/render/drawn/placement/chance';
 import { DOTS, coverOf, dotted } from '../../../../../src/engine/render/drawn/marks/tone';
 import { sheet } from '../../../../../tools/studies/drawn/files';
-import { defaultParams, generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { defaultParams, makeGalaxyPopulation } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { defaultCamera, projectPoint3DToScreen, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 
 const at = new URL('../../../../../public/drawn/', import.meta.url), data = JSON.parse(readFileSync(new URL('hand.json', at), 'utf8')) as HandData, hand = new Hand(data), W = 480, H = 400;
@@ -24,7 +24,7 @@ const from = at.pathname.replaceAll('%20', ' '), dots = sheet('dots', from), sta
 const D: Drawings = { dots: { ...dots, fill: (dots.meta.extent as number[]).map((e, i) => Math.min(1, e * 4 * (dots.meta.scale[i] ?? 1) / dots.meta.w)) }, stars, hand },
   ask: Ask = { mode: MODES.ink, pen: 1, colour: false, own: .35, wobble: 1 };
 const params = defaultParams({ seed: 11 }); let scene: DrawnScene;
-beforeAll(() => { scene = drawnScene(generateProceduralSplats(params), 60000, dots.count, stars.count); });
+beforeAll(() => { scene = drawnScene(makeGalaxyPopulation(params), 60000, dots.count, stars.count); });
 const eye = (turn: number, dist = 14): See => {
   const c = Math.cos(turn), s = Math.sin(turn), i = .7, ci = Math.cos(i), si = Math.sin(i);
   return (x, y, z) => { const u = c * x + s * y, v = -s * x + c * y, d = dist + v * si - z * ci, k = 1000 / d;
@@ -48,8 +48,8 @@ return { page, ...r }; };
 
 describe('marks hang from the scene', () => {
   it('gives the same marks for the same seed, and others for another', () => {
-    const again = drawnScene(generateProceduralSplats(defaultParams({ seed: 11 })), 60000, dots.count, stars.count),
-      other = drawnScene(generateProceduralSplats(defaultParams({ seed: 12 })), 4000, dots.count, stars.count);
+    const again = drawnScene(makeGalaxyPopulation(defaultParams({ seed: 11 })), 60000, dots.count, stars.count),
+      other = drawnScene(makeGalaxyPopulation(defaultParams({ seed: 12 })), 4000, dots.count, stars.count);
     expect(again.anchors.x).toEqual(scene.anchors.x);
     expect(again.anchors.rank).toEqual(scene.anchors.rank);
     expect(again.face).toEqual(scene.face);
@@ -85,7 +85,7 @@ describe('marks hang from the scene', () => {
     const own = scene, all: number[] = [];
     try {
       for (const seed of [11, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12]) {
-        scene = seed === 11 ? own : drawnScene(generateProceduralSplats(defaultParams({ seed })), 60000, dots.count, stars.count);
+        scene = seed === 11 ? own : drawnScene(makeGalaxyPopulation(defaultParams({ seed })), 60000, dots.count, stars.count);
         for (const share of [0, .35, 1]) {
           const v = eye(1.1), L = picture(v), page = new InkPage(W, H), r = drawPoints(page, v, 14, dotsOnly(), L, D, { ...ask, own: share });
           all.push(toneError(page, r.cover));
@@ -100,19 +100,25 @@ describe('marks hang from the scene', () => {
       let last = 0;
       for (let c = 0; c <= .92; c += .01) { const d = dotted(c, k); expect(d).toBeGreaterThanOrEqual(last); expect(d).toBeLessThan(k[0] + k[1]); last = d; }
     }
-    const v = eye(.3),
-      L = picture(v).map(x => Math.min(1, Math.max(0, 8 * (x - .3)))),
-      page = new InkPage(W, H);
-    drawPoints(page, v, 14, dotsOnly(), L, D, ask);
-    let full = 0, inked = 0;
-    for (let y = 0; y + 12 <= H; y += 12) for (let x = 0; x + 12 <= W; x += 12) {
-      let s = 0;
-      for (let j = 0; j < 12; j++) for (let i = 0; i < 12; i++) s += page.ink[4 * ((y + j) * W + x + i) + 3]! / 144;
-      if (s > .04) inked++;
-      if (s > .85) full++;
+    for (const turn of [.3, .3 + Math.PI / 2]) {
+      const v = eye(turn), L = picture(v).map(x => Math.min(1, Math.max(0, 8 * (x - .3)))), page = new InkPage(W, H);
+      drawPoints(page, v, 14, dotsOnly(), L, D, ask);
+      let full = 0, inked = 0, lit = 0;
+      for (let y = 0; y + 12 <= H; y += 12) for (let x = 0; x + 12 <= W; x += 12) {
+        let s = 0, light = 0;
+        for (let j = 0; j < 12; j++) for (let i = 0; i < 12; i++) {
+          const at = (y + j) * W + x + i;
+          s += page.ink[4 * at + 3]! / 144;
+          light = Math.max(light, L[at]!);
+        }
+        if (light > 0) lit++;
+        if (s > .04) inked++;
+        if (s > .85) full++;
+      }
+      // source: a square with light enough for a dot carries one; dots at the edge of the light hang over into dark squares and can only add to them
+      expect(inked, `inked squares against lit ones, seen from ${turn}`).toBeGreaterThanOrEqual(lit);
+      expect(full / inked, `filled squares, seen from ${turn}`).toBeLessThan(.05);
     }
-    expect(inked).toBeGreaterThan(300);
-    expect(full / inked).toBeLessThan(.05);
     const cells = drawnShader('cells'); expect(cells).toContain(`vec2f(${DOTS.ink.join(', ')}), vec2f(${DOTS.dry.join(', ')})`); expect(coverOf(1, true)).toBe(.92);
   });
   it(

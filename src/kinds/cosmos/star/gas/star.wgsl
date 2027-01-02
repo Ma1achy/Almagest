@@ -4,7 +4,7 @@ const GS_WIND = 0u; const GS_SHELL = 1u; const GS_BROWN = 2u; const GS_RUBBLE = 
 struct GasStar {
   kind: u32, kelvin: f32, seed: u32, t: f32, reach: f32,
   a: vec4f, b: vec4f, c: vec4f, d: vec4f,
-  red: vec3f, blue: vec3f, hue: vec3f,
+  red: vec3f, blue: vec3f, hue: vec3f, ext: vec3f, sky: vec3f, limb: vec3f,
 }
 struct GsSeen { light: vec3f, through: vec3f, hit: f32 }
 var<private> gs: GasStar;
@@ -12,7 +12,7 @@ fn gs_row(i: u32) -> vec4f { return table_texel((view.remnants >> 16u) & 255u, i
 fn gs_here(b: Ball) -> bool { return gs_row(0u).w == f32(b.id) && b.radius * gs_row(3u).w * view.focal > 6.0 * max(b.dist - b.radius, 1e-6); }
 fn gs_own(v: vec3f) -> vec3f { return vec3f(dot(v, gs_row(0u).xyz), dot(v, gs_row(1u).xyz), dot(v, gs_row(2u).xyz)); }
 fn gs_load() {
-  let a = gs_row(3u); gs.kind = u32(a.x); gs.kelvin = a.y; gs.seed = u32(a.z); gs.reach = a.w; gs.t = gs_row(1u).w; gs.a = gs_row(4u); gs.b = gs_row(5u); gs.c = gs_row(6u); gs.d = gs_row(7u); gs.red = gs_row(8u).xyz; gs.blue = gs_row(9u).xyz; gs.hue = gs_row(10u).xyz;
+  let a = gs_row(3u); gs.kind = u32(a.x); gs.kelvin = a.y; gs.seed = u32(a.z); gs.reach = a.w; gs.t = gs_row(1u).w; gs.a = gs_row(4u); gs.b = gs_row(5u); gs.c = gs_row(6u); gs.d = gs_row(7u); gs.red = gs_row(8u).xyz; gs.blue = gs_row(9u).xyz; gs.hue = gs_row(10u).xyz; gs.ext = gs_row(11u).xyz; gs.sky = gs_row(12u).xyz; gs.limb = gs_row(13u).xyz;
 }
 fn gs_glow(kelvin: f32) -> vec3f { let x = clamp((log(max(kelvin, 1.0)) - 6.2146081) / 16.811243, 0.0, 1.0) * 2700.0; let i = min(u32(x), 2699u); return exp(mix(gs_row(GS_LIGHT + i).rgb, gs_row(GS_LIGHT + i + 1u).rgb, x - f32(i))) * gs.hue; }
 fn gs_top(v: vec3f) -> f32 { return max(v.x, max(v.y, v.z)); }
@@ -21,7 +21,7 @@ fn gs_dilute(r: f32) -> f32 { return 0.5 * (1.0 - sqrt(max(1.0 - 1.0 / (r * r), 
 fn gs_turned(p: vec3f, a: f32) -> vec3f { let c = cos(a); let s = sin(a); return vec3f(c * p.x - s * p.y, s * p.x + c * p.y, p.z); }
 fn gs_rnd(i: i32, j: i32, k: i32) -> f32 { return sn_01(sn_hash(i, j, k, gs.seed)); }
 fn gs_edge(kelvin: f32, mu: f32) -> vec3f {
-  let x = clamp(5800.0 / kelvin, 0.16, 1.9); let a = min(vec3f(0.44, 0.60, 0.76) * select(1.0 + 0.16 * (x - 1.0), 0.30 + 0.70 * x, x < 1.0), vec3f(0.93, 0.94, 0.96)); let b = select(0.55 + 0.25 * x, 0.80 - 0.10 * (x - 1.0), x > 1.0); return 1.0 - a * (1.0 - pow(max(mu, 1e-4), b));
+  let x = clamp(5800.0 / kelvin, 0.16, 1.9); let a = min(gs.limb * select(1.0 + 0.16 * (x - 1.0), 0.30 + 0.70 * x, x < 1.0), vec3f(0.93, 0.94, 0.96)); let b = select(0.55 + 0.25 * x, 0.80 - 0.10 * (x - 1.0), x > 1.0); return 1.0 - a * (1.0 - pow(max(mu, 1e-4), b));
 }
 
 fn gs_pull(p: vec3f) -> vec3f { let r = max(length(p), 1e-5); return p * (-1.0 / (r * r * r)) + vec3f(p.xy, 0.0) * gs.c.z; }
@@ -91,11 +91,11 @@ fn gs_puffs(p: vec3f, r: f32, oct: u32) -> f32 {
 }
 fn gs_shell(o: vec3f, d: vec3f, jit: f32) -> GsSeen {
   let s = gs_sphere(o, d, 1.0); let on = s.x <= s.y && s.x > 0.0; let a = gs_sphere(o, d, gs.reach); if (a.x > a.y) { return GsSeen(vec3f(0.0), vec3f(1.0), 0.0); }
-  let a0 = max(a.x, 0.0); let e = select(a.y, s.x, on); let b = -dot(o, d); let h = max(length(o + d * b), 0.5 * gs.a.x); let u0 = asinh((a0 - b) / h); let u1 = asinh((e - b) / h); let core = gs_glow(gs.kelvin); let k = vec3f(0.72, 1.0, 1.42); var light = vec3f(0.0); var tr = vec3f(1.0);
+  let a0 = max(a.x, 0.0); let e = select(a.y, s.x, on); let b = -dot(o, d); let h = max(length(o + d * b), 0.5 * gs.a.x); let u0 = asinh((a0 - b) / h); let u1 = asinh((e - b) / h); let core = gs_glow(gs.kelvin); let k = gs.ext; let skyLight = gs_top(core) * gs.sky * 5.5e-5; var light = vec3f(0.0); var tr = vec3f(1.0);
   for (var i = 0; i < 150; i++) {
     let u = mix(u0, u1, (f32(i) + jit) / 150.0); let ds = h * cosh(u) * (u1 - u0) / 150.0; let p = o + d * (b + h * sinh(u)); let r = length(p); if (r < gs.a.x * 0.9) { continue; } let dn = gs_puffs(p, r, 6u) * gs.a.y * sn_smooth(gs.reach, 0.55 * gs.reach, r); let n = p / r;
     var sh = 0.0; for (var j = 0; j < 3; j++) { let x = gs.a.x * pow(r / gs.a.x, (f32(j) + 0.5) / 3.0); sh += gs_puffs(n * x, x, 2u) * x * log(max(r / gs.a.x, 1.0)) / 3.0; } sh *= gs.a.y;
-    let hg = 0.7975 / pow(1.2025 - 0.9 * dot(n, d), 1.5); let from_ = core * exp(-k * sh) * (gs_dilute(max(r, 1.0)) * hg * 0.62) + gs_glow(max(gs.kelvin * pow(0.5 / r, 0.4), 501.0)) * 0.4 + core * vec3f(0.55, 0.72, 1.0) * 5.5e-5; let x = exp(-k * (dn * ds)); light += tr * (1.0 - x) * from_; tr *= x;
+    let hg = 0.7975 / pow(1.2025 - 0.9 * dot(n, d), 1.5); let from_ = core * exp(-k * sh) * (gs_dilute(max(r, 1.0)) * hg * 0.62) + gs_glow(max(gs.kelvin * pow(0.5 / r, 0.4), 501.0)) * 0.4 + skyLight; let x = exp(-k * (dn * ds)); light += tr * (1.0 - x) * from_; tr *= x;
   }
   if (on) { let n = normalize(o + d * s.x); let fl = huge_flux(n, 0.5, 0.0, gs.seed + 50u, 0.01); light += tr * gs_edge(gs.kelvin, clamp(-dot(n, d), 0.0, 1.0)) * gs_glow(gs.kelvin * pow(max(1.0 + 0.4 * fl, 0.2), 0.25)); tr = vec3f(0.0); }
   return GsSeen(light, tr, f32(on));
@@ -134,7 +134,7 @@ fn gs_rubble(o: vec3f, d: vec3f, pix: f32) -> GsSeen {
   let s = gs_sphere(o, d, 1.0); let on = s.x <= s.y && s.x > 0.0; var light = vec3f(0.0); var tr = 1.0; let core = gs_glow(gs.kelvin); var td = -1.0; if (abs(d.z) > 1e-4) { td = -o.z / d.z; }
   if (td > 0.0 && (!on || td < s.x)) {
     let p = o + d * td; let R = length(p.xy); let az = atan2(p.y, p.x); let tau = gs_ring(R, az, td * pix / abs(d.z)) * gs.a.z;
-    if (tau > 0.0) { let a = 1.0 - exp(-tau / max(abs(d.z), 0.05)); let lit = core * vec3f(0.62, 0.47, 0.34) * (0.125 / (R * R) * 0.42 / R * (1.0 + 0.25 * sn_noise(vec3f(R * 1.7, 2.0, 3.0), gs.seed + 61u)) * 0.9); light = (lit + gs_glow(max(501.0, gs.kelvin * 0.6787 * pow(R, -0.75))) * 0.85) * a; tr = 1.0 - a; }
+    if (tau > 0.0) { let a = 1.0 - exp(-tau / max(abs(d.z), 0.05)); let lit = core * gs.sky * (0.125 / (R * R) * 0.42 / R * (1.0 + 0.25 * sn_noise(vec3f(R * 1.7, 2.0, 3.0), gs.seed + 61u)) * 0.9); light = (lit + gs_glow(max(501.0, gs.kelvin * 0.6787 * pow(R, -0.75))) * 0.85) * a; tr = 1.0 - a; }
     let x = R / gs.a.x; let gas = exp(-min(sn_sq((x - 1.02) / 0.10), 80.0)) * max(0.0, 1.0 + 0.5 * cos(az - gs.t * 0.3) + 0.4 * sn_noise(vec3f(cos(az) * 5.0, sin(az) * 5.0, x * 9.0), gs.seed + 71u)) * 0.5; light += gs.red * (gas * gs.a.w * gs_top(core) / (gs.a.x * gs.a.x * gs.a.x));
   }
   if (on) { let n = normalize(o + d * s.x); let g = 0.5 * sn_noise(n * 2.1, gs.seed + 81u) + 0.3 * sn_noise(n * 5.0, gs.seed + 82u); light += gs_edge(gs.kelvin, clamp(-dot(n, d), 0.0, 1.0)) * gs_glow(gs.kelvin * (1.0 + 0.006 * g + 0.035 * exp(-sn_sq(n.z / 0.12)) * (1.0 + 0.4 * g))) * tr; tr = 0.0; }

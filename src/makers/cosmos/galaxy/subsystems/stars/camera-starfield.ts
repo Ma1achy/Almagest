@@ -1,15 +1,16 @@
 import { broken } from '../../../../../core/result';
 import { visitCells, type FrameWalk } from '../../../../../universe/web/octree';
 import { starCells } from './star-cells';
-import { copySplatRecords, RADIATIVE_SPLAT_3D_FLOATS } from '../../types';
+import { copyPointRecords, STELLAR_POINT_FLOATS } from '../../types';
 import type { StellarView } from '../../scene/stellar/view';
 import { pixelFootprint } from '../../../../../core/math/geometry/projection';
+import { STELLAR_REACH_CELLS } from '../../../../../universe/web/lattice';
 import { CORE_CELLS } from '../../scene/stellar/focus';
 import { galaxyScale } from '../../scene/units';
 import { smoothstep01 } from '../galaxy-field';
 import { proceduralShare } from '../../scene/stellar/solar-neighbourhood';
 import { compactStars } from './starfield/points';
-import { StarfieldCells } from './starfield/cells';
+import { ProjectedCells } from './starfield/tree/projection';
 import type { CameraStarfieldStats } from './starfield/stats';
 
 export type { CameraStarfieldStats } from './starfield/stats';
@@ -18,11 +19,11 @@ export { hangsOnBirths } from './starfield/draws';
 export * from './starfield/catalogue';
 export { stellarLevels } from './star-cells';
 
-export class CameraStarfieldRefiner extends StarfieldCells {
+export class CameraStarfieldRefiner extends ProjectedCells {
 
   updateDynamicOctree(
     sight: StellarView,
-    outSplats: Float32Array,
+    outPoints: Float32Array,
     outWeights: Float32Array,
     weightStartIdx: number,
     maxDynamicSlots: number,
@@ -56,7 +57,7 @@ export class CameraStarfieldRefiner extends StarfieldCells {
         cachedCells: this.cellCache.size,
         cellHits: 0,
         cellMisses: 0,
-        splatsChanged: changed,
+        pointsChanged: changed,
         weightsUnchanged,
       };
     }
@@ -68,7 +69,7 @@ export class CameraStarfieldRefiner extends StarfieldCells {
       poseKey !== '' &&
       poseKey === this.lastPoseKey &&
       this.lastMemoStats !== null &&
-      this.lastMemoSplatsRef === outSplats &&
+      this.lastMemoPoints === outPoints &&
       this.lastMemoWeightsRef === outWeights &&
       this.lastMemoSourceAnchorsRef === outSourceAnchors
     ) {
@@ -76,7 +77,7 @@ export class CameraStarfieldRefiner extends StarfieldCells {
         ...this.lastMemoStats,
         cachedCells: this.cellCache.size,
         cellMisses: 0,
-        splatsChanged: false,
+        pointsChanged: false,
         weightsUnchanged: true,
       };
     }
@@ -87,29 +88,29 @@ export class CameraStarfieldRefiner extends StarfieldCells {
     let misses = 0;
     let copiedCellCount = 0;
 
-    let records = outSplats;
+    let records = outPoints;
     let weights = outWeights;
     let owners = outSourceAnchors;
     const spans = this.spans;
     spans.length = 0;
-    const stride = RADIATIVE_SPLAT_3D_FLOATS;
+    const stride = STELLAR_POINT_FLOATS;
     const distance = (x: number, y: number, z: number) => Math.sqrt(x*x + y*y + z*z);
-    const taper = (r: number) => r <= CORE_CELLS ? 1 : r >= 1.96 ? 0 : 1 - smoothstep01(CORE_CELLS, 1.96, r);
+    const taper = (r: number) => r <= CORE_CELLS ? 1 : r >= STELLAR_REACH_CELLS ? 0 : 1 - smoothstep01(CORE_CELLS, STELLAR_REACH_CELLS, r);
     const kpcPerUnit = this.ctx.params.solarNeighbourhood ? galaxyScale(this.ctx.params) : 0;
     visitCells(view, (window, ix, iy, iz, key53, owner) => {
-      const { level, edge: cs, fx: lFx, fy: lFy, fz: lFz, scale: lobeScale, bulge: wBulgeLobe, coverage } = window;
-      const { block, sourceAnchors, hit } = this.getOrGenerateOctreeCell(level, ix, iy, iz, cs, key53);
+      const { level, edge: cs, fx: lFx, fy: lFy, fz: lFz, scale: lobeScale, bulge: wBulgeLobe } = window;
+      const { block, sourceAnchors, hit } = this.visibleCell(level, ix, iy, iz, cs, key53);
       if (hit) hits++;
       else misses++;
 
-      const nPrims = block.length / RADIATIVE_SPLAT_3D_FLOATS;
+      const nPrims = block.length / STELLAR_POINT_FLOATS;
       if (nPrims <= 0) return true;
 
       const end = written + nPrims;
-      if (end > maxDynamicSlots && (records === outSplats || end * stride > records.length)) {
+      if (end > maxDynamicSlots && (records === outPoints || end * stride > records.length)) {
         const capacity = 2 * end;
         const grown = new Float32Array(capacity * stride);
-        copySplatRecords(grown, 0, records, written);
+        copyPointRecords(grown, 0, records, written);
         records = grown;
         const fades = new Float32Array(weightStartIdx + capacity);
         fades.set(weights.subarray(weightStartIdx, weightStartIdx + written), weightStartIdx);
@@ -132,9 +133,9 @@ export class CameraStarfieldRefiner extends StarfieldCells {
       // source: the radial taper ends before two cell widths from the focus. The projected fade is one throughout if even that far edge fills 50 pixels.
       const farthest = Math.max(offset + 2 * cs, nearClip);
       const measured = kpcPerUnit ? this.measuredStars(block, kpcPerUnit) : null;
-      const fullSize = !wBulgeLobe && !measured && coverage(farthest) === 1 && cs / pixelFootprint(farthest, focalPx) > 50;
+      const fullSize = !wBulgeLobe && !measured && cs / pixelFootprint(farthest, focalPx) > 50;
       for (let pIdx = 0; pIdx < nPrims; pIdx++) {
-        const bo = pIdx * RADIATIVE_SPLAT_3D_FLOATS;
+        const bo = pIdx * STELLAR_POINT_FLOATS;
         const px = block[bo] ?? 0;
         const py = block[bo + 1] ?? 0;
         const pz = block[bo + 2] ?? 0;
@@ -152,7 +153,7 @@ export class CameraStarfieldRefiner extends StarfieldCells {
         const sP = 1/pixelFootprint(Math.max(dEyePrim,nearClip),focalPx);
         const cellPx = sP * cs;
         const wProj = cellPx >= 50 ? 1 : cellPx <= 24 ? 0 : smoothstep01(24, 50, cellPx);
-        let wPrim = wRad * wProj * local * coverage(dEyePrim);
+        let wPrim = wRad * wProj * local;
         if (wPrim && measured?.[pIdx]) {
           wPrim *= proceduralShare(dEyePrim * kpcPerUnit, (pz - eyeZ) * kpcPerUnit, measured[pIdx]!);
         }
@@ -174,9 +175,13 @@ export class CameraStarfieldRefiner extends StarfieldCells {
       return true;
     }, walk);
 
-    if (records !== outSplats) {
+    for (let i = 0, at = 0; i < written; i++, at += stride) {
+      const weight = weightStartIdx + i;
+      if (weights[weight] && !view.visible(records[at]!, records[at + 1]!, records[at + 2]!)) weights[weight] = 0;
+    }
+    if (records !== outPoints) {
       written = compactStars(
-        records, weights, owners, outSplats, outWeights, outSourceAnchors, weightStartIdx, written, maxDynamicSlots,
+        records, weights, owners, outPoints, outWeights, outSourceAnchors, weightStartIdx, written, maxDynamicSlots,
         view, spans,
       );
     }
@@ -191,8 +196,8 @@ export class CameraStarfieldRefiner extends StarfieldCells {
       }
     }
 
-    const { splatsChanged, unchangedPrefix } = this.copiedChanges(
-      records !== outSplats, outSplats, written, maxDynamicSlots, copiedCellCount,
+    const { pointsChanged, unchangedPrefix } = this.copiedChanges(
+      records !== outPoints, outPoints, written, maxDynamicSlots, copiedCellCount,
     );
 
     this.drawn = written;
@@ -203,7 +208,7 @@ export class CameraStarfieldRefiner extends StarfieldCells {
       cachedCells: this.cellCache.size,
       cellHits: hits,
       cellMisses: misses,
-      splatsChanged,
+      pointsChanged,
       unchangedPrefix,
       weightsUnchanged: false,
     };
@@ -215,7 +220,7 @@ export class CameraStarfieldRefiner extends StarfieldCells {
         cellHits: hits + misses,
         cellMisses: 0,
       };
-      this.lastMemoSplatsRef = outSplats;
+      this.lastMemoPoints = outPoints;
       this.lastMemoWeightsRef = outWeights;
       this.lastMemoSourceAnchorsRef = outSourceAnchors;
     } else {

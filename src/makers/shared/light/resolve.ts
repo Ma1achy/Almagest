@@ -43,7 +43,7 @@ export function resolveLightAddress(
   options: ResolveOptions = {},
 ): Result<PhysicalLightRecord, LightFault> {
   if (typeof address !== 'string') {
-    if (!address || typeof address.address !== 'string' || (!address.address.trim() && !(address.kind === 'first-light' && address.address === WHOLE_UNIVERSE))) {
+    if (!address || typeof address.address !== 'string' || (!address.address.trim() && !('kind' in address && address.kind === 'first-light' && address.address === WHOLE_UNIVERSE))) {
       return failed({ kind: 'invalid-address', address: String(address), why: 'record address must be non-empty' });
     }
     return succeeded(address);

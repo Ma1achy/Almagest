@@ -7,6 +7,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 it('returns the status to each reader and rejects a short jet grid', async () => {
   const fetch = vi.fn().mockResolvedValue({ ok: false, status: 503 });
+  vi.stubGlobal('document', {});
   vi.stubGlobal('fetch', fetch);
   const disc = discOf('thick', 10, 1, 0);
   for (const read of [loadJet(), FILES['first-earth'].air(), makeTables(disc)]) {

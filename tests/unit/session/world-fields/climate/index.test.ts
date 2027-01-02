@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MONTHS, buildWorldClimate, buildWorldClimateSteps, gridOf, monthlySun, sampleClimateAt, sampleClimateMonth, sampleClimateMonths, sunsOfMonth, type WorldClimate } from '../../../../../src/makers/land/climate';
-import { EARTH_YEAR_S, atan2, dot3, len3, unit3 } from '../../../../../src/makers/land/climate/math';
+import { EARTH_YEAR_S, atan2, dot3, len3, unit3 } from '../../../../../src/universe/systems/air/climate/math';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { filmMoment, moment, steps } from '../../../../../src/universe/time/clock';
 import { CLIMATE_SIDE, broad, eastOf, finerClimate, globe, large, readAt } from '../../../../../src/makers/land/planet-sites/living/globe';
@@ -10,8 +10,23 @@ import type { Cell } from '../../../../../src/engine/run/things/kind';
 import { add, cross, scale, unit } from '../../../../../src/makers/land/terrain/noise';
 import { gridReads } from '../../../engine/render/volume/grid-reads';
 import { CLIMATES } from '../../../makers/land/climate/worlds';
+import { climateAtDate } from '../../../../../src/session/world-fields/climate/face';
+import { climateOverDryGround } from '../../../../../src/kinds/land/planet/living/air/weather-climate';
 
 const gridIn = (c: WorldClimate) => gridOf(c.solution.cellsAFace);
+
+it('gives the climate of each month at the requested elevation', () => {
+  const climate = buildWorldClimate(CLIMATES.terra, () => 0, { n: 8 });
+  const groundM = () => 0;
+  const face = climateAtDate(climate, climateOverDryGround(climate, groundM), groundM, 0n);
+  const direction: Vector3 = [1, 0, 0];
+  const spot = { direction, cellM: 40, heightM: 1900 };
+  expect(face.yearAt(spot)).toEqual({
+    ok: true,
+    value: Array.from({ length: MONTHS }, (_, month) => sampleClimateMonth(climate, direction, spot.heightM, month)),
+  });
+  expect(face.yearAt({ ...spot, cellM: 0 })).toMatchObject({ ok: false, error: { kind: 'outside-law' } });
+});
 
 function hills(d: Vector3): number {
   const lon = atan2(d[1], d[0]);
@@ -215,8 +230,8 @@ describe('seasonal climate solver physics and conservation', () => {
     }
     expect(heights).toBe(gridIn(climate).c);
     expect(yields).toBeGreaterThan(30);
-    // source: solveClimateSteps runs four coarse and two fine years, with seven setup and river yields.
-    expect(yields).toBeLessThanOrEqual(6 * MONTHS + 7);
+    // source: solveClimateSteps runs four coarse and two fine years, and up to three further ones for a world that is not yet in balance, with seven setup and river yields.
+    expect(yields).toBeLessThanOrEqual(9 * MONTHS + 7);
 
     const dirs: Vector3[] = Array.from({ length: 500 }, (_, i) => {
       const z = 1 - (2 * i + 1) / 500, ang = i * 2.399963, r = Math.sqrt(1 - z * z);

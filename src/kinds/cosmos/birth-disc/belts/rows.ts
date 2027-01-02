@@ -1,10 +1,11 @@
 import gradientWgsl from '../../../../core/random/gradient.wgsl?raw';
 import radiationWgsl from '../../../../core/physics/light/planck.gen.wgsl?raw';
-import ratioWgsl from '../../../../core/physics/light/ratio.wgsl?raw';
+import ratioWgsl from '../../../../core/physics/light/emission/ratio.wgsl?raw';
 import { solarTemperatureK } from '../../../../core/physics/constants';
 import erfWgsl from '../../../../core/math/integration/erf.wgsl?raw';
 import { radiationUmK, occupation } from '../../../../core/physics/light/planck';
 import { Table } from '../../../../core/memory/table';
+import rayStepWgsl from '../../../../core/math/integration/ray-step.wgsl?raw';
 import fieldWgsl from './field.wgsl?raw';
 import layerWgsl from '../layer.wgsl?raw';
 import noiseWgsl from '../noise.wgsl?raw';
@@ -33,7 +34,7 @@ export function heatNumbers(f: FieldDisc): Float64Array<ArrayBuffer> { const um 
 
 export const FieldRows = new Table('FIELD', { near: ['x', 'y', 'z', 'away'], right: ['x', 'y', 'z', 'pixel'], up: ['x', 'y', 'z', 'width'], fwd: ['x', 'y', 'z', 'height'], star: ['r', 'g', 'b', 'reach'], warm: ['r', 'g', 'b', 'inner'], unit: ['r', 'g', 'b', 'step'],
   wide: ['small', 'large', 'radius', 'power'], tall: ['height', 'power', 'large', 'edge'], hole: ['radius', 'left', 'sharp', 'rough'], fall: ['far', 'dense', 'lands', 'open'], optics: 6, gaps: 12, columns: ['n', 'm', 'nf', 'own'], many: ['n', 'm', 'nf', 'own'], heat: ['n', 'm', 'nf', 'own'], turn: ['done:u32', 'first:u32', 'gaps:u32', 'sand:u32'], seed: ['seed', 'high'] } as const);
-export const fieldCode = () => resolveWgslModule('kinds/cosmos/birth-disc/belts/field.wgsl', { 'core/physics/light/ratio.wgsl': ratioWgsl, 'core/physics/light/planck.gen.wgsl': radiationWgsl, 'core/math/integration/erf.wgsl': erfWgsl, 'kinds/cosmos/birth-disc/belts/field.wgsl': fieldWgsl, 'kinds/cosmos/birth-disc/noise.wgsl': noiseWgsl, 'kinds/cosmos/birth-disc/layer.wgsl': layerWgsl, 'core/random/gradient.wgsl': gradientWgsl, 'engine/render/shaders/phase.wgsl': phaseWgsl });
+export const fieldCode = () => resolveWgslModule('kinds/cosmos/birth-disc/belts/field.wgsl', { 'core/math/integration/ray-step.wgsl': rayStepWgsl, 'core/physics/light/emission/ratio.wgsl': ratioWgsl, 'core/physics/light/planck.gen.wgsl': radiationWgsl, 'core/math/integration/erf.wgsl': erfWgsl, 'kinds/cosmos/birth-disc/belts/field.wgsl': fieldWgsl, 'kinds/cosmos/birth-disc/noise.wgsl': noiseWgsl, 'kinds/cosmos/birth-disc/layer.wgsl': layerWgsl, 'core/random/gradient.wgsl': gradientWgsl, 'engine/render/shaders/phase.wgsl': phaseWgsl });
 const xyz = (v: ArrayLike<number>) => ({ x: v[0]!, y: v[1]!, z: v[2]! }), rgb = (v: ArrayLike<number>) => ({ r: v[0]!, g: v[1]!, b: v[2]! }), AUCM = 1.495978707e13;
 export function fieldRows(source: FieldKind | FieldDisc, um: readonly number[], sand: boolean, e: { near: Vector3; away: number; right: Vector3; up: Vector3; fwd: Vector3; pixel: number; width: number; height: number }, plan = planOf(source)): { data: Float32Array<ArrayBuffer>; unit: number[] } {
   const f = fieldRecord(source), P = (i: number | undefined) => f.p[i!]!, star = starSpec({ ...f, rim: 0 }, um).map(x => 4 * Math.PI * x), warm = um.map(u => radiationUmK / u / solarTemperatureK), o = um.map(fieldOptics), glow = (T: number, c: number) => occupation(warm[c]! * 5772 / T) / occupation(warm[c]!);

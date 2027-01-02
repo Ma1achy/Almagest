@@ -1,14 +1,18 @@
 // source: cloud/buildings 18d744f11 buildings/boat/boats.ts
-import { type Hands, type Vector3, Rand, TAU, add, cross, lerp, mix, noise, scale, smooth, unit, wall } from '../../architecture/buildings/solid.ts';
+import { cos, sin } from '../../../../../core/math/det';
+import { aboard, massOf, skinLoad, type Load } from './loads';
+import { type Hands, type Vector3, Rand, TAU, add, cross, lerp, mix, noise, scale, unit, wall } from '../../architecture/buildings/solid.ts';
 import { painted } from '../../architecture/buildings/matter.ts';
-import { type Lines, type Skin, body, deck, planked, railZ, shell, skin, waterline } from '../../architecture/buildings/hull.ts';
-import { type Body, type Mass, type Pose, rest, total, wetted } from './float.ts';
-import { type Set, type Wind, apparent, rope, sail, trim } from './rig.ts';
+import { type Lines, type Skin, body, deck, halfAt, planked, railZ, skin, waterline } from '../../architecture/buildings/hull.ts';
+import { type Body, type Mass, type Pose, rest } from './float.ts';
+import { type Wind, rope, sail, trim } from './rig.ts';
 export interface Sail { corners: [Vector3, Vector3, Vector3, Vector3]; area: number; ce: Vector3 }
 export interface Boat {
   name: string; lines: Lines; body: Body; mass: Mass[]; pose: Pose & { sinks: boolean; GM: number; mass: number };
   draught: number; freeboard: number; make: (H: Hands, o: Make) => void; canvas: number; ce: number;
   side: { above: number; below: number; windage: number; keel: number }; why: string[];
+  fittings(): readonly Load[];
+  halfWidthM?: (xM: number, zM: number) => number;
   outline: (p: Pose) => [number, number][]; cruise: number;
 }
 export interface Make { wind: Wind; t: number; lost: number; ribsLost: number; seed: number; set?: number }
@@ -25,17 +29,18 @@ export const COATS = {
   cream: (w = 0.25, b = 'pine') => P('bc', [0.52, 0.44, 0.29], w, b),
 };
 const finish = (
-  o: Omit<Boat, 'pose' | 'draught' | 'freeboard' | 'body' | 'outline' | 'side'> & { body?: Body; side?: Partial<Boat['side']>; push?: number },
+  o: Omit<Boat, 'mass' | 'fittings' | 'pose' | 'draught' | 'freeboard' | 'body' | 'outline' | 'side'> & { mass: Load[]; body?: Body; side?: Partial<Boat['side']>; push?: number },
 ): Boat => {
-  const b = o.body ?? body(o.lines), pose = rest(b, o.mass, o.push ?? 0), wl = -pose.z, h = o.lines, below = h.L * wl * 0.8;
+  const mass = o.mass.map(massOf);
+  const b = o.body ?? body(o.lines), pose = rest(b, mass, o.push ?? 0), wl = -pose.z, h = o.lines, below = h.L * wl * 0.8;
   return {
-    ...o, body: b, pose, draught: wl, freeboard: h.D - wl,
+    ...o, mass, fittings: () => o.mass, body: b, pose, draught: wl, freeboard: h.D - wl,
     side: { above: h.L * (h.D - wl) * 1.0 + (o.canvas ? o.ce * h.B * 0.15 : 0), below, windage: 0.05, keel: -0.03, ...o.side },
-    outline: p => waterline(h, -p.z),
+    halfWidthM: o.body ? undefined : (xM, zM) => halfAt(h, xM, zM), outline: p => waterline(h, -p.z),
   };
 };
 const post = (H: Hands, a: Vector3, b: Vector3, d: number, n: string, taper = 0.3) => H.beam(a, b, d, d, n, { round: true, taper });
-const ring = (H: Hands, c: Vector3, r0: number, r1: number, axis: Vector3, name: string, tone?: Vector3): void => {
+export const ring = (H: Hands, c: Vector3, r0: number, r1: number, axis: Vector3, name: string, tone?: Vector3): void => {
   const x = unit(cross(axis, [0.1, 0.2, 1])), y = cross(axis, x), n = 14, k = 8, m = H.mat(name), b = H.M.nv;
   for (let i = 0; i <= n; i++) for (let j = 0; j <= k; j++) {
     const a = TAU * i / n, q = TAU * j / k, d = add(scale(x, Math.cos(a)), scale(y, Math.sin(a)));
@@ -81,17 +86,17 @@ export const BOATS: Record<string, (seed: number, load?: number) => Boat> = {
         x: t * L,
         p: logs.flatMap((q, k) => {
           const o: [number, number][] = [];
-          for (let i = 0; i <= 8; i++) { const a = Math.PI + Math.PI * i / 8; o.push([q.y + q.d / 2 * Math.cos(a), q.d / 2 + q.d / 2 * Math.sin(a)]); }
+          for (let i = 0; i <= 8; i++) { const a = Math.PI + Math.PI * i / 8; o.push([q.y + q.d / 2 * cos(a), q.d / 2 + q.d / 2 * sin(a)]); }
           void k; return o;
         }).concat(logs.slice().reverse().flatMap(q => Array.from({ length: 9 }, (_, i) => {
-          const a = Math.PI * i / 8; return [q.y + q.d / 2 * Math.cos(a), q.d / 2 + q.d / 2 * Math.sin(a)] as [number, number];
+          const a = Math.PI * i / 8; return [q.y + q.d / 2 * cos(a), q.d / 2 + q.d / 2 * sin(a)] as [number, number];
         }))),
       })),
     };
-    const mass: Mass[] = [
-      { m: vol * 560, at: [0, 0, 0.14], name: 'logs, half dry' },
-      { m: 24, at: [0, 0, 0.32], name: 'cross poles and rope' },
-      { m: 90 * load, at: [-0.5, 0.05, 0.55], name: 'basket, pole, catch' },
+    const mass = [
+      aboard('hull', 'logs, half dry', vol * 560, [0, 0, 0.14]),
+      aboard('frame', 'cross poles and rope', 24, [0, 0, 0.32]),
+      aboard('store', 'basket, pole, catch', 90 * load, [-0.5, 0.05, 0.55]),
     ];
     return finish({
       name: 'raft', lines, body: b, mass, canvas: 0, ce: 0, cruise: 0.8,
@@ -118,9 +123,9 @@ export const BOATS: Record<string, (seed: number, load?: number) => Boat> = {
     const c = [COATS.white, COATS.blue, COATS.green, COATS.cream][s % 4]!(0.45);
     const k: Skin = { how: 'lap', strakes: 9, t: 0.012, top: s % 3 ? c : 'oak', low: s % 3 ? c : 'oak', line: 0, inside: s % 2 ? 'pine' : 'oak', rib: 0.24, ribw: 0.022, open: true, rail: 'oak' };
     const mass = [
-      shell(h, 0.012, 'pine', 1.7),
-      { m: 32, at: [0, 0, 0.36] as Vector3, name: 'benches, oars, stem, keel' },
-      { m: 40 * load, at: [-0.7, 0, 0.18] as Vector3, name: 'net, anchor, water in the bottom' },
+      skinLoad(h, 0.012, 'pine', 1.7),
+      aboard('frame', 'benches, oars, stem, keel', 32, [0, 0, 0.36]),
+      aboard('store', 'net, anchor, water in the bottom', 40 * load, [-0.7, 0, 0.18]),
     ];
     return finish({
       name: 'rowing boat', lines: h, mass, canvas: 0, ce: 0, cruise: 1.6,
@@ -152,10 +157,10 @@ export const BOATS: Record<string, (seed: number, load?: number) => Boat> = {
     const house0 = [COATS.white, COATS.cream, COATS.white, COATS.white, COATS.cream][i]!(0.25);
     const dz = (q: number) => 1.42 + 0.42 * Math.max(0, q) ** 2 + 0.1 * Math.min(0, q) ** 2;
     const mass = [
-      shell(h, 0.038, 'oak', 1.9), { m: 780, at: [0.4, 0, 1.45] as Vector3, name: 'deck, beams' },
-      { m: 1150, at: [-2.2, 0, 0.62] as Vector3, name: 'engine, shaft, fuel' }, { m: 520, at: [1.7, 0, 2.5] as Vector3, name: 'wheelhouse' },
-      { m: 4300, at: [0.0, 0, 0.36] as Vector3, name: 'iron and stone ballast' }, { m: 260, at: [0.2, 0, 3.0] as Vector3, name: 'mast, winch, gear' },
-      { m: 900 * load, at: [-0.8, 0, 0.95] as Vector3, name: 'ice, boxes and catch' },
+      skinLoad(h, 0.038, 'oak', 1.9), aboard('deck', 'deck, beams', 780, [0.4, 0, 1.45]),
+      aboard('drive', 'engine, shaft, fuel', 1150, [-2.2, 0, 0.62]), aboard('control', 'wheelhouse', 520, [1.7, 0, 2.5]),
+      aboard('store', 'iron and stone ballast', 4300, [0.0, 0, 0.36]), aboard('tool', 'mast, winch, gear', 260, [0.2, 0, 3.0]),
+      aboard('store', 'ice, boxes and catch', 900 * load, [-0.8, 0, 0.95]),
     ];
     const b = finish({
       name: 'fishing boat', lines: h, mass, canvas: 5, ce: 3.4, cruise: 3.6,
@@ -222,9 +227,9 @@ export const BOATS: Record<string, (seed: number, load?: number) => Boat> = {
     const h: Lines = { L: 7.6, B: 2.45, D: 1.22, sheer: [0.48, 0.26], rocker: [0.42, 0.34], full: [0.9, 1.3], transom: 0.52, sect: [0.36, 0.85], rake: [0.6, 0.2], flat: 0.12 };
     const top = [COATS.black, COATS.white, COATS.green, COATS.blue][s % 4]!(0.35), sl = s % 2 ? 'canvas-red' : 'canvas', canvas = 27, ce = 3.6;
     const mass = [
-      shell(h, 0.022, 'oak', 1.7), { m: 980, at: [0.1, 0, 0.16] as Vector3, name: 'iron ballast' },
-      { m: 105, at: [0.6, 0, 2.9] as Vector3, name: 'mast, spars, sails' }, { m: 120, at: [0, 0, 0.8] as Vector3, name: 'benches, half deck, oars' },
-      { m: 150 * load, at: [-1.5, 0, 0.8] as Vector3, name: 'crew' },
+      skinLoad(h, 0.022, 'oak', 1.7), aboard('store', 'iron ballast', 980, [0.1, 0, 0.16]),
+      aboard('drive', 'mast, spars, sails', 105, [0.6, 0, 2.9]), aboard('deck', 'benches, half deck, oars', 120, [0, 0, 0.8]),
+      aboard('place', 'crew', 150 * load, [-1.5, 0, 0.8]),
     ];
     const b = finish({
       name: 'sailing boat', lines: h, mass, canvas, ce, cruise: 2.9,
@@ -274,8 +279,8 @@ export const BOATS: Record<string, (seed: number, load?: number) => Boat> = {
     const h: Lines = { L: 25, B: 5.4, D: 2.2, sheer: [0.55, 0.40], rocker: [0.95, 0.8], full: [3.6, 3.2], transom: 0, sect: [0.10, 0.32], rake: [0.55, 0.3], mid: 0.55, flat: 0.72 };
     const cargo = 105000 * load;
     const mass = [
-      shell(h, 0.009, 'steel', 1.75), { m: 7600, at: [-9.2, 0, 1.6] as Vector3, name: 'engine, cabin, stores' },
-      { m: 2200, at: [10, 0, 1.6] as Vector3, name: 'anchor, chain, winch' }, { m: cargo, at: [0.7, 0, 0.25 + 0.75 * load] as Vector3, name: 'grain' },
+      skinLoad(h, 0.009, 'steel', 1.75), aboard('drive', 'engine, cabin, stores', 7600, [-9.2, 0, 1.6]),
+      aboard('tool', 'anchor, chain, winch', 2200, [10, 0, 1.6]), aboard('store', 'grain', cargo, [0.7, 0, 0.25 + 0.75 * load]),
     ];
     const b = finish({
       name: 'barge', lines: h, mass, canvas: 0, ce: 0, cruise: 2.4,
@@ -328,9 +333,9 @@ export const BOATS: Record<string, (seed: number, load?: number) => Boat> = {
   ferry: (s, load = 0.6) => {
     const h: Lines = { L: 44, B: 12.4, D: 4.3, sheer: [0.25, 0.25], rocker: [1.6, 1.6], full: [2.6, 2.6], transom: 0, sect: [0.16, 0.42], rake: [1.6, 1.6], mid: 0.42, flat: 0.45 };
     const mass = [
-      shell(h, 0.011, 'steel', 2.0), { m: 95000, at: [0, 0, 1.7] as Vector3, name: 'engines, tanks, water ballast' },
-      { m: 62000, at: [0, 0, 4.4] as Vector3, name: 'car deck and its frames' }, { m: 70000, at: [0, 0, 9.4] as Vector3, name: 'saloon, bridge, boats' },
-      { m: 95000 * load, at: [0, 0, 5.1] as Vector3, name: 'cars and people' },
+      skinLoad(h, 0.011, 'steel', 2.0), aboard('drive', 'engines, tanks, water ballast', 95000, [0, 0, 1.7]),
+      aboard('deck', 'car deck and its frames', 62000, [0, 0, 4.4]), aboard('shell', 'saloon, bridge, boats', 70000, [0, 0, 9.4]),
+      aboard('store', 'cars and people', 95000 * load, [0, 0, 5.1]),
     ];
     const b = finish({
       name: 'ferry', lines: h, mass, canvas: 0, ce: 0, cruise: 6,
@@ -389,9 +394,9 @@ export const BOATS: Record<string, (seed: number, load?: number) => Boat> = {
   freighter: (s, load = 0.35) => {
     const h: Lines = { L: 132, B: 20.6, D: 11.4, sheer: [2.6, 0.9], rocker: [2.2, 3.4], full: [3.2, 2.6], transom: 0.35, sect: [0.07, 0.38], rake: [4.6, 2.0], mid: 0.55, flat: 0.72, flare: 0.3 };
     const mass = [
-      shell(h, 0.0165, 'steel', 2.5), { m: 420000, at: [-49, 0, 4.2] as Vector3, name: 'engine, shaft, stores' },
-      { m: 560000, at: [-52, 0, 18] as Vector3, name: 'crew house' }, { m: 480000, at: [6, 0, 13.2] as Vector3, name: 'hatches, cranes' },
-      { m: 2800000 * (1 - load), at: [6, 0, 1.2] as Vector3, name: 'water ballast' }, { m: 13200000 * load, at: [7, 0, 1.6 + 4.2 * load] as Vector3, name: 'cargo' },
+      skinLoad(h, 0.0165, 'steel', 2.5), aboard('drive', 'engine, shaft, stores', 420000, [-49, 0, 4.2]),
+      aboard('shell', 'crew house', 560000, [-52, 0, 18]), aboard('tool', 'hatches, cranes', 480000, [6, 0, 13.2]),
+      aboard('store', 'water ballast', 2800000 * (1 - load), [6, 0, 1.2]), aboard('store', 'cargo', 13200000 * load, [7, 0, 1.6 + 4.2 * load]),
     ];
     const b = finish({
       name: 'freighter', lines: h, mass, canvas: 0, ce: 0, cruise: 6.5,
@@ -474,4 +479,4 @@ const car = (H: Hands, p: Vector3, r: Rand): void => {
     for (const x of [-1.3, 1.3]) H.beam(add(p, [x, q * 0.66, 0.32]), add(p, [x, q * 0.88, 0.32]), 0.62, 0.62, 'iron', { round: true });
   }
 };
-export { apparent, trim, total, wetted, type Set, smooth };
+export { trim };

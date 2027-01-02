@@ -6,11 +6,8 @@ import { newMapSample, type DeformationMap, type Vec3 } from '../../../../../src
 import { OpenMap, RingMap, WindMap } from '../../../../../src/makers/cosmos/galaxy/scene/displaced';
 import { buildGalaxyScene } from '../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
 import { birthplaces, carry, CARRY_CELLS, CARRY_MOST, CARRY_STORED, type CarriedField } from '../../../../../src/makers/cosmos/galaxy/scene/carried';
-import { CarriedBricks } from '../../../../../src/engine/render/volume/carried.gpu';
-import { carriedContent, carriedKey, hangBricks } from '../../../../../src/engine/render/volume/tree/bricks';
-import { VT_EMPTY, VtNodeWord } from '../../../../../src/engine/render/volume/layout';
+import { carriedContent } from '../../../../../src/engine/render/volume/tree/bricks';
 import { VT_IDENTITY } from '../../../../../src/makers/cosmos/galaxy/scene/placement';
-import { VtTree } from '../../../../../src/engine/render/volume/tree/index';
 
 const f16 = (h: number) => { const e = h >> 10 & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return e ? s * 2 ** (e - 15) * (1 + m / 1024) : s * 2 ** -14 * m / 1024; };
 function read(f: CarriedField, p: readonly number[]) {
@@ -60,31 +57,27 @@ describe('gas carried off its disc', () => {
     expect(coarse.level).toBeLessThan(fine.level);
     expect(coarse.kept).toBeCloseTo(1, 4);
   });
-  it('hangs its bricks on the one octree and leaves the rest of it empty', () => {
-    const f = carry(disc(shift))!, tree = new VtTree(), halo = { c: [0, 0, 0] as Vec3, r: .1, z: .1 };
-    tree.addSystem({
-      rotation: VT_IDENTITY.rotation,
-      scale: 1,
-      translation: [0, 0, 0],
-      aabbLo: [-6, -6, -6],
-      aabbHi: [6, 6, 6],
-      rootLevel: -1,
-      maxLevel: 10,
-      kpcPerUnit: 5,
-      tableRow: 0,
-      eyeRow: 0,
-      key: carriedKey(f) });
-    hangBricks(tree, 0, f, 5, halo);
-    const found = new Set<number>(), content = carriedContent(f, halo);
-    for (let n = 0; n < tree.count; n++) {
-      const slot = tree.word(n, VtNodeWord.carried);
-      if (slot) { found.add(slot); expect(tree.level(n)).toBe(f.level); expect(tree.cell(n)).toEqual([...f.cells.subarray(3 * (slot - 6), 3 * (slot - 5))]); }
-      const { lo, edge } = tree.box(n), empty = !!(tree.word(n, VtNodeWord.dust) & VT_EMPTY);
-      expect(content.holds(lo, edge)).toBe(!empty);
+  it('reports matter support to the octree from the carried field', () => {
+    const field = carry(disc(shift))!;
+    const halo = { c: [0, 0, 0] as Vec3, r: .1, z: .1 };
+    const content = carriedContent(field, halo);
+    for (let i = 0; i < field.cells.length; i += 3) {
+      const low: Vec3 = [
+        field.cells[i]! * field.edge, field.cells[i + 1]! * field.edge, field.cells[i + 2]! * field.edge,
+      ];
+      expect(content.holds(low, field.edge)).toBe(true);
+      expect(content.level(low, field.edge)).toBe(field.level);
+      const parentEdge = 2 * field.edge;
+      const parent: Vec3 = [
+        Math.floor(field.cells[i]! / 2) * parentEdge,
+        Math.floor(field.cells[i + 1]! / 2) * parentEdge,
+        Math.floor(field.cells[i + 2]! / 2) * parentEdge,
+      ];
+      expect(content.holds(parent, parentEdge)).toBe(true);
     }
-    expect(found.size).toBe(f.cells.length / 3);
-    expect(CarriedBricks.of([undefined, undefined])).toBeNull();
-    expect(CarriedBricks.of([undefined, f])!.first).toEqual([0, 0]);
+    const away = field.hi.map(x => Math.ceil(x / field.edge) * field.edge + field.edge) as Vec3;
+    expect(content.holds(away, field.edge)).toBe(false);
+    expect(content.level(away, field.edge)).toBe(-1);
   });
 });
 

@@ -32,7 +32,8 @@ export function depthTo(pt: readonly number[], eye: Triple, s: Young, zmax: numb
 }
 export function closeUp(name: CloseName): CloseMade {
   const c = closeOf(name), s = setUp(c.g, 96, pairOf(name)?.afar), { eye, right, up, ahead, tan } = camera(c, s.Rd), Rd = s.Rd, p = s.p, rmax = 6 * Rd, zmax = Math.max(Math.min(6 * p[1]!, 2.4), 2.5 * p[6]! + .6) * Rd, X = c.exposure, E = s.E.map((e, i) => [...e.map(v => v * X), 1 / s.nrm[i === 3 ? 4 : i]!]);
-  const row = Float32Array.from([...eye, STEPS, ...right, 0, ...up, 0, ...ahead, tan, ...E.flat(), ...s.kap, 1 / s.nrm[3]!, ...s.J0.map(v => v * X), rmax, p[0]!, p[1]!, p[2]!, p[3]!, p[4]!, p[5]!, p[6]!, p[7]!, p[8]!, p[9]!, p[10]!, p[11]!, p[12]!, zmax, .42 * Rd, s.seed, 0, 0, 0, 0, ...s.c.flatMap(q => [...q, 0, 0])]);
+  const row = Float32Array.from([...eye, STEPS, ...right, 0, ...up, 0, ...ahead, tan, ...E.flat(), ...s.kap, 1 / s.nrm[3]!, ...s.J0.map(v => v * X), rmax, p[0]!, p[1]!, p[2]!, p[3]!, p[4]!, p[5]!, p[6]!, p[7]!, p[8]!, p[9]!, p[10]!, p[11]!, p[12]!, zmax, .42 * Rd, 0, 0, 0, 0, 0, ...s.c.flatMap(q => [...q, 0, 0])]);
+  new Uint32Array(row.buffer)[55] = s.seed >>> 0;
   const points = [...clusters(c.g, s), [0, 0, 0, -1]].flatMap(q => { const d = [0, 1, 2].map(a => q[a]! - eye[a]!), on = (v: Triple) => d[0]! * v[0] + d[1]! * v[1] + d[2]! * v[2], z = on(ahead), tau = depthTo(q, eye, s, zmax, rmax), area = (2 * z * tan / 900) ** 2, core = q[3]! < 0; return [(on(right) / z / (tan * SHAPE) + 1) / 2, (1 - on(up) / z / tan) / 2, ...[0, 1, 2].map(a => (core ? s.nuc[a]! : q[3]! * s.stars[a]!) * Math.exp(-tau * s.kap[a]! / s.kap[1]) / area * X)]; });
   return { row, points: Float32Array.from(points) };
 }

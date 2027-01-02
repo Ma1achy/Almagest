@@ -62,7 +62,7 @@ export function onRound(scene: BodyScene, kpcPerUnit: number, k: AnyKind, s: Kin
   const known = systemFrames(scene), frames = flightFrames(kpcPerUnit, known), ball = scene.spheres.find(x => x.id === world)!, frame = known.solid.find(x => x.frame.id === `${scene.frame.id}/${world}`)!.frame, sun = unit(scene.spheres[0]!.position.map((x, i) => x - ball.position[i]!));
   const alone = { spec: { seed: 0, mass: 1, age: 1, metals: 0 }, pairs: [], belts: [], bodies: [{ id: world, kind: 'rock', about: null, orbit: null, mass: ball.gravity! * ball.radiusM ** 2 / G, radius: ball.radiusM, tilt: 0, lean: 0 }] } as unknown as StarSystem;
   const at = (phase: number) => {
-    const placed = onOrbit(alone, world, frame.id, { heightM: o.heightM, incRad: o.incRad ?? .9, phase }, v => [v[0]!, -v[1]!, v[2]!], o.craft);
+    const placed = onOrbit(alone, world, frame.id, { heightM: o.heightM, incRad: o.incRad ?? .9, phase }, v => [v[0]!, v[1]!, v[2]!], o.craft);
     return placed.ok ? placed.value : broken(`No body '${placed.error.about}' to go round`);
   };
   const metres = frame.unitPc * 1e3 / PC_PER_KM, h = s.sun.heightDeg * Math.PI / 180, a = s.sun.azimuthDeg * Math.PI / 180, ask: V3 = [Math.sin(a) * Math.cos(h), Math.cos(a) * Math.cos(h), Math.sin(h)];

@@ -1,24 +1,14 @@
 import { expect } from 'vitest';
 import { PRESETS } from '../../../../../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import { buildGalaxyStructureContext as build } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
-import { emitHiiNebulaeSubsystem } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/hii-nebulae';
 import { emitGasFieldDust } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/dust/gas';
-import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/writer';
-import { sfActivityOf } from '../../../../../../../../src/makers/cosmos/galaxy/scene/stellar/populations';
 
 export const p = PRESETS.spiral;
 
 export function draw(params: typeof p) {
   const ctx = build(params);
-  const writer = new SplatBufferWriter(380);
-  const knots: EmitPrimitiveArgs[] = [];
-  writer.emit = s => knots.push(s);
-  emitHiiNebulaeSubsystem(writer, ctx, 380, 100, sfActivityOf(params));
-  const { splats } = emitGasFieldDust(ctx.gas!, 512, 1);
-  return [
-    ...knots.map(s => ({ ...s, id: s.seedId, flux: s.lum1e6Lsun })),
-    ...splats.map((s, id) => ({ ...s, id, flux: s.tau * s.sx * s.sy * 1e4 })),
-  ];
+  const { cloudRows } = emitGasFieldDust(ctx.gas!, 512, 1);
+  return cloudRows.map((s, id) => ({ ...s, id, flux: s.tau * s.sx * s.sy * 1e4 }));
 }
 
 export function change(a: ReturnType<typeof draw>, b: ReturnType<typeof draw>) {

@@ -20,7 +20,7 @@ import {
 } from './snapshots';
 import type { MindChangeStore } from './store';
 import type { MindWorld } from '../world';
-import type { SpeciesPopulation } from '../yield';
+import { slotsInGroup, type SpeciesPopulation } from '../yield';
 
 export interface MindRegionReader {
   readonly regionAddress: string;
@@ -62,7 +62,7 @@ export function buildFarSummary(region: MindRegionReader, time: Moment): RegionF
       const groupDoing = emptyActivityCounts();
       let groupLiving = 0;
 
-      for (let s = 0; s < pop.slotsPerGroup; s++) {
+      for (let s = 0; s < slotsInGroup(pop, g); s++) {
         const { alive } = region.isSlotAliveAt(rec, g, s, time);
         if (!alive) continue;
         const act = memberActivityAt(regionSeed, plan, s, time).activity;
@@ -136,7 +136,7 @@ export function buildBeingLifeHistory(
     || !pop
     || target.regionAddress !== region.regionAddress
     || target.groupIndex >= pop.groupCount
-    || target.slotIndex >= pop.slotsPerGroup
+    || target.slotIndex >= slotsInGroup(pop, target.groupIndex)
   ) {
     return failed({ kind: 'no-such-being', key });
   }

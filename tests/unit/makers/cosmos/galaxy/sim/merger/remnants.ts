@@ -1,97 +1,30 @@
-import { VolumeKind } from '../../../../../../../src/makers/cosmos/galaxy/types';
+import { tidalLight } from '../../scene/tidal-light';
 import { expect, it } from 'vitest';
 import { newMapSample, symEigen3 } from '../../../../../../../src/makers/cosmos/galaxy/scene/deformation';
 import { buildGalaxyScene } from '../../../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
 import { evaluateDynamicalMerger } from '../../../../../../../src/makers/cosmos/galaxy/sim/merger/sim';
-import { SplatArchetype, SplatComponent, metaArchetype, metaComponent } from '../../../../../../../src/makers/cosmos/galaxy/types';
 import {
-  F,
-  PRESETS,
   scenario,
   antennae,
-  emitScene,
   emit,
-  softplus,
-  wordsOf,
-  f16,
-  quantile,
-  axes,
-  angleDeg,
   temporal,
-  flowStretch,
-  placed,
+  meetingAt,
 } from './measure';
 
 export function checkRemnants() {
-  it('carries young clusters and H II regions along the stream instead of the progenitor disc', () => {
-    const angles: number[] = [];
-    for (const { map, canon, out } of placed(10)) {
-      const w = wordsOf(canon);
-      for (let i = 0; i < canon.count; i++) {
-        const arch = metaArchetype(w[i * F + 3]!);
-        if (arch !== SplatArchetype.HII_NEBULA && arch !== VolumeKind.CLUSTER) continue;
-        const c = axes(canon.splats, i);
-        if (c.s[0]! < 1.3 * c.s[1]!) continue;
-        const px = canon.splats[i * F]!, py = canon.splats[i * F + 1]!, h = 0.01;
-        const a = newMapSample(), b = newMapSample();
-        map.map(px + h * c.major[0]!, py + h * c.major[1]!, 0, false, a, true);
-        map.map(px - h * c.major[0]!, py - h * c.major[1]!, 0, false, b, true);
-        const carried = [0, 1, 2].map((k) => a.x[k]! - b.x[k]!);
-        if (flowStretch(map, px, py).shear < 0.5) continue;
-        const o = axes(out.splats, i);
-        angles.push(angleDeg(o.major, carried));
-        expect(o.s[0]! / o.s[1]!).toBeCloseTo(c.s[0]! / c.s[1]!, 3);
-      }
-    }
-    console.log(`${angles.length} young regions in sheared flow, median angle to the carried axis ${quantile(angles, 0.5).toFixed(2)} deg`);
-    expect(angles.length).toBeGreaterThan(30);
-    expect(quantile(angles, 0.9)).toBeLessThan(10);
-  });
-
-  it.each([10, 18, 24])('conserves dust mass less what the starburst consumed, and bounds compression (mTime %d)', (mTime) => {
-    let before = 0, after = 0, tau0 = 0, tau1 = 0;
-    const gas = evaluateDynamicalMerger(antennae(mTime)).gasFraction;
-    for (const { map, canon, out } of placed(mTime)) {
-      const w0 = wordsOf(canon), w1 = wordsOf(out);
-      for (let i = 0; i < canon.count; i++) {
-        if (metaArchetype(w0[i * F + 3]!) !== SplatArchetype.FRACTAL_DUST) continue;
-        const a = axes(canon.splats, i).s, b = axes(out.splats, i).s;
-        const t0 = f16(w0[i * F + 14]! & 0xffff), t1 = f16(w1[i * F + 14]! & 0xffff);
-        before += t0 * a[0]! * a[1]! * map.scale * map.scale;
-        after += t1 * b[0]! * b[1]!;
-        tau0 = Math.max(tau0, t0);
-        tau1 = Math.max(tau1, t1);
-      }
-    }
-    console.log(`mTime ${mTime}: dust column integral ${(after / before).toFixed(4)} of emitted (gas left ${gas.toFixed(4)}), ` +
-      `peak tau ${tau0.toFixed(2)} -> ${tau1.toFixed(2)}`);
+  const dustMsun = (field: ReturnType<typeof meetingAt>['grid']) =>
+    [...field.cells.values()].reduce((sum, cell) => sum + cell.dustMassMsun, 0);
+  it.each([10, 18, 24])('conserves dust mass less what the starburst consumed (mTime %d)', mTime => {
+    const baseline = meetingAt('antennae_merger', 0).grid;
+    const { grid, scene } = meetingAt('antennae_merger', mTime);
+    const gas = scene.dynamics!.gasFraction;
+    const retained = dustMsun(grid) / (dustMsun(baseline) * gas);
     expect(gas).toBeLessThan(1);
-    expect(after / (before * gas)).toBeLessThan(1.0 + 1e-3);
-    expect(after / (before * gas)).toBeGreaterThan(0.9);
-    expect(tau1).toBeLessThanOrEqual(1.25 * tau0 * 1.001);
+    expect(retained).toBeLessThan(1.0 + 1e-3);
+    expect(retained).toBeGreaterThan(0.9);
   });
 
-  it.each(PRESETS.flatMap((id) => [16, 20, 24].map((t) => [id, t] as const)))(
-    'never widens an opaque dust core into a chip (%s, mTime %d)', (id, mTime) => {
-      // source: Measured late merger filament width growth p99 3.8–7.8× and maximum 8–18× when rounding or blending Jacobians.
-      const growth: number[] = [];
-      for (const { map, canon, out } of placed(mTime, id)) {
-        const w0 = wordsOf(canon), w1 = wordsOf(out);
-        for (let i = 0; i < canon.count; i++) {
-          if (metaArchetype(w0[i * F + 3]!) !== SplatArchetype.FRACTAL_DUST) continue;
-          const t0 = f16(w0[i * F + 14]! & 0xffff), t1 = f16(w1[i * F + 14]! & 0xffff);
-          if (t0 <= 1 || t1 <= 1) continue;
-          const a = axes(canon.splats, i).s, b = axes(out.splats, i).s;
-          growth.push((b[1]! * Math.sqrt(2 * Math.log(t1))) / (map.scale * a[1]! * Math.sqrt(2 * Math.log(Math.max(t0, 1.25)))));
-        }
-      }
-      const p99 = quantile(growth, 0.99), max = quantile(growth, 1);
-      console.log(`${id} mTime ${mTime}: ${growth.length} opaque packets, core width growth p99 ${p99.toFixed(2)}, max ${max.toFixed(2)}`);
-      expect(p99).toBeLessThan(2.5);
-      expect(max).toBeLessThan(4);
-    });
-
-  it('settles the remnant: relaxed stars at rest in the remnant frame, gas and dust in a thin central disc', () => {
+  it('settles the remnant: relaxed stars at rest in the remnant frame, settled dust in a thin central disc', () => {
     const late = evaluateDynamicalMerger(antennae(24));
     for (const f of late.flows) {
       if (!f) continue;
@@ -99,24 +32,33 @@ export function checkRemnants() {
       for (let ir = 0; ir < 8; ir++) for (let ip = 0; ip < f.nPhi; ip++, n++) inner += f.relax![ir * f.nPhi + ip]!;
       expect(inner / n).toBeGreaterThan(0.9);
     }
-    const g = emit(24);
-    const w = wordsOf(g);
-    const c = late.core0;
-    const pts: number[][] = [];
-    for (let i = 0; i < g.count; i++) {
-      if (metaArchetype(w[i * F + 3]!) !== SplatArchetype.FRACTAL_DUST) continue;
-      const x = [g.splats[i * F]! - c[0], g.splats[i * F + 1]! - c[1], g.splats[i * F + 2]! - c[2]];
-      if (Math.hypot(x[0]!, x[1]!, x[2]!) < 1.2) pts.push(x);
+    const { grid, kpcPerUnit } = meetingAt('antennae_merger', 24);
+    const covariance = new Float64Array(9), settled = new Float64Array(9);
+    let dustMsun = 0, settledDustMsun = 0, occupied = 0;
+    for (const [key, cell] of grid.cells) {
+      if (!(cell.dustMassMsun > 0)) continue;
+      const offset = key.split('/').map((x, i) => (Number(x) + .5) * grid.cellKpc / kpcPerUnit - late.core0[i]!);
+      if (Math.hypot(...offset) >= 1.2) continue;
+      occupied++;
+      dustMsun += cell.dustMassMsun;
+      const isSettled = cell.relaxSum > .9 * cell.weight;
+      if (isSettled) settledDustMsun += cell.dustMassMsun;
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+        const moment = cell.dustMassMsun * offset[a]! * offset[b]!;
+        covariance[a * 3 + b]! += moment;
+        if (isSettled) settled[a * 3 + b]! += moment;
+      }
     }
-    const C = new Float64Array(9);
-    for (const x of pts) for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) C[a * 3 + b] = C[a * 3 + b]! + x[a]! * x[b]! / pts.length;
-    const V = new Float64Array(9), e = new Float64Array(3);
-    symEigen3(C, V, e);
-    const sorted = [...e].sort((x, y) => x - y);
-    const flat = Math.sqrt(sorted[0]! / sorted[2]!);
-    console.log(`remnant dust within 1.2: ${pts.length} packets, axis ratio ${flat.toFixed(3)}`);
-    expect(pts.length).toBeGreaterThan(500);
-    expect(flat).toBeLessThan(0.3);
+    const axisRatio = (moments: Float64Array) => {
+      const eigenvalues = new Float64Array(3);
+      symEigen3(moments, new Float64Array(9), eigenvalues);
+      eigenvalues.sort();
+      return Math.sqrt(eigenvalues[0]! / eigenvalues[2]!);
+    };
+    expect(occupied).toBeGreaterThan(500);
+    expect(settledDustMsun).toBeGreaterThan(dustMsun / 2);
+    expect(axisRatio(settled)).toBeLessThan(0.3);
+    expect(axisRatio(settled)).toBeLessThan(axisRatio(covariance));
     const r = temporal(emit(23.9), emit(23.95), emit(24));
     expect(r.speed99).toBeLessThan(0.15);
     expect(r.acc99).toBeLessThan(0.02);
@@ -181,16 +123,8 @@ export function checkRemnants() {
   it('returns tail light to the remnant as the tails disperse (tidal light fraction only)', () => {
     for (const id of ['antennae_merger', 'merger_parallel_tails']) {
       const tail = (t: number) => {
-        const g = emitScene(id, t);
-        const w = wordsOf(g);
-        let all = 0, tidal = 0;
-        for (let i = 0; i < g.count; i++) {
-          if (metaArchetype(w[i * F + 3]!) !== VolumeKind.STELLAR) continue;
-          const l = softplus(g.splats[i * F + 12]!);
-          all += l;
-          if (metaComponent(w[i * F + 3]!) === SplatComponent.TIDAL) tidal += l;
-        }
-        return tidal / all;
+        const light = tidalLight(buildGalaxyScene(scenario(id, t)));
+        return light.tidal / light.all;
       };
       const a = tail(12), b = tail(24);
       console.log(`${id}: tidal light fraction ${a.toFixed(3)} at mTime 12, ${b.toFixed(3)} at mTime 24`);

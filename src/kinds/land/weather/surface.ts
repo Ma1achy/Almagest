@@ -1,5 +1,4 @@
 import { smoothstep01 as smooth } from '../../../core/math/smooth';
-import { onOld } from '../../../makers/land/planet-sites/site-place';
 import { MAP } from '../../../engine/render/worlds/weather-files';
 import { grains } from '../../../makers/land/terrain/cloud-ground/index';
 import { FINE } from './columns/pages';
@@ -16,7 +15,7 @@ export function fineAt(fine: Float32Array, wide: number, d: Vector3, channel: nu
 export function surfaceMap(fine: Float32Array, wide: number, radiusKm: number): Uint8Array<ArrayBuffer> {
   const [W, H] = MAP, out = new Uint8Array(W * H * 8), c = (x: number) => Math.round(255 * Math.min(Math.max(x, 0), 1)), foot = 2 * Math.PI * radiusKm / W;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const z = 2 * (y + 0.5) / H - 1, a = 2 * Math.PI * ((x + 0.5) / W - 0.5), r = Math.sqrt(1 - z * z), d = onOld([r * Math.cos(a), r * Math.sin(a), z]), o = 4 * (y * W + x), T = fineAt(fine, wide, d, SURFACE_TEMPERATURE), [n1, n2] = grains(d, radiusKm, foot);
+    const z = 2 * (y + 0.5) / H - 1, a = 2 * Math.PI * ((x + 0.5) / W - 0.5), r = Math.sqrt(1 - z * z), d: [number, number, number] = [r * Math.cos(a), r * Math.sin(a), z], o = 4 * (y * W + x), T = fineAt(fine, wide, d, SURFACE_TEMPERATURE), [n1, n2] = grains(d, radiusKm, foot);
     out[o] = c((T - 255) / 13); out[o + 3] = c(smooth(263, 259.5, T + 1.2 * n1 + 0.8 * n2));
     out.set([c(T / 400), 0, c(Math.hypot(fineAt(fine, wide, d, WIND_COMPONENT), fineAt(fine, wide, d, WIND_COMPONENT + 1)) / 40), 255], o + 4 * W * H);
   }

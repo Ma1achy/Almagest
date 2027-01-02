@@ -23,8 +23,12 @@ export function groundsInView(things: Things, views: Iterable<PlacementView>, jo
     const { chosen } = things;
     if (!Object.keys(chosen).length) continue;
     const now = new FramesNow(camera, frames, bodies.time);
-    const local = nearGrounds(bodies, now, frames, WORLD_KINDS, chosen, () => jobs);
-    for (const ground of local.grounds) { choices.set(ground, chosen); grounds.push(ground); }
+    const local = nearGrounds(bodies, now, WORLD_KINDS, chosen, () => jobs);
+    for (const near of local.grounds) {
+      const ground = { ...near, view: { axes: now.in(near.frame)!.axes, width: camera.width, height: camera.height } };
+      choices.set(ground, chosen);
+      grounds.push(ground);
+    }
     for (const kind of local.on) kinds.add(kind);
   }
   return { grounds, choices, kinds };

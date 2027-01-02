@@ -11,7 +11,7 @@ import { valueOf } from '../../names/value';
 import { pageWorker } from './worker';
 
 const startup = vi.hoisted(() => ({ epochs: [] as number[], release: undefined as (() => void) | undefined }));
-vi.mock('../../../../src/session/workers/crew', async original => {
+vi.mock('../../../../src/kinds/land/planet/land/page/maker', async original => {
   await new Promise<void>(done => { startup.release = done; });
   return original();
 });

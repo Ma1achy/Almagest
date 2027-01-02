@@ -97,6 +97,6 @@ export function sceneDensityVolumeFor(p: ProceduralGalaxyParams): MergerDensityV
   const scene = buildGalaxyScene(p);
   return buildSceneDensityVolume(
     scene,
-    scene.galaxies.map((g) => buildGalaxyStructureContext(g.spec.params, !scene.dynamics)),
+    scene.galaxies.map(({ spec }) => buildGalaxyStructureContext(spec.params)),
   );
 }

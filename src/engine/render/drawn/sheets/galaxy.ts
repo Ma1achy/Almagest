@@ -33,6 +33,7 @@ import {
   isLitElliptical,
   psB,
 } from './sky/bulge';
+import { starPools } from '../lines/sky/star-pool';
 import { effectiveDust } from '../lines/galaxy/dust';
 
 const f = Math.fround;
@@ -391,20 +392,4 @@ export function describeGalaxy(
 
   const dotBase = new Float32Array(meta.dots.size.map((s) => dotSprite(s, penDot, 1)));
   return { g, shape, pool, dotBase, groups: packed.buf, groupList, noise: packNoise() };
-}
-
-export const STAR_ASTERISK = 0x80000000;
-
-export function starPools(
-  meta: DrawingsMeta,
-  sprites: boolean,
-): { small: number[]; bright: number[] } {
-  const kinds = meta.vectors?.sstars?.kind ?? [];
-  const small: number[] = [];
-  const bright: number[] = [];
-  kinds.forEach((k, i) => {
-    if (k === 'outline' || (sprites && k === 'burst')) bright.push(i);
-    else small.push(k === 'asterisk' ? (i | STAR_ASTERISK) >>> 0 : i);
-  });
-  return { small, bright };
 }

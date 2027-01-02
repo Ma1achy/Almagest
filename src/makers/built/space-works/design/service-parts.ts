@@ -1,3 +1,4 @@
+import { installationYears } from './parts';
 import type { SpaceDesignBase } from './bases';
 import type { solvePowerSupply } from './laws';
 import type { StructuralMaterial } from './materials';
@@ -28,7 +29,6 @@ export function buildServiceParts(
   startOrder: number,
 ): ServicePartsResult {
   let order = startOrder;
-  const stepYears = (idx: number, total: number) => (buildDurationYears * idx) / Math.max(1, total);
 
   let collectorAbsorbedHeatW = 0;
   if (powerPlan.useNuclearReactor) {
@@ -52,7 +52,7 @@ export function buildServiceParts(
       areaM2: 24,
       strengthLimitPa: hullMaterial.workingStressPa,
       installedOrder: ++order,
-      addedAtYears: stepYears(2, 8),
+      addedAtYears: installationYears(buildDurationYears, 2),
       joints: [],
     });
   } else {
@@ -84,7 +84,7 @@ export function buildServiceParts(
       areaM2: powerPlan.collectorAreaM2,
       strengthLimitPa: hullMaterial.workingStressPa,
       installedOrder: ++order,
-      addedAtYears: stepYears(2, 8),
+      addedAtYears: installationYears(buildDurationYears, 2),
       joints: [],
     });
   }
@@ -116,17 +116,12 @@ export function buildServiceParts(
       areaM2: mirrorAreaM2,
       strengthLimitPa: hullMaterial.workingStressPa,
       installedOrder: ++order,
-      addedAtYears: stepYears(5, 8),
+      addedAtYears: installationYears(buildDurationYears, 5),
       joints: [],
     });
   }
 
-  const berthCount =
-    base.family === 'ship'
-      ? 1
-      : base.family === 'instrument'
-        ? 0
-        : Math.max(2, Math.min(24, 2 + Math.ceil(Math.sqrt(Math.max(1, crew)) * 0.8)));
+  const berthCount = base.provisions.berths ?? Math.max(2, Math.min(24, 2 + Math.ceil(Math.sqrt(Math.max(1, crew)) * 0.8)));
   if (berthCount > 0) {
     const dockSizeM = Math.max(2.2, Math.max(people.doorWidthM, people.doorHeightM) * 1.35);
     parts.push({
@@ -149,7 +144,7 @@ export function buildServiceParts(
       areaM2: berthCount * dockSizeM * dockSizeM * 4,
       strengthLimitPa: hullMaterial.workingStressPa,
       installedOrder: ++order,
-      addedAtYears: stepYears(3, 8),
+      addedAtYears: installationYears(buildDurationYears, 3),
       joints: [],
     });
   }
@@ -176,7 +171,7 @@ export function buildServiceParts(
       areaM2: yardSpanM * yardSpanM * 2,
       strengthLimitPa: hullMaterial.workingStressPa,
       installedOrder: ++order,
-      addedAtYears: stepYears(6, 8),
+      addedAtYears: installationYears(buildDurationYears, 6),
       joints: [],
     });
   }

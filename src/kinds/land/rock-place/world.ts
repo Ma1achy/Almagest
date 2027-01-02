@@ -1,6 +1,6 @@
 import { filmBy, item, laidKind, moving } from '../../../engine/simulate/things/laid-kind';
 import { type Copy, type Laid, shapesOf } from '../../../makers/shared/laid/shapes';
-import { madeCell } from '../../../engine/run/things/made-land';
+import { madeCell } from '../../../engine/run/things/ground/made';
 import { ROUND_S, rockLamps, rockMaker, rockScene, type RockPlace } from '../../../makers/life/alien/rock-world';
 
 export const rockLaid = (rock: RockPlace) => shapesOf({ rock }, rockScene(rock));

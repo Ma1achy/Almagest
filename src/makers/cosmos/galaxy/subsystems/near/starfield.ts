@@ -1,16 +1,12 @@
-import type { DiscWarp } from '../disc/warp';
-import { isAccepted } from '../../generator';
 import { pcg4d } from '../../../../../core/random/rng';
-import { metaArchetype, metaComponent, RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, VolumeKind, Word } from '../../types';
+import { STELLAR_POINT_FLOATS as STRIDE, SourceShape, GalacticComponent } from '../../types';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
 import { attenuationKLambda } from '../../spectrum/emission/stellar-spectra';
 import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_Z, LUT_AGE } from '../../spectrum/band-table';
-import { youngHeight } from '../../physics/stellar/layers';
-import { stellarPattern } from '../stars/stellar-pattern';
-import { half, youngClass } from '../../scene/regions/young-map';
-import { smoothstep01, type GalaxyStructureContext } from '../galaxy-field';
+import { smoothstep01 } from '../galaxy-field';
 import { evalDiscWarpZ } from '../disc/warp';
-import { SplatBufferWriter } from '../writer';
+import { StellarPointWriter } from '../writer';
+import type { FieldInput } from './population';
 
 // source: FSPS 0.4, MIST isochrones, solar metals, Kroupa IMF
 const FIRST = -6, STEP = .5, LAST = 8;
@@ -78,43 +74,6 @@ export function fieldShare(pop: number, l: number): number {
   return s;
 }
 
-const KINDS = 512;
-export interface FieldInput {
-  pattern: Float32Array;
-  light: [number, number]; kinds: [Float32Array, Float32Array];
-  inner?: number;
-  height: Float32Array;
-  warp: DiscWarp;
-  seed: number;
-}
-
-export function fieldInput(ctx: GalaxyStructureContext, splats: Float32Array, count: number): FieldInput {
-  const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length), rows: [number[], number[]] = [[], []], light: [number, number] = [0, 0], accepted = isAccepted(ctx.params);
-  let inner = 0;
-  for (let o = 0; o < count * STRIDE; o += STRIDE) {
-    const amp = splats[o + Word.log_amp]!, meta = words[o + Word.meta]!, id = words[o + Word.seed_id]! & 0xffffff;
-    if (amp < -16 || metaArchetype(meta) !== VolumeKind.STELLAR || metaComponent(meta) !== SplatComponent.DISC || id >= 500000 || id % 5 === 0) continue;
-    const spec = words[o + Word.spec01]!, age = half(spec & 0xffff), p = accepted || youngClass(3, id, age) === 3 ? 0 : youngClass(3, id, age) === 6 ? 1 : -1;
-    if (p < 0) continue;
-    const l = amp > 20 ? amp : Math.log1p(Math.exp(amp));
-    light[p as 0 | 1] += l;
-    if (accepted) inner += l * (1 - smoothstep01(.33, .73, Math.hypot(splats[o]!, splats[o + 1]!)));
-    rows[p as 0 | 1].push(age, half(spec >>> 16), l);
-  }
-  const kinds = rows.map((r, p) => {
-    const order = Array.from({ length: r.length / 3 }, (_, i) => 3 * i).sort((a, b) => r[a]! - r[b]! || r[a + 1]! - r[b + 1]!), out = new Float32Array(2 * KINDS);
-    let sum = 0, i = -1;
-    for (let k = 0; k < KINDS && order.length; k++) {
-      while (i < 0 || (sum < (k + .5) / KINDS * light[p]! && i < order.length - 1)) sum += r[order[++i]! + 2]!;
-      out.set([r[order[i]!]!, r[order[i]! + 1]!], 2 * k);
-    }
-    return out;
-  }) as [Float32Array, Float32Array];
-  const h = youngHeight(ctx);
-  return { pattern: stellarPattern(ctx).slice(0, 20 + 256 * 12), light, kinds, ...accepted && { inner: inner / (light[0] || 1) }, height: Float32Array.from({ length: 257 }, (_, i) => h(i / 64)[1]),
-    warp: { warpStart: ctx.warpStart, warpLimit: ctx.warpLimit, warpAngleRad: ctx.warpAngleRad, params: { warpStrength: ctx.params.warpStrength } }, seed: ctx.params.seed };
-}
-
 export function bandLight(lut: Float32Array, age: number, metals: number): [number, number, number] {
   const on = (first: number, n: number, v: number) => {
     let i = 0;
@@ -170,7 +129,7 @@ export class NearField {
   private readonly cells = new Map<string, FieldCell>();
   private stamp = 0;
   private readonly size: number[];
-  private readonly writer = new SplatBufferWriter(1);
+  private readonly writer = new StellarPointWriter(1);
   draws = 0; over = 0;
 
   constructor(readonly n: FieldInput, far: (l: number) => number) {
@@ -262,7 +221,7 @@ export class NearField {
         const m = rank(p, n0 + uni(r[1]!) * (n1 - n0), m0), l = lightOf(m), g = COLOUR[p]![Math.min(COLOUR[p]!.length - 1, Math.floor((m - FIRST) / STEP))]![Math.floor(uni(r[2]!) * SPREAD)]! / 100;
         w.count = 0;
         w.emit({ x, y, z, sx: 1e-4, sy: 1e-4, sz: 1e-4, qx: 0, qy: 0, qz: 0, qw: 1, lum1e6Lsun: l, u0: HOT.age, u1: HOT.metals,
-          tauV0: 0, microDetail: -.125 * starDepth(g), dustOrNeb: 0, clsId: 1, component: SplatComponent.CLUMP, archetype: SplatArchetype.POINT_STAR, seedId: r[3]! >>> 0 });
+          tauV0: 0, microDetail: -.125 * starDepth(g), dustOrNeb: 0, clsId: 1, component: GalacticComponent.CLUMP, archetype: SourceShape.POINT_STAR, seedId: r[3]! >>> 0 });
         if ((n + 1) * STRIDE > records.length) {
           const more = new Float32Array(Math.max(4 * STRIDE, 2 * records.length));
           new Uint32Array(more.buffer).set(new Uint32Array(records.buffer));

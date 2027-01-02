@@ -26,14 +26,21 @@ pub fn unit(a: V) -> V {
 }
 #[inline(always)]
 pub fn cross(a: V, b: V) -> V {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 #[inline(always)]
 pub fn around(d: V) -> (V, V) {
     let s = if d[2] >= 0.0 { 1.0 } else { -1.0 };
     let a = -1.0 / (s + d[2]);
     let b = d[0] * d[1] * a;
-    ([1.0 + s * d[0] * d[0] * a, s * b, -s * d[0]], [b, s + d[1] * d[1] * a, -d[1]])
+    (
+        [1.0 + s * d[0] * d[0] * a, s * b, -s * d[0]],
+        [b, s + d[1] * d[1] * a, -d[1]],
+    )
 }
 #[inline(always)]
 pub fn turn(d: V, c: f32, phi: f32) -> V {
@@ -105,3 +112,34 @@ pub fn fill<T>(v: &mut [T], row: usize, f: impl Fn(usize, &mut [T])) {
     }
 }
 pub use crate::tables::{floats, has};
+
+// source: sky-light base.rs, PCG stream for the backward tracer and prisms
+pub struct Rng(u64);
+impl Rng {
+    pub fn new(a: u64, b: u64) -> Rng {
+        let mut r = Rng(a.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+            ^ b.wrapping_mul(0xD1B5_4A32_D192_ED03)
+            ^ 0x2545_F491_4F6C_DD1D);
+        r.next();
+        r.next();
+        r
+    }
+    #[inline(always)]
+    pub fn next(&mut self) -> u32 {
+        let o = self.0;
+        self.0 = o
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let x = (((o >> 18) ^ o) >> 27) as u32;
+        x.rotate_right((o >> 59) as u32)
+    }
+
+    #[inline(always)]
+    pub fn u(&mut self) -> f32 {
+        (self.next() >> 8) as f32 * (1.0 / 16777216.0)
+    }
+    #[inline(always)]
+    pub fn log(&mut self) -> f32 {
+        -(1.0 - self.u()).ln()
+    }
+}

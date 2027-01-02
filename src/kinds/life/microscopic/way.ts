@@ -1,3 +1,4 @@
+import { cross } from '../../../core/math/vec';
 import { aimAt, LADDERS, type Ladder, type ThingId } from '../../../makers/shared/small/ladder';
 
 type V3 = [number, number, number];
@@ -5,7 +6,7 @@ export interface SheetPose { at: V3; rows: [V3, V3, V3] }
 export const wayOff = (field: number, half: number): number => field / 2 / half;
 export function poseAt(l: Ladder, field: number, half: number, off: readonly [number, number] = [0, 0]): SheetPose {
   const a = aimAt(l, field), c = Math.cos(a.turn), s = Math.sin(a.turn), n = Math.sin(a.lean), k = Math.cos(a.lean), far = wayOff(field, half);
-  const deep = a.lean && l.sunk ? l.sunk * field * Math.min(1, a.lean / 0.27) : 0, right: V3 = [c, s, 0], back: V3 = [s * n, -c * n, k], down: V3 = [s * k, -c * k, -n];
+  const deep = a.lean && l.sunk ? l.sunk * field * Math.min(1, a.lean / 0.27) : 0, right: V3 = [-c, -s, 0], back: V3 = [s * n, -c * n, k], down: V3 = [s * k, -c * k, -n];
   return { at: [a.x + off[0] * field + back[0] * far, a.y + off[1] * field + back[1] * far, back[2] * far - deep], rows: [right, down, back] };
 }
 const DECADE_S = 1.1;
@@ -19,6 +20,6 @@ export function wayIn(from: SheetPose, id: ThingId, to: number, half: number, ov
     const front = ease((4 - L) / 3), turn = Math.max(ease(v / 0.12), front);
     if (front >= 1 && turn >= 1) return end;
     const back = unit(mix(mix(dir, high, F > 8.5 ? ease((F - L) / (F - 8)) : ease(v / 0.3)), end.rows[2], front)), look = unit(mix(from.rows[2], back, turn)), lean = mix(from.rows[1], end.rows[1], turn), along = lean[0]! * look[0] + lean[1]! * look[1] + lean[2]! * look[2], down = unit(lean.map((x, i) => x - along * look[i]!));
-    return { at: [aim.x + back[0] * d, aim.y + back[1] * d, back[2] * d], rows: [[look[1] * down[2] - look[2] * down[1], look[2] * down[0] - look[0] * down[2], look[0] * down[1] - look[1] * down[0]], down, look] };
+    return { at: [aim.x + back[0] * d, aim.y + back[1] * d, back[2] * d], rows: [cross(down, look), down, look] };
   } };
 }

@@ -1,9 +1,10 @@
 import type { NumberRamp } from '../../../makers/cosmos/galaxy/obs';
 import {
-  distanceFromPrimaryStarM,
+  standingStations,
   type GroundSlotKind,
   type SystemSpaceWorks,
 } from '../../../makers/built/space-works';
+import { directSunlightChangeWm2 } from '../../../makers/built/space-works/light';
 import { bodyOf, type StarSystem, type Vector3 } from '../../../universe/systems/record';
 
 export type SpacePeopleMapScale =
@@ -53,19 +54,10 @@ export function buildSpaceWorksPeopleMaps(
   if (!body) return [];
 
   const bodySlots = systemWorks.groundSlots.filter(s => s.bodyId === bodyId);
-  const bodyStations = systemWorks.stations.filter(
-    st =>
-      (st.record.placement.hostBodyId === bodyId || st.record.placement.secondaryBodyId === bodyId) &&
-      st.lifecycle.stage !== 'not-yet-begun' &&
-      st.lifecycle.stage !== 'fallen',
-  );
-  const bodyGreatWorks = systemWorks.greatWorks.filter(
-    gw => gw.record.hostBodyId === bodyId && gw.state.status !== 'not-yet-begun',
-  );
-
-  if (bodySlots.length === 0 && bodyStations.length === 0 && bodyGreatWorks.length === 0 && systemWorks.dimmedShare <= 0) {
-    return [];
-  }
+  const bodyStations = standingStations(systemWorks).filter(({ record }) =>
+    record.placement.hostBodyId === bodyId || record.placement.secondaryBodyId === bodyId);
+  const deltaWm2 = directSunlightChangeWm2(system, systemWorks, bodyId);
+  if (bodySlots.length === 0 && bodyStations.length === 0 && !deltaWm2) return [];
 
   const groundSlotsMap: SpaceWorksPeopleWorldMap = {
     id: 'people-space-slots',
@@ -139,29 +131,15 @@ export function buildSpaceWorksPeopleMaps(
     },
   };
 
-  const starDistM = distanceFromPrimaryStarM(system, body);
-  const baseSolarFluxWm2 = systemWorks.naturalStarLuminosityW / (4 * Math.PI * Math.max(1e7, starDistM) ** 2);
-  let shadeFactor = -systemWorks.dimmedShare;
-  for (const gw of bodyGreatWorks) {
-    shadeFactor += (gw.record.lightChange ?? 0) * gw.state.builtShare * gw.state.intactShare;
-  }
-
-  const insolationDeltaMap: SpaceWorksPeopleWorldMap = {
+  if (!deltaWm2) return [groundSlotsMap, orbitalCoverMap];
+  return [groundSlotsMap, orbitalCoverMap, {
     id: 'people-insolation-works',
-    name: 'Shade and mirror sunlight shift',
+    name: 'Direct sunlight change at normal incidence',
     group: 'People',
     unit: 'W/m²',
-    scale: {
-      of: 'signed',
-      most: Math.max(10, Math.round(baseSolarFluxWm2 * 0.25)),
-    },
-    read(dir) {
-      const cosLat = Math.sqrt(Math.max(0, 1 - dir[2] * dir[2]));
-      return baseSolarFluxWm2 * shadeFactor * (0.25 + 0.75 * cosLat) * 0.25;
-    },
-  };
-
-  return [groundSlotsMap, orbitalCoverMap, insolationDeltaMap];
+    scale: { of: 'signed', most: Math.abs(deltaWm2) },
+    read: () => deltaWm2,
+  }];
 }
 
 export interface SpaceWorksRegisterField {

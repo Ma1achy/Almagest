@@ -1,14 +1,14 @@
-import { SECOND, phase, rate, window, type Moment } from '../../../universe/time/clock';
+import { SECOND, phase, rate, seconds, window, type Moment } from '../../../universe/time/clock';
+import { earFlickAt } from './alive';
+import { toU64 } from './spring';
 import {
   PI,
   TAU,
-  chance01,
   clamp,
   dcos,
   dexp,
   dsin,
   ease5,
-  frac,
   hermiteVec3,
   qArc,
   qConj,
@@ -204,7 +204,7 @@ export function solveSwingChain(
 
   const idlePh = phase(t, rate(chain.kind === 'ear' ? 3.7 : 5.3));
   const flickPulse = chain.kind === 'ear'
-    ? dsin(PI * clamp(frac(idlePh * 7 + chance01(seed, 'motion.ear', jointIndices[0]!)) * 4, 0, 1)) * 0.32
+    ? earFlickAt(seconds(t), 3.5, toU64(seed ^ (jointIndices[0]! * 131))) * 0.55 * (1 - 0.6 * movingShare)
     : 0.14 * dsin(TAU * (idlePh + 0.17 * jointIndices[0]!));
 
   const rots: [number, number, number, number][] = [];

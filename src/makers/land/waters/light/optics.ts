@@ -1,4 +1,5 @@
 import { luminance as blackbodyLuminanceCdM2 } from '../../../../core/physics/light/colour/luminance';
+import { coneShares } from '../../../../core/physics/light/filters/cones';
 import { fresnel as fresnelMirrorShare } from '../../../../core/physics/light/fresnel.twin';
 import { planckWeight } from '../../../../core/physics/light/planck';
 import { clamp, sat, smooth } from '../../terrain/noise';
@@ -30,6 +31,15 @@ export interface DissolvedMatter {
   readonly anoxicPurpleShare?: number;
 }
 
+type Lms = readonly [l: number, m: number, s: number];
+
+export interface ExtinctionSpread {
+  readonly leastPerM: Lms;
+  readonly variancePerM2: Lms;
+  readonly returnedPerM: Lms;
+  readonly returnedVariancePerM2: Lms;
+}
+
 export interface DepthOpticsReading {
   readonly bandWavelengthsNm: readonly number[];
   readonly bandIrradianceWm2: Float32Array;
@@ -37,19 +47,48 @@ export interface DepthOpticsReading {
   readonly totalVisibleWm2: number;
   readonly surfaceShare: number;
   readonly bestWavelengthNm: number;
+  readonly pigmentScatteringPerM: number;
+  readonly matter: DissolvedMatter;
   readonly minAttenuationPerM: number;
   readonly clearnessM: number;
-  readonly deepReflectanceRgb: readonly [r: number, g: number, b: number];
+  readonly deepReflectanceLms: readonly [l: number, m: number, s: number];
+  readonly extinctionLmsPerM: readonly [l: number, m: number, s: number];
+  readonly extinctionSpreadLms: ExtinctionSpread;
   readonly thermalLuminanceCdM2: number;
 }
 
 const BAND_WAVELENGTHS_NM: readonly number[] = Array.from({ length: VISIBLE_BAND_COUNT }, (_, i) => 400 + 10 * i);
 
+// source: the light over the water is carried in the bands of the cones, incident.ts, so its loss is the mean over the same curves
+export const CONE_SHARES = coneShares(BAND_WAVELENGTHS_NM.map(nm => nm / 1000));
+
 export function bandWavelengthNm(index: number): number {
   return 400 + 10 * index;
 }
 
+// source: ESTIMATE, a band with less of a cone than this does not carry its light however deep the water
+const SEEN_SHARE = 1e-3;
+
+function spreadOf(lossPerM: readonly number[], returned: readonly number[]): ExtinctionSpread {
+  const meanAndVariance = (weights: readonly number[]) => {
+    const all = weights.reduce((sum, weight) => sum + weight, 0);
+    const mean = weights.reduce((sum, weight, i) => sum + weight * lossPerM[i]!, 0) / all;
+    return [mean, weights.reduce((sum, weight, i) => sum + weight * (lossPerM[i]! - mean) ** 2, 0) / all] as const;
+  };
+  const cones = CONE_SHARES.map(shares => {
+    const sent = shares.map((share, i) => share * returned[i]!);
+    const [, variance] = meanAndVariance(shares);
+    const [back, backVariance] = meanAndVariance(sent.some(share => share > 0) ? sent : shares);
+    return [Math.min(...lossPerM.filter((_, i) => shares[i]! > SEEN_SHARE)), variance, back, backVariance] as const;
+  });
+  const lms = (part: 0 | 1 | 2 | 3): Lms => [cones[0]![part], cones[1]![part], cones[2]![part]];
+  return { leastPerM: lms(0), variancePerM2: lms(1), returnedPerM: lms(2), returnedVariancePerM2: lms(3) };
+}
+
 export { fresnelMirrorShare };
+
+export const liquidLightShare = (cosine: number, index: number, iceTransmission: number): number =>
+  (1 - fresnelMirrorShare(cosine, index)) * iceTransmission;
 
 export { blackbodyLuminanceCdM2 };
 
@@ -62,6 +101,7 @@ export function openWaterMatter(
   hazeKind: string | undefined,
   totalDepthM: number,
   riverInfluenceShare: number,
+  upwellingMS = 0,
 ): DissolvedMatter {
   if (liquid.kind === 'lava') {
     return { chlorophyllMgM3: 0, cdomPerM: 0, siltGM3: 0, chalkPerM: 0 };
@@ -81,8 +121,10 @@ export function openWaterMatter(
   const coolUpwelling = 1 + 1.5 * smooth(18, 6, celsius);
   const dustSilt = hazeKind === 'dust' ? 0.02 * hazeDepth : 0;
 
-  const baseChl = 0.12 * aerobicAlive * coolUpwelling + 0.01;
-  const baseCdom = 0.003 * aerobicAlive * coolUpwelling;
+  // source: ESTIMATE, what grows follows what rises from the depth: a third as much where water sinks in the middle of a gyre, some ten times as much where a coast or the equator draws it up
+  const fed = 10 ** clamp(upwellingMS / 1.5e-4, -0.5, 1);
+  const baseChl = 0.12 * aerobicAlive * coolUpwelling * fed + 0.01;
+  const baseCdom = 0.003 * aerobicAlive * coolUpwelling * fed;
   const nearShore = Math.exp(-Math.max(totalDepthM, 0) / 25);
   const hasBiology = baseChl > 0.02 || anoxicPurple > 0.05 ? 1 : 0;
 
@@ -94,6 +136,9 @@ export function openWaterMatter(
     anoxicPurpleShare: anoxicPurple,
   };
 }
+
+// source: Morel and Bricaud pigment scattering used in bandOpticsPerM.
+const pigmentScattering = (mgM3: number) => mgM3 > 0 ? 0.30 * Math.pow(mgM3, 0.62) : 0;
 
 export function bandOpticsPerM(
   liquid: LiquidRecord,
@@ -133,7 +178,7 @@ export function bandOpticsPerM(
     );
   }
 
-  const bPigment = matter.chlorophyllMgM3 > 0 ? 0.30 * Math.pow(matter.chlorophyllMgM3, 0.62) : 0;
+  const bPigment = pigmentScattering(matter.chlorophyllMgM3);
   const backRatio = matter.chlorophyllMgM3 > 0
     ? (0.002 + 0.02 * clamp(0.5 - 0.25 * Math.log10(matter.chlorophyllMgM3), 0, 1)) * (550 / nm)
     : 0;
@@ -163,7 +208,7 @@ export function opticsAtDepth(
   const z = Math.max(0, depthM);
   const cosAir = clamp(starCosineZenith, 0, 1);
   const surfaceTransmit = cosAir > 0
-    ? (1 - fresnelMirrorShare(cosAir, liquid.refractiveIndex)) * iceLightTransmissionShare
+    ? liquidLightShare(cosAir, liquid.refractiveIndex, iceLightTransmissionShare)
     : 0.04 * iceLightTransmissionShare;
   const sinInWaterSq = (1 - cosAir * cosAir) / (liquid.refractiveIndex * liquid.refractiveIndex);
   const cosInWater = Math.sqrt(Math.max(0.18, 1 - sinInWaterSq));
@@ -188,8 +233,8 @@ export function opticsAtDepth(
   let minBeamC = Infinity;
   let minKd = Infinity;
 
-  const reflAcc = [0, 0, 0];
-  const reflNorm = [0, 0, 0];
+  const deepReflectanceLms: [number, number, number] = [0, 0, 0], extinctionLmsPerM: [number, number, number] = [0, 0, 0];
+  const lossPerM: number[] = [], returned: number[] = [];
 
   for (let i = 0; i < VISIBLE_BAND_COUNT; i++) {
     const nm = 400 + 10 * i;
@@ -213,12 +258,13 @@ export function opticsAtDepth(
 
     const r0 = 0.33 * backscatteringPerM / Math.max(absorptionPerM + backscatteringPerM, 1e-6);
     const deepR = 0.52 * r0 / Math.max(1 - 0.48 * r0, 0.1);
-    const wBlue = Math.exp(-0.5 * Math.pow((nm - 450) / 35, 2));
-    const wGreen = Math.exp(-0.5 * Math.pow((nm - 550) / 40, 2));
-    const wRed = Math.exp(-0.5 * Math.pow((nm - 640) / 40, 2));
-    reflAcc[2]! += deepR * wBlue; reflNorm[2]! += wBlue;
-    reflAcc[1]! += deepR * wGreen; reflNorm[1]! += wGreen;
-    reflAcc[0]! += deepR * wRed; reflNorm[0]! += wRed;
+    lossPerM.push(absorptionPerM + backscatteringPerM);
+    returned.push(deepR);
+    for (let cone = 0; cone < 3; cone++) {
+      const share = CONE_SHARES[cone]![i]!;
+      deepReflectanceLms[cone]! += share * deepR;
+      extinctionLmsPerM[cone]! += share * (absorptionPerM + backscatteringPerM);
+    }
   }
 
   const blueWm2 = bandIrradianceWm2[5]!;
@@ -235,13 +281,13 @@ export function opticsAtDepth(
     totalVisibleWm2,
     surfaceShare,
     bestWavelengthNm,
+    pigmentScatteringPerM: pigmentScattering(matter.chlorophyllMgM3),
+    matter,
     minAttenuationPerM: Number.isFinite(minKd) ? minKd : 400,
     clearnessM,
-    deepReflectanceRgb: [
-      reflNorm[0]! > 0 ? reflAcc[0]! / reflNorm[0]! : 0,
-      reflNorm[1]! > 0 ? reflAcc[1]! / reflNorm[1]! : 0,
-      reflNorm[2]! > 0 ? reflAcc[2]! / reflNorm[2]! : 0,
-    ],
+    deepReflectanceLms,
+    extinctionLmsPerM,
+    extinctionSpreadLms: spreadOf(lossPerM, returned),
     thermalLuminanceCdM2,
   };
 }

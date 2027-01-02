@@ -1,5 +1,6 @@
 // #import ../../../../engine/render/shaders/phase.wgsl
-// source: cloud/planet-clouds-4 render.rs (ray_)
+// #import ../../../../engine/render/volume/march/closure.wgsl
+// source: cloud/planet-clouds-4 render.rs (ray_), unified closure & mixed air+cloud RTE substep.
 struct Bands { a: vec4f, b: vec4f, c: vec2f }
 fn all_(x: f32) -> Bands { return Bands(vec4f(x), vec4f(x), vec2f(x)); }
 fn add_(x: Bands, y: Bands) -> Bands { return Bands(x.a + y.a, x.b + y.b, x.c + y.c); }
@@ -79,7 +80,7 @@ fn depth_along(p: vec3f, to: vec3f, foot: f32, n: u32, first: f32, jit: f32) -> 
   if (height_of(p) > sky.top) { return 0.0; } var l = max(crosses(p, to, sky.top, true), 0.0); let ground = crosses(p, to, 0.0, false); if (ground > 0.0) { l = min(l, ground); } l = min(l, 420.0 * sky.top / 19.0); if (l < 1e-4) { return 0.0; }
   var g = 1.05; for (var i = 0; i < 14; i++) { let s = first * (pow(g, f32(n)) - 1.0) / (g - 1.0); g = max(g * pow(l / s, 1.0 / f32(n)), 1.0001); }
   var t = 0.0; var d = first; var s = 0.0;
-  for (var i = 0u; i < n; i++) { let x = p + to * (t + d * fract(jit + f32(i) * 0.618)); let a = cloud_at(x, max(foot, d * 0.5)); var k = a.drops + a.ice; if (a.c[11] > 0.5) { k += rain_at(x, foot, a); } s += k * d; t += d; d *= g; if (t >= l || s > 90.0) { break; } }
+  for (var i = 0u; i < n; i++) { let x = p + to * (t + d * fract(jit + f32(i) * 0.618)); let a = cloud_at(x, max(foot, d * 0.5)); var k = a.drops + a.ice; if (a.c[11] > 0.5) { k += rain_at(x, foot, a); } s += k * d; t += ray_step(t, d, 0.0); d *= g; if (t >= l || s > 90.0) { break; } }
   return s;
 }
 fn star_depth(p: vec3f, foot: f32, n: u32, first: f32, jit: f32, ns: u32) -> f32 {
@@ -87,16 +88,51 @@ fn star_depth(p: vec3f, foot: f32, n: u32, first: f32, jit: f32, ns: u32) -> f32
   for (var v = 0u; v < way.vols; v++) {
     let cell = way.vol[v].k.x; let reach = min(max(1.3 * cell, vol_step(v, z) / m), 6.0 * cell); let rest = vol_read(v, p + way.star.xyz * reach); if (rest < 0.0) { continue; } if (rest > 40.0) { return rest; }
     var s = 0.0; var t = 0.0;
-    for (var i = 0u; i < ns; i++) { let d = reach * select(W2[i & 1u], W4[i], ns == 4u); let a = cloud_at(p + way.star.xyz * (t + d * fract(jit + f32(i) * 0.618)), max(foot, d * 0.5)); s += (a.drops + a.ice) * d; t += d; }
+    for (var i = 0u; i < ns; i++) { let d = reach * select(W2[i & 1u], W4[i], ns == 4u); let a = cloud_at(p + way.star.xyz * (t + d * fract(jit + f32(i) * 0.618)), max(foot, d * 0.5)); s += (a.drops + a.ice) * d; t += ray_step(t, d, 0.0); }
     return s + rest;
   }
   return depth_along(p, way.star.xyz, foot, n, first, jit);
 }
 fn star_soft(p: vec3f, foot: f32, n: u32, first: f32, jit: f32) -> f32 { for (var v = 0u; v < way.vols; v++) { let t = vol_read(v, p); if (t >= 0.0) { return t; } } return depth_along(p, way.star.xyz, foot, n, first, jit); }
 
-var<private> FIT: array<f32, 8> = array<f32, 8>(0.738, 0.841, 0.996, 0.481, 0.674, 0.064, 0.970, 1.177);   // source: planet-atmospheres/clouds.py
-fn eddington(t: f32, tt: f32, m: f32) -> f32 { let e = exp(-tt / m); let b = -m * (m * (1.0 - e) + 2.0 / 3.0 * (1.0 + e)) / (tt + 4.0 / 3.0); let a = m * m + 2.0 / 3.0 * (b + m); return max(a + b * t - m * m * exp(-t / m), 0.0); }
-fn keeps(al: vec4f, bd: f32) -> vec4f { let k = sqrt(3.0 * (1.0 - al) * (1.0 - al * 0.8)); return select(exp(-k * bd - 2.6 * sqrt((1.0 - al) / (1.0 - 0.8 * al))), vec4f(1.0), al >= vec4f(0.99995)); }
+fn mean_t_bands(x: Bands) -> Bands {
+  return Bands(
+    cloudMeanTrans4(x.a),
+    cloudMeanTrans4(x.b),
+    vec2f(cloudMeanTrans(x.c.x), cloudMeanTrans(x.c.y)),
+  );
+}
+fn ground_bounce_bands(depth: f32, totalDepth: f32, cosine: f32, al: Bands, viewCos: f32) -> Bands {
+  return Bands(
+    cloudGroundBounce4(depth, totalDepth, cosine, al.a, viewCos),
+    cloudGroundBounce4(depth, totalDepth, cosine, al.b, viewCos),
+    vec2f(cloudGroundBounce(depth, totalDepth, cosine, al.c.x, viewCos), cloudGroundBounce(depth, totalDepth, cosine, al.c.y, viewCos)),
+  );
+}
+fn sky_diffuse_bands(depth: f32, totalDepth: f32, al: Bands, viewCos: f32) -> Bands {
+  return Bands(
+    cloudSkyDiffuse4(depth, totalDepth, al.a, viewCos),
+    cloudSkyDiffuse4(depth, totalDepth, al.b, viewCos),
+    vec2f(cloudSkyDiffuse(depth, totalDepth, al.c.x, viewCos), cloudSkyDiffuse(depth, totalDepth, al.c.y, viewCos)),
+  );
+}
+fn sky_down_bands(skyJ: Bands, skyUp: Bands) -> Bands {
+  return Bands(
+    cloudSkyDownFromJH4(skyJ.a, -skyUp.a),
+    cloudSkyDownFromJH4(skyJ.b, -skyUp.b),
+    max(skyJ.c - 2.0 * skyUp.c, vec2f(0.0)),
+  );
+}
+fn sky_up_air_bands(skyJ: Bands, skyUp: Bands, gndSun: Bands, cosine: f32, al: Bands) -> Bands {
+  let bounceC = clamp(al.c, vec2f(0.0), vec2f(0.999)) * gndSun.c * (max(cosine, 0.0) / PI);
+  let iDownC = max(skyJ.c - 2.0 * skyUp.c, vec2f(0.0));
+  let iUpC = max(skyJ.c + 2.0 * skyUp.c, vec2f(0.0));
+  return Bands(
+    cloudSkyUpAir4(skyJ.a, -skyUp.a, gndSun.a, cosine, al.a),
+    cloudSkyUpAir4(skyJ.b, -skyUp.b, gndSun.b, cosine, al.b),
+    max(iUpC - clamp(al.c, vec2f(0.0), vec2f(0.999)) * iDownC - bounceC, vec2f(0.0)),
+  );
+}
 fn face_of(p: vec3f, slope: vec2f) -> vec3f { for (var s = 0u; s < sky.sheets; s++) { if (on_sheet(s, p).x >= 0.0) { return normalize(up_at(p) - sky.sheet[s].e.xyz * slope.x - sky.sheet[s].n.xyz * slope.y); } } return up_at(p); }
 fn air_step(hs: f32, z: f32, am: f32) -> f32 { return min((0.9 * hs + 0.16 * max(z, 0.0)) / am, 9.0 * hs + 0.6 * max(z, 0.0)); }
 struct Layer { b: f32, h: f32, k: f32 }
@@ -107,12 +143,12 @@ fn ray(o: vec3f, d: vec3f, px: f32, jit: f32) -> Seen { return ray_to(o, d, px, 
 fn ray_to(o: vec3f, d: vec3f, px: f32, jit: f32, far: f32) -> Seen {
   var out: Seen; out.light = all_(0.0); out.left = all_(1.0); let atop = shell_z(n_shell() - 1u); let end = crosses(o, d, atop, true); if (end <= 0.0) { return out; }
   let down = crosses(o, d, 0.0, false); let hit = down > 0.0 || far < end; let t1 = select(end, min(far, select(1e30, down, down > 0.0)), hit); let s = way.star.xyz; let q = way.q; let cs = dot(d, s); let ang = loc(at_angle(), n_angle(), acos(clamp(cs, -1.0, 1.0))); let qp = 1.0 / (4.0 * PI); let nw = n_shell() - 1u;
-  let drop_ph = FIT[4] * qp * mix(air[at_drop() + ang.i], air[at_drop() + ang.i + 1u], ang.f); let ice_ph = FIT[4] * qp * mix(air[at_ice() + ang.i], air[at_ice() + ang.i + 1u], ang.f); let s1 = FIT[5] * phase_hg(cs, FIT[6]); let s2 = FIT[2] * phase_hg(cs, FIT[3]);
+  let drop_ph = CLOUD_FIT_W0 * qp * mix(air[at_drop() + ang.i], air[at_drop() + ang.i + 1u], ang.f); let ice_ph = CLOUD_FIT_W0 * qp * mix(air[at_ice() + ang.i], air[at_ice() + ang.i + 1u], ang.f); let s1 = CLOUD_FIT_W1 * phase_hg(cs, CLOUD_FIT_G1); let s2 = CLOUD_FIT_W2 * phase_hg(cs, CLOUD_FIT_G2);
   let hue = arrayLength(&air) >= at_hue() + 2u * NB * n_angle(); var tint: array<Bands, 2>;
-  if (hue) { for (var m = 0u; m < 2u; m++) { var v: array<f32, 10>; for (var l = 0u; l < NB; l++) { let a = at_hue() + (m * NB + l) * n_angle() + ang.i; v[l] = FIT[4] * qp * mix(air[a], air[a + 1u], ang.f); } tint[m] = Bands(vec4f(v[0], v[1], v[2], v[3]), vec4f(v[4], v[5], v[6], v[7]), vec2f(v[8], v[9])); } }
-  let q0 = 1.0 - FIT[0]; let q2 = 1.0 - FIT[1]; let qv = vec3f(q0, sqrt(q0 * q2), q2); let swap = 1.2 / (0.45 + 1.1 * jit);
-  let hs = atop / 100.0; let white0 = row(at_white()); let white1 = row(at_white() + NB); let tall = max(sky.top / 19.0, 1.0);
-  var t = max(crosses(o, d, atop, false), 0.0); var tc = 0.0; var next = -1.0; var sa = all_(0.0); var sun = all_(0.0); var dj: Diffuse; var wr = 0.0; var kx = 0u; var hz = jit; var last_z = -99.0; var gone = vec3f(1.0); var close = 0; var n = 0u; var seen_at = vec2f(0.0);
+  if (hue) { for (var m = 0u; m < 2u; m++) { var v: array<f32, 10>; for (var l = 0u; l < NB; l++) { let a = at_hue() + (m * NB + l) * n_angle() + ang.i; v[l] = CLOUD_FIT_W0 * qp * mix(air[a], air[a + 1u], ang.f); } tint[m] = Bands(vec4f(v[0], v[1], v[2], v[3]), vec4f(v[4], v[5], v[6], v[7]), vec2f(v[8], v[9])); } }
+  let q0 = CLOUD_FIT_Q0; let q2 = CLOUD_FIT_Q2; let qv = vec3f(q0, sqrt(q0 * q2), q2); let swap = 1.2 / (0.45 + 1.1 * jit);
+  let hs = atop / 100.0; let white0 = row(at_white()); let white1 = row(at_white() + NB); let ground_al = pick(at_band() + 1u); let tall = max(sky.top / 19.0, 1.0);
+  var t = max(crosses(o, d, atop, false), 0.0); var tc = 0.0; var next = -1.0; var sa = all_(0.0); var sun = all_(0.0); var sun_gnd = all_(0.0); var ms_air = 0.0; var dj: Diffuse; var wr = 0.0; var kx = 0u; var hz = jit; var last_z = -99.0; var gone = vec3f(1.0); var close = 0; var n = 0u; var seen_at = vec2f(0.0);
   while (t < t1 - 1e-6 && n < 4000u) {
     n++;
     let p = o + d * t; let z = height_of(p); let mv = dot(up_at(p), d); let foot = max(t * px, 0.004); let am = max(abs(mv), 0.012);
@@ -137,14 +173,20 @@ fn ray_to(o: vec3f, d: vec3f, px: f32, jit: f32, far: f32) -> Seen {
     } else if (z >= sky.top && mv < 0.0) { dt = min(dt, max((z - sky.top) / am, 0.05) + 0.01); }
     dt = min(dt, t1 - t); hz = fract(hz + 0.618034);
     if (t >= next || abs(z - last_z) > (0.25 * hs + 0.06 * abs(z)) * (0.5 + hz)) {
-      let m = p + d * (0.5 * dt); let zm = max(height_of(m), 0.001); let um = up_at(m); let ms = dot(um, s); let dz = dot(um, d); let dh = (cs - ms * dz) / sqrt(max(1.0 - ms * ms, 1e-9)); sun = sun_at(zm, ms); dj = diffuse(zm, ms); kx = shell(zm).i;
+      let m = p + d * (0.5 * dt); let zm = max(height_of(m), 0.001); let um = up_at(m); let ms = dot(um, s); let dz = dot(um, d); let dh = (cs - ms * dz) / sqrt(max(1.0 - ms * ms, 1e-9)); sun = sun_at(zm, ms); sun_gnd = sun_at(0.02, ms); ms_air = ms; dj = diffuse(zm, ms); kx = shell(zm).i;
       var sum = all_(0.0); for (var k = 0u; k < n_kind(); k++) { let ph = of_ph() + k * n_angle() + ang.i; sum = add_(sum, mul_(pick(of_sca() + k * nw + kx), mix_(pick(ph), pick(ph + 1u), ang.f))); }
       let ext = pick(of_ext() + kx); let flux = mul_(pick(of_ext() + 2u * nw + kx), add_(by_(dj.up, dz), by_(dj.to, dh)));
       sa = add_(by_(mul_(over_(sum, ext), sun), qp), mul_(over_(pick(of_ext() + nw + kx), ext), floor_(add_(dj.j, by_(flux, -1.0))))); next = t + air_step(hs, z, am) * (0.35 + 0.9 * hz); last_z = z;
     }
-    let tcl = exp(-tc); let past = exp_(by_(pick(of_ext() + kx), -1e3 * dt)); out.light = add_(out.light, by_(mul_(mul_(out.left, add_(all_(1.0), by_(past, -1.0))), sa), tcl)); out.left = mul_(out.left, past);
+    let left_before = out.left;
+    let tcl = exp(-tc);
+    let w_air = by_(pick(of_ext() + kx), 1e3 * dt);
+    let k_step = select(0.0, e.x + e.y, cl);
+    let dd_step = k_step * dt;
+    // source: Rybicki & Lightman §1.4, homogeneous mixed air+cloud substep formal solution.
+    out.light = add_(out.light, by_(mul_(mul_(left_before, mul_(w_air, mean_t_bands(add_(w_air, all_(dd_step))))), sa), tcl));
     if (cl) {
-      let x = p + d * (dt * hz); let zx = height_of(x); let ux = up_at(x); let k = e.x + e.y; let dd = k * dt; let ms = dot(ux, s); let wi = e.y / k; let first = min(0.03 + 0.4 * foot, 0.6) * tall; let nl = select(7u, 8u, foot < 1.2) + select(0u, 6u, ms < 0.16); let far = foot > swap;
+      let x = p + d * (dt * hz); let zx = height_of(x); let ux = up_at(x); let k = k_step; let dd = dd_step; let ms = dot(ux, s); let wi = e.y / k; let first = min(0.03 + 0.4 * foot, 0.6) * tall; let nl = select(7u, 8u, foot < 1.2) + select(0u, 6u, ms < 0.16); let far = foot > swap;
       var own = vec2f(0.0); if (far) { for (var i = 0u; i < 4u; i++) { let b = LAY[i]; if (c[b + 2u] > 0.0 && zx > c[b] && zx < c[b + 1u]) { own = vec2f(own.x + c[b + 2u] * (c[b + 1u] - zx), max(own.y, c[b + 1u] - zx)); } } }
       let g = select(vec2f(c[18], c[19]), vec2f(c[16], c[17]), zx < c[1] + 0.05 && c[2] > 0.0); var level = max(ms, 0.05);
       if (any(g != vec2f(0.0))) { let soft_ = sm(0.0, 0.5, foot) * mix(0.80, 0.50, wi) * (1.0 - sm(1.6, 4.5, tx)); level = max(dot(face_of(x, g * soft_), s), 0.06 + 0.25 * max(ms, 0.0)); }
@@ -158,15 +200,32 @@ fn ray_to(o: vec3f, d: vec3f, px: f32, jit: f32, far: f32) -> Seen {
         if (sheet || foot > 1.67 * swap) { for (var i = 0u; i < 4u; i++) { let b = LAY[i]; tb += c[b + 2u] * max(min(zx, c[b + 1u]) - c[b], 0.0); } tb /= max(ms, 0.08); }
         else { var w = -1.0; for (var v = 0u; v < way.vols && w < 0.0; v++) { w = vol_whole(v, x); } if (w >= 0.0) { tb = max(w - ts, 0.0); } else { tb = depth_along(x, -s, foot * 2.0, 4u, first * 1.6, hz); } }
       }
-      let heap = select(c[10], c[9], zx > c[1]) * (1.0 - 0.5 * sm(1.0, 6.0, foot)) * (1.0 - wi); let m0 = mix(level, max(level, 0.30 + 0.65 * exp(-ts * q2)), heap); let past_ = exp(-qv * dd); let w = gone * (1.0 - past_) / qv; gone *= past_;
-      let q2i = q2 * mix(1.0, 1.35, wi); let first_ = w.x * exp(-q0 * ts); var sharp = all_(w.y * s1 * exp(-qv.y * ts) + w.z * q2 * s2 * exp(-q2 * ts));
-      if (hue) { sharp = add_(sharp, by_(add_(add_(by_(tint[0], max(1.0 - wi - wr, 0.0)), by_(tint[1], wr)), all_(ice_ph * wi)), first_)); } else { sharp = add_(sharp, all_(first_ * mix(drop_ph, ice_ph, wi))); }
-      let soft = w.z * q2 * FIT[7] / (1.0 + 0.15 * heap * ts * q2) * 3.0 / (4.0 * PI) * eddington(ts * m0 * q2i, (ts + tb) * m0 * q2i, m0); let f = tcl * (1.0 - exp(-dd)); let msp = max(ms, 0.0);
-      let amb = 0.58 / (1.0 + 0.13 * ts * max(msp, 0.15)) + 0.07 + 0.35 * exp(-(ts + tb) * q2 * 1.5);
-      let bounce = f * 0.05 * msp / (2.0 * PI) / (1.0 + 0.10 * tb * msp); let bd = min(ts * m0 * q2 * 6.0, 40.0); let al = mix_(white0, white1, wi); let loss = Bands(keeps(al.a, bd), keeps(al.b, bd), keeps(al.c.xyxy, bd).xy);
-      out.light = add_(out.light, mul_(out.left, add_(mul_(sun, add_(add_(mul_(mul_(sharp, al), al), by_(loss, soft)), all_(bounce))), by_(mul_(dj.j, loss), f * amb)))); tc += dd; seen_at += vec2f(t + dt * hz, 1.0) * f;
+      let heap = select(c[10], c[9], zx > c[1]) * (1.0 - 0.5 * sm(1.0, 6.0, foot)) * (1.0 - wi); let m0 = mix(level, max(level, 0.30 + 0.65 * exp(-ts * q2)), heap); let past_ = exp(-qv * dd);
+      let w0 = by_(mean_t_bands(add_(w_air, all_(q0 * dd))), gone.x * dd);
+      let w1 = by_(mean_t_bands(add_(w_air, all_(qv.y * dd))), gone.y * dd);
+      let w2 = by_(mean_t_bands(add_(w_air, all_(q2 * dd))), gone.z * dd);
+      gone *= past_;
+      let q2i = q2 * mix(1.0, 1.35, wi); let first_ = by_(w0, exp(-q0 * ts));
+      var sharp = add_(by_(w1, s1 * exp(-qv.y * ts)), by_(w2, q2 * s2 * exp(-q2 * ts)));
+      if (hue) { sharp = add_(sharp, mul_(add_(add_(by_(tint[0], max(1.0 - wi - wr, 0.0)), by_(tint[1], wr)), all_(ice_ph * wi)), first_)); } else { sharp = add_(sharp, by_(first_, mix(drop_ph, ice_ph, wi))); }
+      let td = ts * m0 * q2i; let tt = (ts + tb) * m0 * q2i;
+      let soft = by_(w2, q2 * CLOUD_FIT_DIFF / (1.0 + 0.15 * heap * ts * q2) * 3.0 / (4.0 * PI) * cloudEddington(td, tt, m0));
+      let f_step = by_(mean_t_bands(add_(w_air, all_(dd))), tcl * dd); let msp = max(ms, 0.0);
+      let al = mix_(white0, white1, wi); let bd = ts * m0 * q2;
+      let loss = Bands(cloudSimilarityLoss4(al.a, bd), cloudSimilarityLoss4(al.b, bd), cloudSimilarityLoss4(al.c.xyxy, bd).xy);
+      let bounce = mul_(mul_(f_step, ground_bounce_bands(td, tt, msp, ground_al, mv)), loss);
+      let m_sky = max(msp, 0.15);
+      let d_sky = ts * m_sky * q2i;
+      let t_sky = (ts + tb) * m_sky * q2i;
+      let sky_down = sky_down_bands(dj.j, dj.up);
+      let sky_up_air = sky_up_air_bands(dj.j, dj.up, sun_gnd, ms_air, ground_al);
+      let diff_sky = add_(mul_(sky_down, sky_diffuse_bands(d_sky, t_sky, ground_al, mv)), by_(sky_up_air, cloudSubAirDiffuse(d_sky, t_sky, mv)));
+      let direct_part = add_(mul_(sun, add_(mul_(mul_(sharp, al), al), mul_(loss, soft))), mul_(sun_gnd, bounce));
+      out.light = add_(out.light, mul_(left_before, add_(direct_part, mul_(mul_(diff_sky, loss), f_step))));
+      tc += dd; seen_at += vec2f(t + dt * hz, 1.0) * (tcl * (1.0 - exp(-dd)));
     }
-    t += dt;
+    out.left = mul_(left_before, exp_(by_(w_air, -1.0)));
+    t += ray_step(t, dt, 0.0);
   }
   out.cloud = tc; out.ground = select(0.0, t1, hit); out.steps = n; out.place = seen_at.x / max(seen_at.y, 1e-9); return out;
 }

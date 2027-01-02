@@ -40,12 +40,12 @@ it('registers an edit on the save used by a face, persists one line and undoes i
     return typeof value === 'number' ? applyEdits(seeded, { 'A.temperature': value }).system.bodies : seeded.bodies;
   };
   const before = await worlds(), hotterK = Number(temperature.value) + 1000;
-  expect(fields.get(key)).toMatchObject({ unit: 'K', range: temperature.range });
+  expect((await fields()).get(key)).toMatchObject({ unit: 'K', range: temperature.range });
   const verb = plug.verbs!.find(card => card.name === 'change')!, address = addressKey(sun);
   const askChange = { args: [key, String(hotterK)], flags: {}, seed, how: NONE, moment, address, take: facesFor([plug, stars], { seed, how: NONE })(plug) };
   const visit = {
     camera: () => defaultCamera(320, 240), look() {}, setMoment() {}, go: async () => succeeded(undefined),
-    change: (where: string, field: string, value: number | string | boolean) => where === address
+    change: async (where: string, field: string, value: number | string | boolean) => where === address
       ? change(sun, field, value) : failed({ kind: 'nothing-there', address: where, what: 'star' }),
   };
   expect(await verb.answer(askChange)).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
@@ -69,8 +69,8 @@ it('registers an edit on the save used by a face, persists one line and undoes i
 it('rejects unregistered keys and data outside the owning declaration on write and read', async () => {
   const store = new UniverseChanges({ seed });
   const { plug, change } = savingFor(store, [saving, stars]);
-  for (const attempted of [change(sun, '@life.temperature', 6000), change({ galaxy: HOME, star }, key, 6000),
-    change(sun, key, 'hot'), change(sun, key, NaN), change(sun, key, temperature.range![1] + 1)]) expect(attempted.ok).toBe(false);
+  for (const attempted of await Promise.all([change(sun, '@life.temperature', 6000), change({ galaxy: HOME, star }, key, 6000),
+    change(sun, key, 'hot'), change(sun, key, NaN), change(sun, key, temperature.range![1] + 1)])) expect(attempted.ok).toBe(false);
   expect(store.folded().changes).toEqual([]);
   expect(store.canUndo).toBe(false);
 

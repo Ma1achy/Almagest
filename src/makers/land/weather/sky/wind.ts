@@ -1,7 +1,7 @@
-import { hourAngleAt, summerAt } from '../sun';
+import { hourAngleAt, seasonalJetFactor, sinDeclinationAt } from '../sun';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { Moment } from '../../../../universe/time/clock';
-import { giantWeatherAt } from '../giants';
+import { giantWeatherAt } from '../giant/index';
 import {
   advectedStreamCurl,
   clamp01,
@@ -23,11 +23,11 @@ import {
   type WeatherWorld,
   starFluxWm2,
 } from '../records';
-import { succeeded, type Result } from '../../../../core/result';
+import { failed, succeeded, type Result } from '../../../../core/result';
 import type { WeatherError } from '../faults';
 import { dominantFrontAt, stormVelocityAt } from './fronts';
 import { boundaryLayerSpeedFactor, surfaceDrag, turbulentGustAt } from './gusts';
-import { activeStormsAt, rossbyRadiusM, type StormRecord } from './storms';
+import { activeStormsAt, rossbyRadiusM, stormShare, type StormRecord } from './storms';
 
 // source: sea breeze is strongest some three hours after noon (Simpson 1994)
 const BREEZE_AFTER_NOON_RAD = 0.8;
@@ -61,8 +61,8 @@ export interface WindSample {
   readonly anticycloneCalm: number;
 }
 
-function synopticWaveWind(world: WeatherWorld, dir: Vector3, moment: Moment): Vector3 {
-  const rd = rossbyRadiusM(world);
+function synopticWaveWind(world: WeatherWorld, dir: Vector3, moment: Moment, share: number): Vector3 {
+  const rd = Math.min(rossbyRadiusM(world), 0.32 * world.radiusM);
   const beltRad = hadleyEdgeRad(world);
   const latScale = Math.abs(Math.asin(clampValue(dir[2], -1, 1))) / beltRad;
   const amp = 0.35 + 0.65 * smoothRange(0.55, 1.45, latScale) * smoothRange(2.9, 2.1, latScale);
@@ -88,7 +88,7 @@ function synopticWaveWind(world: WeatherWorld, dir: Vector3, moment: Moment): Ve
       world.seed,
       `weather.wave.${q}`,
     );
-    const factor = amp * speeds[q]! * jetScale;
+    const factor = amp * speeds[q]! * share;
     vx += sample.curl[0] * factor;
     vy += sample.curl[1] * factor;
     vz += sample.curl[2] * factor;
@@ -105,19 +105,19 @@ function jetStreamAloftMS(world: WeatherWorld, dir: Vector3, altitudeM: number, 
   const jetVertical = smoothRange(0.08, 1.0, zRatio) * smoothRange(1.65, 1.0, zRatio) + 0.08 * Math.min(zRatio, 1);
   if (jetVertical <= 1e-4) return [0, 0, 0];
 
-  const summer = summerAt(world, moment) * (sinLat < 0 ? -1 : 1);
+  const hemisphereSinDeclination = sinDeclinationAt(world, moment) * (sinLat < 0 ? -1 : 1);
   const peakJetMS = 38 * clampValue(
     (starFluxWm2(world) / 1361) ** 0.25 * (101325 / Math.max(world.surfacePressurePa, 500)) ** 0.12,
     0.3,
     2.5,
   );
-  const zonalMS = lerpValue(-6, peakJetMS, belt) * (1 - 0.22 * summer) * jetVertical * Math.sqrt(Math.max(0, 1 - sinLat * sinLat));
+  const zonalMS = lerpValue(-6, peakJetMS, belt) * seasonalJetFactor(hemisphereSinDeclination) * jetVertical * Math.sqrt(Math.max(0, 1 - sinLat * sinLat));
   return eastNorthToTangent(dir, world.sky.spinWay * zonalMS, 0);
 }
 
 export function windAt(
   world: WeatherWorld,
-  climate: ClimateMean,
+  climate: ClimateMean | undefined,
   dir: Vector3,
   altitudeM: number,
   moment: Moment,
@@ -166,13 +166,14 @@ export function windAt(
     });
   }
 
+  if (!climate) return failed({ kind: 'climate-not-in-yet' });
   const climateSample = options.climateSample ?? climate.sampleAt(d, moment);
   const active = options.storms ? succeeded(options.storms) : activeStormsAt(world, climate, moment);
   if (!active.ok) return active;
   const storms = active.value;
 
   const baseMeanTan = eastNorthToTangent(d, climateSample.meanWindEastMS, climateSample.meanWindNorthMS);
-  const waveTan = synopticWaveWind(world, d, moment);
+  const waveTan = synopticWaveWind(world, d, moment, stormShare(world, climate));
   const stormOut = stormVelocityAt(world, storms, d);
   const { front } = dominantFrontAt(world, storms, d);
 

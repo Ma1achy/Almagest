@@ -1,10 +1,10 @@
 import { phase, rate, type Moment, type Rate } from '../../../universe/time/clock';
-import { EARTH_DAY_S, EARTH_YEAR_S, TAU, atan2, clamp, cos, cross3, eastOf, mix, pow, sat } from './math';
+import { EARTH_DAY_S, EARTH_YEAR_S, TAU, atan2, clamp, cos, cross3, eastOf, mix, pow, sat } from '../../../universe/systems/air/climate/math';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { gridOf } from './grid';
-import type { ClimateRecord } from './record';
+import type { ClimateRecord } from '../../../universe/systems/air/climate/record';
 import { riverSwellAt, routeRivers, type RiverNetwork } from './rivers';
-import { noonTurnAt, share, sunHeightAt, type ClimateSky } from './sky';
+import { noonTurnAt, share, sunHeightAt, type ClimateSky } from '../../../universe/systems/air/climate/sky';
 import { solveClimateSteps } from './solve';
 import { MONTHS, type ClimateSolution, type SolveOptions } from './solve/state';
 import { CLIMATE_ZONES, classifyClimateZone, drynessIndex, type ClimateZoneName } from './zones';
@@ -19,6 +19,7 @@ export interface WorldClimate {
 export interface SeasonState {
   readonly yearTurn: number;
   readonly noonTurn: number;
+  readonly longitudeRad: number;
   readonly sinDeclination: number;
 }
 
@@ -140,7 +141,7 @@ export function seasonStateAt(sky: ClimateSky, moment: Moment): SeasonState {
   const { year, spin } = ratesOf(sky);
   const yearTurn = share(phase(moment, year) + sky.yearTurn0), sun = sunHeightAt(sky, yearTurn);
   const noonTurn = noonTurnAt(sky, phase(moment, spin), sun.longitudeRad);
-  const state = { yearTurn, noonTurn, sinDeclination: sun.sinDeclination };
+  const state = { yearTurn, noonTurn, longitudeRad: sun.longitudeRad, sinDeclination: sun.sinDeclination };
   seasons.set(sky, { moment, state });
   return state;
 }
@@ -149,7 +150,7 @@ export function seasonStateAt(sky: ClimateSky, moment: Moment): SeasonState {
 const WARMEST_AFTER_NOON_RAD = 0.52;
 
 const _idx = new Int32Array(4);
-const _w = new Float32Array(4);
+const _w = new Float64Array(4);
 
 function read4(arr: Float32Array): number {
   return (

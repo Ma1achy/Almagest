@@ -76,7 +76,7 @@ export function buildMeetingParcelGrid(
         const px = rScene * Math.cos(phi);
         const py = rScene * Math.sin(phi);
         const pz = evalDiscWarpZ(ctx, rScene, phi);
-        const worldGas = mapPositionKpc(placed.map, context.kpcPerSceneUnit, [px, py, pz], false, 'gas', 0, sample);
+        const worldGas = mapPositionKpc(placed.map, context.kpcPerSceneUnit, [px, py, pz], false, 'gas', 0, sample, 'flow');
         const stretch = sample.stretch;
         const relax = sample.relax ?? 0;
 

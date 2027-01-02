@@ -1,3 +1,4 @@
+import { provisionsFor, resident, remote, travelling } from './provisions';
 import type {
   ChoiceHandle,
   NumberHandle,
@@ -23,7 +24,7 @@ export function wrapBaseJsonRecord(id: string, raw: Readonly<Record<string, unkn
   const need = asRecord(raw.need);
   const strength = asNumber(craft.strength, 1.5e8);
   const radius = asNumber(need.radius, 0);
-  const isGreat = kind === 'ring' || radius > 1e5;
+  const isGreat = radius > 1e5;
   const imagined = strength > 3e9;
   const brokenRule = imagined
     ? 'structural working stress exceeds 3 GPa macroscopic chemical bond limit (invented hoopstuff)'
@@ -45,6 +46,7 @@ export function wrapBaseJsonRecord(id: string, raw: Readonly<Record<string, unkn
     name: id,
     summary,
     family: isGreat ? 'great-work' : 'station',
+    provisions: provisionsFor([kind]),
     sourceGroup: 'base',
     author: 'hand',
     peopleId,
@@ -93,6 +95,7 @@ export function wrapBaseKindEntry(id: string, raw: Readonly<Record<string, unkno
     name: id,
     summary,
     family: 'station',
+    provisions: provisionsFor([raw.whole, ...rawParts.map(part => asRecord(part).p)]),
     sourceGroup: 'base-kind',
     author: 'hand',
     peopleId,
@@ -156,6 +159,7 @@ export function wrapCraftRecord(id: string, raw: Readonly<Record<string, unknown
     name: id,
     summary,
     family: 'ship',
+    provisions: travelling,
     sourceGroup: 'craft',
     author: 'hand',
     peopleId,
@@ -207,6 +211,7 @@ export function wrapInstrumentRecord(id: string, raw: Readonly<Record<string, un
     name: id,
     summary,
     family: 'instrument',
+    provisions: remote,
     sourceGroup: 'instrument',
     author: 'hand',
     peopleId,
@@ -276,6 +281,7 @@ export function wrapAlienMachineRecord(id: string, raw: Readonly<Record<string, 
     name,
     summary,
     family: 'alien-machine',
+    provisions: { ...resident, checkHands: true },
     sourceGroup: 'alien-machine',
     author: 'hand',
     peopleId,
@@ -333,6 +339,7 @@ export function parseFlightRocketText(
     name: id,
     summary: `${sourceGroup} multi-stage flight vehicle (${stages} stages, ${Math.round(heightM)} m tall)`,
     family: 'ship',
+    provisions: travelling,
     sourceGroup,
     author: 'hand',
     peopleId: 'harbour-city-now',

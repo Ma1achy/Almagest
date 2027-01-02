@@ -12,7 +12,7 @@ import {
   type SwarmCollectorAtMoment,
 } from './great';
 import { planSystemGroundSlots, type GroundSpaceSlot } from './ground-slots';
-import { evaluateWorkLifecycleAt, type WorkLifecycleSnapshot } from './lifecycle';
+import { workStands, evaluateWorkLifecycleAt, type WorkLifecycleSnapshot } from './lifecycle';
 import {
   evaluatePlacementAtMoment,
   systemTotalStarLuminosityW,
@@ -98,6 +98,7 @@ export interface SystemSpaceWorks {
   readonly groundSlots: readonly GroundSpaceSlot[];
   readonly refusals: readonly { readonly item: string; readonly fault: SpaceWorkFault }[];
   readonly availableSystemMassKg: Kilograms;
+  readonly uncommittedSystemMassKg: Kilograms;
   readonly totalStationMassKg: Kilograms;
   readonly totalGreatWorkMassKg: Kilograms;
   readonly totalGroundSlotMassKg: Kilograms;
@@ -108,6 +109,10 @@ export interface SystemSpaceWorks {
   readonly dimmedShare: Ratio;
   readonly totalWasteHeatW: Watts;
   readonly systemKardashev: number;
+}
+
+export function standingStations(works: SystemSpaceWorks): readonly EvaluatedStationWork[] {
+  return works.stations.filter(({ lifecycle }) => workStands(lifecycle.stage));
 }
 
 export interface RegionSpaceWorksSummary {
@@ -178,7 +183,7 @@ export function evaluateSystemSpaceWorks(system: StarSystem, systemAddress: stri
   let leftKg = availableSystemMassKg, peoplesPowerW = 0;
 
   for (const { body, record } of here) {
-    const now = makersAt(record, at), made = buildStationsForPeople(system, body, record, systemAddress, allowImagined), kept: SpaceWorkRecord[] = [];
+    const now = makersAt(record, at, system.spec.elements), made = buildStationsForPeople(system, body, record, systemAddress, allowImagined), kept: SpaceWorkRecord[] = [];
     if (now) { peoples.push(now); peoplesPowerW += now.totalPowerW; }
     briefs.push(...made.briefs);
     refusals.push(...made.refusals.map(r => ({ item: r.briefId, fault: r.fault })));
@@ -186,7 +191,7 @@ export function evaluateSystemSpaceWorks(system: StarSystem, systemAddress: stri
       if (work.totalWetMassKg > leftKg) { refusals.push({ item: work.id, fault: { kind: 'insufficient-system-mass', workKind: work.family, neededKg: work.totalWetMassKg, availableKg: leftKg } }); continue; }
       leftKg -= work.totalWetMassKg;
       kept.push(work);
-      const lifecycle = evaluateWorkLifecycleAt(work, at), stands = lifecycle.stage !== 'not-yet-begun' && lifecycle.stage !== 'fallen';
+      const lifecycle = evaluateWorkLifecycleAt(work, at), stands = workStands(lifecycle.stage);
       stations.push({ record: work, lifecycle, orbitState: evaluatePlacementAtMoment(system, work.placement, at, lifecycle.currentOrbitalRadiusM), activeMassKg: lifecycle.currentMassKg, activePowerW: lifecycle.activePowerW, activeHeatOutW: lifecycle.activeHeatOutW,
         activeDimmedStarlightW: stands ? work.dimmedStarlightW * lifecycle.builtShare * lifecycle.intactShare : 0 });
     }
@@ -201,14 +206,26 @@ export function evaluateSystemSpaceWorks(system: StarSystem, systemAddress: stri
         swarmShells.push({ swarmId: work.id, shellIndex: i, addressPrefix: shell.addressPrefix, radiusM: shell.radiusM, inclinationRad: shell.inclinationRad, capacityCollectors: shell.capacityCollectors, builtCollectors: built, activeMassKg: built * shell.singleCollectorMassKg, activePowerW: powerW, activeHeatOutW: powerW, temperatureK: shell.equilibriumTempK });
       }
     }
-    groundSlots.push(...planSystemGroundSlots(system, body, record, kept, great.works, systemAddress, at));
+    const slots = planSystemGroundSlots(system, body, record, kept, great.works, systemAddress, at);
+    if (!slots.ok) {
+      refusals.push({ item: body.id + ' ground works', fault: slots.error });
+      continue;
+    }
+    for (const slot of slots.value) {
+      if (slot.massKg > leftKg) {
+        refusals.push({ item: slot.address, fault: { kind: 'insufficient-system-mass', workKind: slot.kind, neededKg: slot.massKg, availableKg: leftKg } });
+        continue;
+      }
+      leftKg -= slot.massKg;
+      if (slot.foundedMoment <= at) groundSlots.push(slot);
+    }
   }
 
   const sum = <T>(items: readonly T[], of: (item: T) => number) => items.reduce((n, item) => n + of(item), 0);
   const totalStationMassKg = sum(stations, s => s.activeMassKg), totalGreatWorkMassKg = sum(greatWorks, g => g.state.activeMassKg), totalGroundSlotMassKg = sum(groundSlots, g => g.activeAtMoment ? g.massKg : 0);
   const totalDimmedStarlightW = Math.min(naturalStarLuminosityW, sum(stations, s => s.activeDimmedStarlightW) + sum(greatWorks, g => g.state.activeDimmedStarlightW));
   return {
-    systemAddress, moment: at, present: here.length > 0, peoples, briefs, stations, greatWorks, swarmShells, groundSlots, refusals, availableSystemMassKg, totalStationMassKg, totalGreatWorkMassKg, totalGroundSlotMassKg,
+    systemAddress, moment: at, present: here.length > 0, peoples, briefs, stations, greatWorks, swarmShells, groundSlots, refusals, availableSystemMassKg, uncommittedSystemMassKg: leftKg, totalStationMassKg, totalGreatWorkMassKg, totalGroundSlotMassKg,
     totalBuiltMassKg: totalStationMassKg + totalGreatWorkMassKg + totalGroundSlotMassKg, naturalStarLuminosityW, totalDimmedStarlightW, visibleStarLuminosityW: naturalStarLuminosityW - totalDimmedStarlightW, dimmedShare: clampRatio(totalDimmedStarlightW / Math.max(1, naturalStarLuminosityW)),
     totalWasteHeatW: sum(stations, s => s.activeHeatOutW) + sum(greatWorks, g => g.state.activeHeatOutW), systemKardashev: wattsToKardashev(peoplesPowerW),
   };

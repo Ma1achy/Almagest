@@ -1,13 +1,20 @@
 import { kinds, type Draw } from '../../../engine/render/debug-picture/draws';
-import code from '../../../engine/render/debug-picture/pass.wgsl?raw';
+import { flat as code } from '../../../engine/render/debug-picture/code';
 import type { BareSession } from '../../../session/index';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { lateness, settledOrFail, turnOf, type Waits } from '../settled.dev';
+import { lateness, turnOf, type Waits } from '../settled';
+import { settledOrFail } from '../settled.dev';
 import { noteFault } from '../../../core/workers/spawn';
 import { until } from '../../flight/moves.dev';
+import { colourOf, withPixels, replayFrame } from '../../picture/replay.gpu';
 import { base64Of, pngOf } from '../../picture/png.dev';
 import { usage } from '../../verbs.mjs';
 import { readRows, depthGrey } from './values.dev';
+import { poseOf } from '../../flight/moves.dev';
+import { addressOfVisit } from '../../../session/inquiry/visit-address';
+import { selectedView } from '../../../engine/render/views/view-choice.dev';
+import { lateKinds } from '../../../session/inquiry/survey/kinds';
+import { USUAL_UNIVERSE } from '../../../core/random/universe';
 
 export interface Pass { name: string; reads: string[]; writes: string[]; rows?: Record<string, [before: number, after: number]>; detail?: unknown; ms?: number; bytes?: number }
 interface Held { isApart: boolean; passes: Pass[]; cursor: number; frame: number; words: Map<string, Uint32Array>; counts: Map<string, number>; before?: Held; draws: Draw[] }
@@ -63,18 +70,15 @@ function passesOf(s: BareSession, draws: Draw[]): Pass[] {
 }
 
 export function replayed(s: BareSession, upTo = Infinity) {
-  const flat = flatOf(s), device = s.gpu.lease!.device, size: [number, number] = [s.camera.width, s.camera.height];
-  const texture = (label: string, format: GPUTextureFormat) => device.createTexture({ label, size, format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
-  const colour = texture('Look colour', navigator.gpu.getPreferredCanvasFormat()), depth = texture('Look depth', 'depth32float');
-  const draws = flat.host.replay(flat.scene, colour.createView(), depth.createView(), upTo);
-  return { draws, colour, depth, size, device, drop() { colour.destroy(); depth.destroy(); } };
+  const opened = replayFrame(s, upTo);
+  return opened.ok ? opened.value : usage(opened.error.message);
 }
 
 // source: OURS, a worker that has long work in hand is not waited for: the frame is held without its passes
 const APART_MS = 20_000;
 
 async function capture(s: BareSession, waits: Waits, atCapture?: () => void) {
-  const before = holds.get(s), flat = flatOf(s);
+  const flat = flatOf(s);
   await until(s, waits, () => !flat.saturated, 30_000);
   atCapture?.();
   const was = flat.answer;
@@ -88,17 +92,22 @@ async function capture(s: BareSession, waits: Waits, atCapture?: () => void) {
   while (!isApart() && performance.now() - asked < APART_MS) await turnOf(waits);
   if (!flat.answer) { s.held = false; usage('There is no picture yet to hold. Ask again'); }
   flat.draw(flat.scene, s.camera, s.flightFrames(), true, performance.now())?.catch((error: unknown) => { noteFault('The held frame', String(error)); });
+  rememberHold(s, isApart());
+}
+
+export function rememberHold(s: BareSession, isApart: boolean) {
+  const before = holds.get(s), flat = flatOf(s);
   const look = replayed(s);
   look.drop();
   const now = buffers(s);
-  holds.set(s, { isApart: isApart(), passes: passesOf(s, look.draws), cursor: 0, frame: flat.host.stats.frame, draws: look.draws,
+  holds.set(s, { isApart, passes: passesOf(s, look.draws), cursor: 0, frame: flat.host.stats.frame, draws: look.draws,
     words: new Map(now.map(b => [b.name, b.words.slice(0, b.count * b.stride)])), counts: new Map(now.map(b => [b.name, b.count])),
     before: before && { ...before, before: undefined } });
 }
 
 function lateOf(s: BareSession) {
   const { late } = lateness(s);
-  return late.length ? { count: flatOf(s).numbers.late, what: late.slice(0, 16) } : null;
+  return late.length ? { count: flatOf(s).numbers.late, kinds: lateKinds(late), what: late } : null;
 }
 
 export async function stop(s: BareSession, waits: Waits, withinS = 0, atCapture?: () => void) {
@@ -170,29 +179,11 @@ export function buffer(s: BareSession, action: string, name: string, flags: Reco
 const TWIN = 'The twin draws nothing, so there is no picture. Open with on soft or chip';
 const drawsNothing = (s: BareSession) => s.gpu.adapter?.info.vendor === 'twin';
 
-async function pixelsOf(look: ReturnType<typeof replayed>, texture: GPUTexture, aspect: GPUTextureAspect) {
-  const [width, height] = look.size, row = Math.ceil(width * 4 / 256) * 256;
-  const stage = look.device.createBuffer({ size: row * height, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
-  const encoder = look.device.createCommandEncoder();
-  encoder.copyTextureToBuffer({ texture, aspect }, { buffer: stage, bytesPerRow: row }, look.size);
-  look.device.queue.submit([encoder.finish()]);
-  await stage.mapAsync(GPUMapMode.READ);
-  const raw = stage.getMappedRange().slice(0);
-  stage.destroy();
-  return { raw, row };
-}
-
 async function colourPng(look: ReturnType<typeof replayed>) {
-  const [width, height] = look.size, { raw, row } = await pixelsOf(look, look.colour, 'all'), bytes = new Uint8Array(raw), rgba = new Uint8Array(width * height * 4);
-  const bgra = navigator.gpu.getPreferredCanvasFormat().startsWith('bgra');
-  let lit = 0;
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const to = (y * width + x) * 4, from = y * row + x * 4;
-    for (let k = 0; k < 3; k++) rgba[to + k] = bytes[from + (bgra ? 2 - k : k)]!;
-    rgba[to + 3] = 255;
-    if (rgba[to]! | rgba[to + 1]! | rgba[to + 2]!) lit++;
-  }
-  return { litPixels: lit, png: base64Of(await pngOf(rgba, width, height)) };
+  const read = await colourOf(look);
+  if (!read.ok) usage(read.error.message);
+  const { picture, litPixels } = read.value;
+  return { litPixels, png: base64Of(await pngOf(picture.data, picture.width, picture.height)) };
 }
 
 export async function texture(s: BareSession, action: string, name: string | undefined, flags: Record<string, string>) {
@@ -208,10 +199,13 @@ export async function texture(s: BareSession, action: string, name: string | und
   try {
     const drawn = { name, after: h.passes[at]!.name, ...size, draws: look.draws };
     if (name === 'colour') return { ...drawn, ...await colourPng(look) };
-    const { raw, row } = await pixelsOf(look, look.depth, 'depth-only');
-    const values = new Float32Array(size.width * size.height);
-    for (let y = 0; y < size.height; y++) values.set(new Float32Array(raw, y * row, size.width), y * size.width);
-    const { grey, ...numbers } = depthGrey(values);
+    const read = await withPixels(look, look.depth, 'depth-only', (mapped, row) => {
+      const raw = mapped.getMappedRange(), values = new Float32Array(size.width * size.height);
+      for (let y = 0; y < size.height; y++) values.set(new Float32Array(raw, y * row, size.width), y * size.width);
+      return depthGrey(values);
+    });
+    if (!read.ok) usage(read.error.message);
+    const { grey, ...numbers } = read.value;
     const rgba = new Uint8Array(size.width * size.height * 4);
     grey.forEach((v, i) => { rgba.fill(v, i * 4, i * 4 + 3); rgba[i * 4 + 3] = 255; });
     return { ...drawn, ...numbers, scale: 'grey 255 nearest to 64 farthest by the logarithm of distance, black nothing', png: base64Of(await pngOf(rgba, size.width, size.height)) };
@@ -227,7 +221,10 @@ export async function look(s: BareSession, waits: Waits, mostMs?: number) {
   }
   const { late } = lateness(s), taken = replayed(s);
   try {
+    const capture = !isHeld ? { seed: s.obs.universeSeed ?? USUAL_UNIVERSE, moment: String(s.clock.now), address: addressOfVisit(s),
+      camera: poseOf(s), exposure: { displayGain: flatOf(s).host.light.gain }, view: s.debug.system || selectedView(s) } : undefined;
     return { width: taken.size[0], height: taken.size[1], held: isHeld, late, draws: taken.draws, ...await colourPng(taken),
+      ...capture && { capture },
       ...isHeld && { summary: { held: true, late: late.length ? late.join(', ') : 'nothing' },
         findings: late.length ? [{ severity: 'warning', text: 'The held frame as it stood. Late then: ' + late.join(', '), value: late.length, next: 'run' }] : [] } };
   } finally { taken.drop(); }

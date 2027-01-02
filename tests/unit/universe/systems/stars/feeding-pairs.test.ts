@@ -4,7 +4,7 @@ import { FLOW, packFlow, solveFlow } from '../../../../../src/kinds/cosmos/star/
 import { skinMap, warmMap } from '../../../../../src/kinds/cosmos/star/feeding/star';
 import { FEED_OFFSETS, feedingRows, FeedingRows, ringTable } from '../../../../../src/kinds/cosmos/star/feeding/index';
 import { pairOf } from '../../../../../src/kinds/cosmos/star/feeding/pair';
-import { feedingState, feedsOf, PAIRS, pairSystem, steadyOver, throughAt, type Feeds, type PairName } from '../../../../../src/universe/systems/stars/feeding';
+import { feedingState, feedsOf, PAIRS, pairSystem, steadyOver, throughAt, type Feeds, type PairName } from '../../../../../src/universe/systems/stars/feeding/record';
 import { fall, gradient, innerPoint, lobe, potential } from '../../../../../src/core/physics/orbits/roche';
 import { places } from '../../../../../src/universe/systems/orbits/orbit';
 

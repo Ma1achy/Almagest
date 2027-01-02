@@ -1,10 +1,12 @@
 // source: cloud/landforms-water view.ts
+import { Tile } from '../tile';
+import { crevasseDepthM } from './ice/crevasses';
 import { SPECTRA, VISIBLE, eye, sample } from '../../../surfaces/materials.ts';
 import { edgePoint as home, past } from '../../cover/edge.ts';
 import { type Rock, face as F0, faceMost, faceOut, faceTone, solidGap } from '../../cover/face.ts';
 import { type Floor, floorAt, top as T0 } from '../../cover/floor.ts';
 import { type Wood, leafTint, stand, canopy, tree as TR, treeGap } from '../../cover/forest.ts';
-import { COVERS, DRY, type Cover, type Region, clamp, hash2D, mix, noise2D, plane, smooth } from './region.ts';
+import { COVERS, DRY, type Cover, type Region, clamp, hash2D, mix, noise2D, plane, smooth, top } from './region.ts';
 
 export interface View {
   name: string; eye: [number, number, number]; at: [number, number, number]; fov: number;
@@ -37,22 +39,40 @@ export function earthLook(over: { rock?: Mat; cover?: Partial<Record<Cover, Mat>
 
 const LEAF = [1, 1, 1], DIRT: RGB = [0.17, 0.15, 0.125], BLUE: RGB = [0.40, 0.66, 0.82];
 export interface Prep { hi: Float32Array[]; av: Float32Array[]; open: Float32Array; ox: Float32Array; oy: Float32Array; bound: Float32Array }
+class SurfaceFields implements Prep {
+  private rayFields?: Omit<Prep, 'av'>;
+  constructor(readonly av: Float32Array[], private readonly openRays: () => Omit<Prep, 'av'>) {}
+  private get rays() { return this.rayFields ??= this.openRays(); }
+  get hi() { return this.rays.hi; }
+  get bound() { return this.rays.bound; }
+  get open() { return this.rays.open; }
+  get ox() { return this.rays.ox; }
+  get oy() { return this.rays.oy; }
+}
+
 export function prepare(r: Region, look: Look): Prep {
-  const { n, dx } = r, bound = plane(n), h = plane(n), names = COVERS.filter(c => r.cover[c]);
-  for (let i = 0; i < n * n; i++) { h[i] = r.rock[i]! + r.soil[i]! + r.ice[i]!; let b = 0.35 * dx * 0.25; for (const c of names) { const w = r.cover[c]![i]!; if (w <= 0.01) continue; const m = look.cover[c]; b = Math.max(b, m.tree ? m.tree[1] * 1.25 : 0, (m.f?.stone ?? LIES[c]?.stone ?? 0) * 0.5); } bound[i] = b; }
+  const h = plane(r.n);
+  for (let i = 0; i < h.length; i++) h[i] = top(r, i);
+  const heights = new Tile(h, r.n, r.dx, false);
+  return new SurfaceFields(heights.lv, () => rayFields(r, look, h));
+}
+
+function rayFields(r: Region, look: Look, h: Float32Array) {
+  const { n, dx } = r, bound = plane(n), names = COVERS.filter(c => r.cover[c]);
+  for (let i = 0; i < n * n; i++) { let b = 0.35 * dx * 0.25; for (const c of names) { const w = r.cover[c]![i]!; if (w <= 0.01) continue; const m = look.cover[c]; b = Math.max(b, m.tree ? m.tree[1] * 1.25 : 0, (m.f?.stone ?? LIES[c]?.stone ?? 0) * 0.5); } bound[i] = b; }
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = y * n + x, sx = h[y * n + Math.min(n - 1, x + 1)]! - h[y * n + Math.max(0, x - 1)]!, sy = h[Math.min(n - 1, y + 1) * n + x]! - h[Math.max(0, y - 1) * n + x]!, s = Math.hypot(sx, sy) / 2 / dx; bound[i] = bound[i]! + look.rock.rough * Math.min(dx * 3, 60) * (s > 0.1 ? 1 : 0.4) + (s > 0.18 ? Math.min(4, s) * faceMost((r.cover.ice?.[i] ?? 0) > 0.4 ? look.iceFace : look.face) * smooth(0.3, 0.9, s + 0.3) + 1.2 : 1.3); }
   const m0 = plane(n), m1 = new Float32Array(n * n); for (let i = 0; i < n * n; i++) m1[i] = Math.max(h[i]! + bound[i]!, r.water[i]! + 0.3);
   const m2 = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = y * n; let b = m1[o + x]!; for (let p = Math.max(0, x - 2); p <= Math.min(n - 1, x + 2); p++) { const q = m1[o + p]!; if (q > b) b = q; } m2[o + x] = b; }
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let b = -1e9; for (let p = Math.max(0, y - 2); p <= Math.min(n - 1, y + 2); p++) { const q = m2[p * n + x]!; if (q > b) b = q; } m0[y * n + x] = b; }
   if (r.vol) { const v = r.vol, z = v.z0 + v.nz * v.s; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = (x + 0.5) * dx, Y = (y + 0.5) * dx; if (X > v.x0 - dx && Y > v.y0 - dx && X < v.x0 + v.nx * v.s + dx && Y < v.y0 + v.ny * v.s + dx) m0[y * n + x] = Math.max(m0[y * n + x]!, z); } }
-  const hi = [m0], av = [h]; for (let m = n >> 1; m >= 1; m >>= 1) { const a = hi[hi.length - 1]!, c = av[av.length - 1]!, p = plane(m), q = plane(m); for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) { const o = 2 * y * 2 * m + 2 * x, e = o + 2 * m; p[y * m + x] = Math.max(a[o]!, a[o + 1]!, a[e]!, a[e + 1]!); q[y * m + x] = (c[o]! + c[o + 1]! + c[e]! + c[e + 1]!) / 4; } hi.push(p); av.push(q); }
+  const hi = new Tile(m0, n, dx, false, Math.max).lv;
   const N = n >> 1, open = plane(N), ox = plane(N), oy = plane(N);
-  return { hi, av, open, ox, oy, bound };
+  return { hi, open, ox, oy, bound };
 }
 export class Drawer {
   r: Region; p: Prep; k: Look; size: number; levels: number; names: Cover[]; mats: Mat[]; cv: Float32Array[]; w = new Float64Array(16); iceAt = -1;
   constructor(r: Region, p: Prep, k: Look) {
-    this.r = r; this.p = p; this.k = k; this.size = r.n * r.dx; this.levels = p.hi.length - 1; this.names = COVERS.filter(c => r.cover[c] && c !== 'foam');
+    this.r = r; this.p = p; this.k = k; this.size = r.n * r.dx; this.levels = p.av.length - 1; this.names = COVERS.filter(c => r.cover[c] && c !== 'foam');
     this.mats = this.names.map(c => k.cover[c]); this.cv = this.names.map(c => r.cover[c]!); this.iceAt = this.names.indexOf('ice'); this.F = { ...k.floor }; }
   hx = 0; hy = 0;
   go(x: number, y: number): void { if (this.r.outside === 'edge') { past({ size: this.size, low: this.r.band?.low, high: this.r.band?.high, seed: this.r.seed }, x, y); this.hx = clamp(home.x, 0, this.size * 0.999999); this.hy = clamp(home.y, 0, this.size * 0.999999); } else { this.hx = this.fold(x); this.hy = this.fold(y); } }
@@ -76,7 +96,7 @@ export class Drawer {
     w[15] = rest; lay({}, rest); if (K.barren) F.tuft = F.shrubs = tr = 0;
     for (let l = Math.min(dx * 3, 60), k = 0; l > fp * 1.6 && l > 2; l *= 0.47, k++) { const q = smooth(1.6, 3.5, l / fp), z = noise2D(x / l + k * 3.7, y / l + k * 7.9, 40 + k); h += q * (0.5 * F.rough + 0.55 * rest * this.k.rock.rough * smooth(0.05, 0.7, sl + 0.12)) * l * 0.32 * (sl > 0.5 && rest > 0.4 ? 0.5 - Math.abs(z) * 0.75 : z) * (rest > 0.4 && sl > 0.6 && l < 12 ? 0.35 : 1); }
     const flat = smooth(1.0, 0.55, sl); if (flat > 0 && fp < 1.6 || !(ray > -1e8)) { floorAt(F, x, y, sl, 0, fp); h += T0.h * flat; this.lies = flat; this.occ = 1 - flat * (1 - T0.occ); }
-    let st = 0; this.crack = 0; const ii = this.iceAt; if (ii >= 0 && this.bil(this.cv[ii]!, X, Y) > 0.4) { if (fp < 5) { const c = this.cracks(x, y, fp); if (c > 0) { h -= c; this.crack = c; this.occ *= Math.exp(-c / 9); } } if (fp < 8) h += 0.7 * this.streak(x, y, 60, 5, 640) * w[ii]! * smooth(8, 3, fp);
+    let st = 0; this.crevasseM = 0; this.crack = 0; const ii = this.iceAt; if (ii >= 0 && this.bil(this.cv[ii]!, X, Y) > 0.4) { if (fp < 5) { const c = crevasseDepthM(x, y, fp, (a, b) => this.at(a, b)); if (c > 0) { h -= c; this.crevasseM = c; this.crack = c; this.occ *= Math.exp(-c / 9); } } if (fp < 8) h += 0.7 * this.streak(x, y, 60, 5, 640) * w[ii]! * smooth(8, 3, fp);
       if (fp < 0.6) {
         const k = w[ii]! * smooth(0.6, 0.25, fp), a = noise2D(x / 3.1, y / 3.1, 645), b = noise2D(x / 0.9, y / 0.9, 646), rn = this.streak(x, y, 34, 2.6, 647), run = smooth(0.16, 0.02, Math.abs(rn)); h += k * (0.42 * (0.7 - Math.abs(a) * 1.5) + 0.13 * (0.6 - Math.abs(b) * 1.3) - 0.55 * run); this.crack = Math.max(this.crack, k * run * 3.2); st = Math.max(st, 0.10 * k * smooth(0.1, 1.0, noise2D(x / 13, y / 13, 648))); } }
     void st; this.wood = tr; if (tr > 0.004) { canopy(K.wood, x, y, tr, fp); if (TR.kind) { h = Math.max(h, TR.h); this.tree = TR.kind; this.tone = TR.tone; this.lies = 0; this.occ = 0.92; } else this.occ *= TR.floor; }
@@ -85,9 +105,7 @@ export class Drawer {
   private at(x: number, y: number): [number, number, number] { this.go(x, y); return this.way(this.hx, this.hy); }
   private way(x: number, y: number): [number, number, number] { const a = this.bil(this.r.vx, x, y), b = this.bil(this.r.vy, x, y), l = Math.hypot(a, b); return l > 0.05 ? [a / l, b / l, this.bil(this.r.silt, x, y)] : [0, 0, 0]; }
   streak(x: number, y: number, along: number, across: number, s: number): number { const C = along * 1.5, u = x / C - 0.5, v = y / C - 0.5, i0 = Math.floor(u), j0 = Math.floor(v), a = smooth(0, 1, u - i0), b = smooth(0, 1, v - j0); let sum = 0, w2 = 0; for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const cx = (i0 + i + 0.5) * C, cy = (j0 + j + 0.5) * C, [p, q] = this.at(cx, cy); const w = (i ? a : 1 - a) * (j ? b : 1 - b), h = hash2D(i0 + i, j0 + j, s) & 1023; if (!p && !q) continue; sum += w * noise2D(((x - cx) * p + (y - cy) * q) / along + h, ((y - cy) * p - (x - cx) * q) / across + h * 0.37, s); w2 += w * w; } return w2 ? sum / Math.sqrt(w2) : 0; }
-  // source: measured temperate crevasses 20-30 m deep, 30-90 m spacing (m)
-  private cracks(x: number, y: number, fp: number): number { let d = 0; for (let k = 0; k < 2; k++) { const C = k ? 26 : 58, W = k ? 1.5 : 3.6; if (fp > W * 1.6) continue; const i0 = Math.floor(x / C), j0 = Math.floor(y / C); for (let j = j0 - 1; j < j0 + 2; j++) for (let i = i0 - 1; i < i0 + 2; i++) { const h = hash2D(i, j, 700 + k), cx = (i + (h & 255) / 255) * C, cy = (j + ((h >>> 8) & 255) / 255) * C, [p, q, c] = this.at(cx, cy); if (c < 0.12 + 0.75 * ((h >>> 16) & 255) / 255) continue; const u = (x - cx) * p + (y - cy) * q, v = (y - cy) * p - (x - cx) * q, L = C * (0.45 + 0.5 * c), t = v / L; if (Math.abs(t) >= 1) continue; const bend = u + 0.10 * L * t * t - 0.9 * noise2D(v / 9, h & 63, 9), w = W * (0.35 + 0.9 * c) * (1 - t * t), e = Math.abs(bend) / w; if (e < 1) d = Math.max(d, (k ? 9 : 24) * Math.min(1, w / 2) * (1 - e ** 1.5)); } } return d; }
-  crack = 0; lies = 0; F: Floor;
+  crevasseM = 0; crack = 0; lies = 0; F: Floor;
   waterAt(X: number, Y: number): number { const { n, dx, water: a } = this.r, x = clamp(X / dx - 0.5, 0, n - 1.001), y = clamp(Y / dx - 0.5, 0, n - 1.001), i = x | 0, j = y | 0, o = j * n + i, p = x - i, q = y - j, s = a[o]!, t = a[o + 1]!, u = a[o + n]!, w = a[o + n + 1]!; if (s < DRY / 2 || t < DRY / 2 || u < DRY / 2 || w < DRY / 2) return DRY; return (s * (1 - p) + t * p) * (1 - q) + (u * (1 - p) + w * p) * q; }
   solid(x: number, y: number, z: number): number { const v = this.r.vol; if (!v) return -1e9; const a = (x - v.x0) / v.s, b = (y - v.y0) / v.s, c = (z - v.z0) / v.s; if (a < 0 || b < 0 || c < 0 || a >= v.nx - 1 || b >= v.ny - 1 || c >= v.nz - 1) return -1e9; const i = a | 0, j = b | 0, k = c | 0, p = a - i, q = b - j, s = c - k, o = (k * v.ny + j) * v.nx + i, d = v.d, e = o + v.nx, f = o + v.nx * v.ny, g = f + v.nx; return ((d[o]! * (1 - p) + d[o + 1]! * p) * (1 - q) + (d[e]! * (1 - p) + d[e + 1]! * p) * q) * (1 - s) + ((d[f]! * (1 - p) + d[f + 1]! * p) * (1 - q) + (d[g]! * (1 - p) + d[g + 1]! * p) * q) * s; }
   rockAt(x: number, y: number, z: number, fp: number): number { const s = this.solid(x, y, z); if (s < -1e8) return s; let q = 0; for (let l = 9, k = 0; l > fp * 2 && k < 7; l *= 0.45, k++) q += l * 0.10 * noise2D((x + z * 0.31) / l, (y * 0.8 + z * 1.7) / l, 60 + k); return s + q * 0.6; }

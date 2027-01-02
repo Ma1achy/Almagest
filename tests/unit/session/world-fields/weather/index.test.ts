@@ -4,6 +4,7 @@ import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { globe } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
 import { climateFromGlobe, weatherWorldFromPlanet } from '../../../../../src/kinds/land/planet/living/air/weather-climate';
+import { turbulentGustAt } from '../../../../../src/makers/land/weather/sky/gusts';
 import {
   buildWeatherTile,
   flashesInInterval,
@@ -18,6 +19,16 @@ import { lonLatDir } from './dir';
 const breath = () => new Promise<void>(r => setImmediate(r));
 
 describe('world weather: closed form, clock invariance, and failures as values', () => {
+  it('keeps neighbouring gusts on the same field even billions of years from the epoch', () => {
+    const at = (offset: number) => turbulentGustAt(EARTH, direction(0, 1 + offset, .31), 10,
+      // source: issue 288 historical visit tick, used here to exercise the full clock range.
+      -377505075332948547343402805n, [8, 10, 0], 1.5, 0, 3000 * (1 + offset), 50, true);
+    const a = at(-1e-9), b = at(1e-9);
+    expect(Math.hypot(...a.gustMS)).toBeGreaterThan(0.01);
+    expect(Math.hypot(...a.gustMS.map((v, i) => v - b.gustMS[i]!))).toBeLessThan(0.01);
+    expect(a.unresolvedRmsMS).toBeCloseTo(b.unresolvedRmsMS, 6);
+  });
+
   it('returns identical bits regardless of query order, time jump, or frame rate', () => {
     const dir = lonLatDir(22, 47);
     const moments: Moment[] = [

@@ -181,10 +181,6 @@ export const cellCountForCover = (coverShare: number, starRadiusM: number, cell:
 export const dimmedLuminosity = (luminosity: number, coverShare: number): number =>
   luminosity * (1 - Math.min(1, Math.max(0, coverShare)));
 
-// source: neutral broadband absorber transmits (1 - coverShare) equally at every wavelength.
-export const transmittedAtWavelength = (incidentFlux: number, _wavelengthUm: number, coverShare: number): number =>
-  incidentFlux * (1 - Math.min(1, Math.max(0, coverShare)));
-
 // source: radiative-equilibrium bare reference T * (1 - (1 - cover)^(1/4)); climate maps receive dimmed light directly instead.
 export const bareCoolingReferenceK = (equilibriumK: number, coverShare: number): number =>
   equilibriumK * (1 - sqrtExact(sqrtExact(1 - Math.min(1, Math.max(0, coverShare)))));

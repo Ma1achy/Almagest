@@ -3,7 +3,7 @@ import { neededLens } from '../../film/camera';
 import { imaxFilms } from '../../../../../data/devices/imax';
 import {hardware} from './hardware';
 import { LOOKS, type LookId } from './looks';
-import { eyeBands, EYE_WAVELENGTHS_UM } from '../../../../core/physics/light/filters/cones';
+import { installIdeal, installLook } from './ideal';
 import { installRelease, presentation, releaseFor, releases } from './press';
 import { automaticSeconds, filmDevice, type FilmId } from '../../../../makers/cosmos/galaxy/spectrum/film-device';
 import { filmName } from '../../film/rig';
@@ -14,16 +14,6 @@ import { instrumentFor } from '../state';
 import type { SurveyPresetId } from '../../../../makers/cosmos/galaxy/types';
 import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import type { CameraSettings } from '../settings';
-
-export function installIdeal(o:ObsState) {
-  Object.assign(o,{
-    cameraPreset:'ideal_space', surveyStretch:undefined, exposureProgram:'Auto', meteringMode:'matrix', tonemapMode:undefined, look:undefined, showAtRest:undefined, spikeMode:'clean',
-    bandIds:[...hardware.human_eye],
-    bandWavelengthsUm:[.62662,.533175,.470887], bandLabels:['625 nm','555 nm','475 nm'],
-    halphaNarrowbandWeight:0, autoExposure:false, presentMode:1, displayGainMult:1,
-    stackCount:undefined, apertureDiameterM:undefined, exposureTimeSec:undefined, iso:undefined,
-  });
-}
 
 export function withoutFilm(film:ObsState):ObsState {
   const o:ObsState={...film}, s=SURVEY_PRESETS.hst_true_halpha;
@@ -38,12 +28,6 @@ export function withoutDark(dark:ObsState):ObsState {
   if (dark.darkMatterExposure && !dark.surveyReplay && (!dark.exposureProgram || dark.exposureProgram==='M') && (!dark.filmDevice || dark.filmDevice==='telescope'))
     Object.assign(o,{exposureProgram:'Auto', autoExposure:false, exposureTimeSec:undefined, stackCount:undefined, iso:undefined});
   return o;
-}
-
-export function installLook(o:ObsState, look:LookId) {
-  installIdeal(o);
-  Object.assign(o,{look, showAtRest:LOOKS[look].atRest, bandIds:[...eyeBands(LOOKS[look].hydrogen)],
-    bandWavelengthsUm:EYE_WAVELENGTHS_UM, bandLabels:['Long cones','Middle cones','Short cones']});
 }
 
 export type Device = {name:string} & (

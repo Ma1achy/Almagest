@@ -5,13 +5,40 @@ import type { Vector3 } from './march/sky';
 
 export const CELLS = 192, DAYS = 26, FINE_WIDE = 2048;
 export interface Core {
+  parcel?(key: number, xKm: number, yKm: number, zKm: number, heightKm: number, cellKm: number, ageH: number): number;
+  air_room?(words: number): number;
+  air_ptr?(): number;
+  air_pack?(index: number): number;
+  air_begin?(nodes: number, angles: number, order: number): number;
+  air_step?(): number;
+  air_close?(): number;
+  air_ice?(radiusRad: number, samples: number): number;
+  air_cells?(index: number, width: number, height: number, cellM: number, layerM: number, sea: number): number;
+  air_rays?(index: number, heightM: number, pixelRad: number, disc: number, paths: number, seed: number): number;
+  air_surface?(index: number, heightM: number): number;
   memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number;
   like(radius: number, omega: number, g: number, p0: number, warmer: number): void;
   begin(world: number, nx: number, days: number, seed: number): number; spin(steps: number): number; wake(world: number, nx: number, days: number): number; run(steps: number): number;
   sky(world: number, cells: number, w: number, hours: number): number; fine(): number; fill(): number; flow(x: number, y: number, z: number): number;
   lay(x: number, y: number, z: number, half: number, size: number): number; bare(): number; storms(): number; stormy(x: number, y: number, z: number, half: number, size: number, x0: number, y0: number, across: number): number; light_table(kind: number): number; light_check(kind: number, cells: number, height: number, bearing: number, rays: number): number; whole_sky(world: number, seconds: number): number; whole_layers(world: number, seconds: number): number; whole_roof(world: number, seconds: number, x: number, y: number): number; whole_plans(world: number, seconds: number): number; whole_page(world: number, seconds: number, layer: number, ring: number, row: number, end: number): number; packed(i: number, j0: number, j1: number): number; spans(i: number): number; lumps(): void;
+  relief_set(cx: number, cy: number, cz: number, half: number, nx: number, datum: number, carveK: number): number;
+  relief_cast(sx: number, sy: number, sz: number): number;
+  relief_wave(wx: number, wy: number, damp: number): number;
+  relief_data(part: number): number;
+  relief_z(dx: number, dy: number, dz: number): number;
+  fog_solve(q: number, clock: number, sx: number, sy: number, sz: number): number;
+  fog_data(part: number): number;
+  storm_seeds(cx: number, cy: number, cz: number, reachKm: number): number;
+  fine_about(cx: number, cy: number, cz: number, reachKm: number): number;
+  vox_clear(): number;
+  vox_grow(cx: number, cy: number, cz: number, half: number, nx: number, top: number, nearKm: number, farKm: number, leastKm: number, stormsOnly: number): number;
+  vox_data(idx: number, part: number): number;
+  sunvol_build(cx: number, cy: number, cz: number, half: number, nx: number, nz: number, top: number, sx: number, sy: number, sz: number): number;
+  page_load(cx: number, cy: number, cz: number, half: number, size: number): number;
+  sky_sample(): number;
 }
-const core = wasmCore<Core>('weather', () => new URL('./weather.wasm', import.meta.url), 'aefe528fcc21');
+const core = wasmCore<Core>('weather', () => new URL('./weather.wasm', import.meta.url), 'b25621521d2d');
+export { core as weatherCore };
 export const WEATHER_MAKER = core.version;
 export interface Storm { c: Vector3; reachKm: number }
 export interface Stormy { runs: [number, number][]; columns: Float32Array<ArrayBuffer> }

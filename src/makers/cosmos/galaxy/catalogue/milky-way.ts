@@ -1,6 +1,6 @@
 // Primary review: Bland-Hawthorn & Gerhard 2016, ARA&A 54, 529,
 // arXiv:1602.07702 (BHG16 below).
-// source: canonicalToDiscBasis in scene/deformation.ts, winding -1 for rotation toward Galactic longitude 90 degrees at the Sun.
+// source: canonicalToDiscBasis in scene/deformation.ts, winding +1 for rotation toward Galactic longitude 90 degrees at the Sun.
 import { mat3ToQuat } from '../../../../core/physics/frames/rotation';
 import { SCENE_RD } from '../../../../core/physics/dynamics/units';
 import type { ProceduralGalaxyParams } from '../types';
@@ -86,8 +86,11 @@ export const SUN_POSITION: [number, number, number] = [unit(MILKY_WAY.r0Kpc), 0,
 
 export function galacticDirection(lDeg: number, bDeg: number): [number, number, number] {
   const l = lDeg * Math.PI / 180, b = bDeg * Math.PI / 180;
-  return [-Math.cos(b) * Math.cos(l), Math.cos(b) * Math.sin(l), Math.sin(b)];
+  return [-Math.cos(b) * Math.cos(l), -Math.cos(b) * Math.sin(l), Math.sin(b)];
 }
+
+// source: the tables of tools/build/tables/hipparcos.py and tools/studies/milky-way/complexes.py --plane stand on other axes: from the Galactic Centre, toward longitude 90 degrees, and north
+export const fromTable = (away: number, east: number, north: number): [number, number, number] => [away, -east, north];
 
 export function galacticQuat(lDeg: number, bDeg: number): [number, number, number, number] {
   const f = galacticDirection(lDeg, bDeg);
@@ -142,14 +145,16 @@ export const MILKY_WAY_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   barLen: unit(MILKY_WAY.barHalfLengthKpc),
   barWidth: MILKY_WAY.barAxisRatio,
   barFraction: MILKY_WAY.barMassMsun / (MILKY_WAY.stellarMassMsun - MILKY_WAY.bulgeMassMsun),
-  barAngleDeg: MILKY_WAY.barAngleDeg,
+  barAngleDeg: -MILKY_WAY.barAngleDeg,
   ring: 0,
-  winding: -1,
+  winding: 1,
+  // source: the seed below was chosen for arms and regions drawn the other way round
+  hand: -1,
   gasFraction: gasMsun / (gasMsun + MILKY_WAY.stellarMassMsun),
   companions: 0,
   solarNeighbourhood: true,
   warpStrength: MILKY_WAY.warp.curvaturePerKpc / unit(1),
-  warpAngleDeg: MILKY_WAY.warp.nodeDeg,
+  warpAngleDeg: 180 - MILKY_WAY.warp.nodeDeg,
   lopsidedM1: 0,
   // source: makers/cosmos/galaxy/physics/data/gas/local-ism.json
   localIsm: 1,

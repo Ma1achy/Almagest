@@ -2,6 +2,7 @@ import type { LocalHour, Seconds, UnitInterval } from '../../../core/units';
 // source: cloud/nods (photoreal/tools/objects/nods/nods.ts)
 import records from './records.json';
 import { broken } from '../../../core/result';
+import { byChance, laidDraw, oneHome } from '../../../core/random/placed';
 import { nodRecords, type HostKind } from './records';
 
 export const VERSION = 1;
@@ -28,21 +29,7 @@ export const USUAL: Settings = { on: true, much: 1 };
 const checked = nodRecords(records);
 export const all = (): Nod[] => checked.ok ? checked.value : broken(`Check the host, schedule, needs and variations of '${checked.error.id}'`);
 
-function mix(text: string, seed: number): [number, number] {
-  let a = seed | 0, b = (seed ^ 0x5bd1e995) | 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    a = Math.imul(a ^ c, 0xcc9e2d51); a = (a << 15) | (a >>> 17); a = (Math.imul(a, 5) + 0xe6546b64) | 0;
-    b = Math.imul(b ^ c, 0x1b873593); b = (b << 13) | (b >>> 19); b = (Math.imul(b, 5) + 0x38495ab5) | 0;
-  }
-  const end = (h: number) => { h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return (h ^ (h >>> 16)) >>> 0; };
-  a = end(a ^ text.length); b = end(b ^ a); a = end(a ^ b);
-  return [a, b];
-}
-export function draw(seed: number, ...parts: (string | number)[]): UnitInterval {
-  const [a, b] = mix(parts.join('\u0001'), Math.imul(seed, 0x9e3779b1) ^ VERSION);
-  return (a * 1048576 + (b >>> 12)) / 4503599627370496;
-}
+export const draw = (seed: number, ...parts: (string | number)[]): UnitInterval => laidDraw(seed, VERSION, ...parts);
 
 function allowed(n: Nod, s: Settings): boolean {
   if (n.needs.imaginedLife && !s.imaginedLife) return false;
@@ -66,22 +53,14 @@ export function fits(n: Nod, h: Host, s: Settings = USUAL): boolean {
 }
 
 export function nodAt(seed: number, h: Host, list: readonly Nod[], s: Settings = USUAL): Nod | null {
-  if (!s.on || !(s.much > 0)) return null;
-  let best: Nod | null = null, least = Infinity;
-  for (const n of list) {
-    if (n.one || !fits(n, h, s)) continue;
-    const x = draw(seed, 'nod', n.id, h.address) / n.rate;
-    if (x < least || (x === least && best && n.id < best.id)) { best = n; least = x; }
-  }
-  return least < s.much ? best : null;
+  return s.on ? byChance(seed, h.address, list, n => !n.one && fits(n, h, s), s.much) : null;
 }
 
 export const seedOf = (seed: number, n: Nod, address: string): number => Math.floor(draw(seed, 'shape', n.id, address) * 4294967296);
 
 export function home(seed: number, n: Nod, ask: (k: number, r: (what: string) => number) => Host | null, s: Settings = USUAL, tries = 4096): Host | null {
   if (!s.on || !(s.much > 0) || !n.one) return null;
-  for (let k = 0; k < tries; k++) { const h = ask(k, w => draw(seed, 'home', n.id, k, w)); if (h && fits(n, h, s)) return h; }
-  return null;
+  return oneHome(seed, n.id, (k, r) => { const h = ask(k, r); return h && fits(n, h, s) ? h : null; }, tries);
 }
 
 export function spot(seed: number, n: Nod, address: string, good: (d: readonly [number, number, number]) => boolean, tries = 64): [number, number, number] | null {

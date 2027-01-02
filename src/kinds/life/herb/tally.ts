@@ -7,6 +7,7 @@ import { type Ground, stands, thrown } from '../../../makers/life/flora/sites/gr
 const LOOKS = 4;
 export function* herbTally(ground: Ground, [x0, y0, x1, y1]: readonly [number, number, number, number], band: number, amount: number): Generator<undefined, Tally | null> {
   const { of, face } = ground, square = (x1 - x0) * (y1 - y0) / (LOOKS * LOOKS), counts = new Map<number, number>();
+  if (of.causes.deep(face, x0, y0, x1, y1)) return null;
   yield* of.causes.ready(face, x0, y0, x1, y1);
   for (let i = 0; i < LOOKS * LOOKS; i++) {
     yield;

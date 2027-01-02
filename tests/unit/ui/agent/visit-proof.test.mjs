@@ -40,14 +40,19 @@ it('takes a fresh agent through the engine by the protocol alone', async () => {
     await move('go ' + bodies.at(-1), 60);
     expect((await eye()).body).toBe(bodies.at(-1));
 
+    await move('view star-marks', 5);
+    expect((await run('view')).data.view).toBe('star-marks');
     const held = (await run('stop --within 5')).data;
     expect(held).toMatchObject({ held: true });
     expect(held).toHaveProperty('late');
     expect(held.passes.map(p => p.name)).toContain('choose');
-    const name = held.passes.find(p => p.name.startsWith('make ') && p.rows.Marks).name;
-    await run('step pass ' + name);
-    const rows = (await run('buffer read Marks --rows 0:2')).data;
-    expect(rows.type).toBe('Mark');
+    const made = held.passes.find(p => p.name.startsWith('make ') && p.rows?.Marks);
+    expect(made, held.notIn ?? 'a pass that writes star marks').toBeDefined();
+    const { name, rows: { Marks: [first, end] } } = made;
+    expect(end).toBeGreaterThan(first);
+    expect((await run('step pass ' + name)).data.pass).toEqual(made);
+    const rows = (await run(`buffer read Marks --rows ${first}:${Math.min(first + 2, end)}`)).data;
+    expect(rows).toMatchObject({ type: 'Mark', after: name, count: end, first });
     expect(rows.rows[0].point.high).toHaveLength(3);
     const list = (await run('buffer list')).data;
     expect(list.find(b => b.name === 'Marks').faults).toBe(0);
@@ -67,8 +72,15 @@ it('takes a fresh agent through the engine by the protocol alone', async () => {
     expect(changed.data.same).toBe(false);
     expect(changed.data.parting.step).toBe('surface of the body');
     expect((await run(`gen twice system:42`)).data.same).toBe(true);
-    const missing = (await run(`gen why ${patch} oak`)).data;
-    expect(missing.least).toBe('warmth');
+    const reasons = (await run(`gen why ${patch}`)).data;
+    const candidates = [...reasons.trees, ...reasons.plants];
+    const ranked = candidates.find(reason => reason.all > 0 && reason.all < 1);
+    expect(ranked, 'a species limited by the generated conditions').toBeDefined();
+    const reason = (await run(`gen why ${patch} ${ranked.name}`)).data;
+    expect(reason).toMatchObject({ ...ranked, address: patch, species: ranked.name });
+    const shares = Object.values(reason.needs);
+    expect(reason.needs[reason.least]).toBe(Math.min(...shares));
+    expect(reason.all).toBeCloseTo(shares.reduce((product, share) => product * share, 1), 12);
 
     await move('go galaxy', 60);
     expect((await eye()).body).toBeNull();

@@ -1,5 +1,5 @@
 import { simulateFrames } from '../frames';
-import { recovery } from '../../../../../../src/app/recovery';
+import { recovery } from '../../../../../../src/app/storage/recovery';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GpuContext } from '../../../../../../src/engine/render/gpu/context.gpu';
 import { Faults } from '../../../../../../src/engine/render/gpu/recovery/faults';

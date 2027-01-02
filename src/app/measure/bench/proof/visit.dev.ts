@@ -1,4 +1,5 @@
 import * as assert from './bits.dev';
+import { checked } from './checked.dev';
 import { broken } from '../../../../core/result';
 import { PC_PER_KPC } from '../../../../core/physics/frames/coordinates';
 import { numberOf, readNumber } from '../../../../names/number';
@@ -7,12 +8,11 @@ import { faceOf } from '../../../../core/math/geometry/cube';
 import { add, scale, unit } from '../../../../makers/land/terrain/noise';
 import { makePage } from '../../../../kinds/land/planet/land/page';
 import { groundHeight, world, type Land } from '../../../../makers/land/planet-sites/land/ground/relief';
-import { MOST, outward, placed, systemFrame } from '../../../../session/star-systems/scene';
-import { generateProceduralSplats } from '../../../../makers/cosmos/galaxy/presets/procedural/index';
+import { MOST, placed, systemFrame } from '../../../../session/star-systems/scene';
+import { outward } from '../../../../universe/systems/orbits/outward';
 import { sceneFrame } from '../../../../universe/time/scene-frames';
-import { galaxyScale } from '../../../../makers/cosmos/galaxy/scene/units';
 import { CameraStarfieldRefiner } from '../../../../makers/cosmos/galaxy/subsystems/stars/camera-starfield';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS } from '../../../../makers/cosmos/galaxy/types';
 import { vtCellIndex, vtCellSize } from '../../../../universe/web/lattice';
 import { FarStars } from '../../../../search/distance/far';
 import { specOf } from '../../../../search/find/match';
@@ -70,10 +70,13 @@ function landOnPlanet(stars: Star[], kpcPerUnit: number, reverse: boolean, page:
 export function visit(sky: Sky, stop: Stop, reverse: boolean) {
   const { rows, galaxies, record, params } = neighbourhood(sky, stop, reverse);
   const seed = galaxySeed(USUAL_UNIVERSE, record.address);
-  const data = generateProceduralSplats(params), ctx = data.structureCtx;
+  const far = new FarStars(sky, USUAL_UNIVERSE);
+  const field = checked(far.open(record.address));
+  const { ctx, light, bright } = field.stellarDraw();
   const refiner = new CameraStarfieldRefiner();
-  const { baseStars, baseCount } = refiner.setModel(keyOf(record.address), ctx, data.resolvedStarLum1e6LsunR);
-  const kpcPerUnit = galaxyScale(params);
+  const { baseStars, baseCount } = refiner.setModel(keyOf(record.address), ctx, light, bright);
+  refiner.useCatalogue(checked(field.branches()));
+  const kpcPerUnit = ctx.units.kpcPerUnit;
   const level = 8, x = vtCellIndex(0.45, level), y = vtCellIndex(0.12, level);
   const grid: Cell[] = [];
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) grid.push([level, x + i, y + j, 0]);
@@ -81,7 +84,7 @@ export function visit(sky: Sky, stop: Stop, reverse: boolean) {
     const block = refiner.cell(...cell);
     const words = new Uint32Array(block.buffer, block.byteOffset, block.length);
     const stars: Star[] = [];
-    for (let i = 0; i < block.length; i += RADIATIVE_SPLAT_3D_FLOATS) {
+    for (let i = 0; i < block.length; i += STELLAR_POINT_FLOATS) {
       const star = starOf(seed, ctx, held(block, words, i));
       if (star.light > 0) {
         assert.deepEqual(star.in.slice(0, 4), cell);
@@ -91,8 +94,7 @@ export function visit(sky: Sky, stop: Stop, reverse: boolean) {
     return { cell, block, stars };
   });
   const stars = cells.flatMap(c => c.stars);
-  const far = new FarStars(sky, USUAL_UNIVERSE);
-  const reopened = inOrder(stars, reverse, star => far.star(record.address, star.in));
+  const reopened = inOrder(stars, reverse, star => checked(far.point(record.address, star.in)).star);
   assert.deepEqual(reopened, stars);
   const outside = stars.filter(s => s.at.some((x, i) => vtCellIndex(x, s.in[0]) !== s.in[i + 1])).length;
   const here = cells[4]!;
@@ -106,7 +108,7 @@ export function visit(sky: Sky, stop: Stop, reverse: boolean) {
   assert.requireValue('galaxy' in destination && destination.star);
   assert.deepEqual(destination.galaxy, record.address);
   assert.equal(destination.body, landing.planet.id);
-  assert.deepEqual(far.star(destination.galaxy, destination.star), star);
+  assert.deepEqual(checked(far.point(destination.galaxy, destination.star)).star, star);
   const edgePc = vtCellSize(level) * kpcPerUnit * PC_PER_KPC;
   return {
     stop, rows, galaxies, record, seed, drawnSeed: params.seed, kpcPerUnit,

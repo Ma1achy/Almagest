@@ -1,5 +1,7 @@
-import { type Vector3, cross, noise, unit } from '../../surfaces/core.ts';
-import { AIR, type AirKind } from '../../surfaces/air.ts';
+import { eastNorth } from '../../../../core/physics/frames/stand';
+import { type Vector3, noise, unit } from '../../surfaces/core.ts';
+import type { AirKind } from '../../../../core/physics/light/ball/air';
+import { AIR } from '../../surfaces/air.ts';
 import { type Material } from '../../surfaces/materials.ts';
 import { type Floor, floorAt, floorMost, top as T0 } from '../cover/floor.ts';
 import { type Rock, face as F0, faceMost, faceOut, faceTone, solidGap } from '../cover/face.ts';
@@ -13,7 +15,7 @@ export interface Cam { x: number; y: number;   up: number; az: number; el: numbe
 // source: ESTIMATE, desert dust tau 0.10 at 0.55 um
 export const DUSTY: AirKind = { ...AIR.earth!, mie: 5e-5, hm: 2000, mieSlope: 0.4, ssa: um => Math.min(0.985, 0.86 + 0.25 * (um - 0.4)), g: 0.72, ground: 0.3 };
 export const PLACE: Vector3 = unit([0.88, 0.2, 0.4]);
-export const EAST: Vector3 = unit(cross([0, 0, 1], PLACE)), NORTH: Vector3 = cross(PLACE, EAST);
+export const [EAST, NORTH] = eastNorth(PLACE);
 export class SiteGround {
   g: Ground; n: number; mats: Record<string, Float64Array>; lk = new Look();
   constructor(g: Ground, n: number, mats: Record<string, Float64Array>) { this.g = g; this.n = n; this.mats = mats; }

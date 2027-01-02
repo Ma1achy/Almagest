@@ -36,24 +36,27 @@ export async function whyLate(ask: VerbAsk): Answer {
   if (!live.ok) return live;
   const asked = await inquired<Waiting>(live.value, { of: 'late' });
   if (!asked.ok) return asked;
-  const { late, jobs, failing, overBudget, globesWaiting, queue, faults } = asked.value;
+  const { late, jobs, failing, overBudget, leftOut, globesWaiting, queue, faults } = asked.value;
+  const refusal = live.value.refusal?.(), inPage = live.value.failure().split('\n').filter(Boolean);
   const all = ask.flags.all !== undefined;
   const states: Record<string, number> = {};
   for (const { state } of jobs) states[state] = (states[state] ?? 0) + 1;
   const sorted = [...jobs].sort((a, b) => b.askedPx - a.askedPx || b.waitedMs - a.waitedMs), passed = starved(sorted);
   const count = late.reduce((sum, row) => sum + row.count, 0);
-  const summary = !count && !jobs.length && !failing.length ? 'Nothing is late in this picture and no job is under way' :
+  const queued = !count && !jobs.length && !failing.length ? 'Nothing is late in this picture and no job is under way' :
     `${count} late in the picture (${late.map(l => `${l.count} ${l.what}`).join(', ') || 'none'}); ${jobs.length} jobs (${Object.entries(states).map(([k, n]) => `${n} ${k}`).join(', ') || 'none'}); ${failing.length} keep failing`;
+  const summary = refusal ? `The device refuses the frames (${refusal.frames} so far), so the picture stands still. ${queued}` : queued;
   return succeeded({
-    summary,
+    summary, ...refusal && { refused: refusal.why }, standing: asked.value.standing,
     ...passed && { starved: `${passed.source}/${passed.job} has waited ${round(passed.waitedMs / 1000)} s for a whole worker and would change ${round(passed.askedPx)} px, while short jobs that change less keep every worker's queue full (Jobs.startShort, src/engine/run/jobs/queue.ts)` },
     jobs: all ? sorted.map(told) : grouped(sorted).slice(0, SHOWN),
     ...!all && jobs.length > 1 && { each: 'why-late --all' },
     ...failing.length && { failing: failing.slice(0, all ? failing.length : SHOWN) },
+    ...leftOut && { leftOut: `${leftOut} things in the picture are left out: there are more than it can hold, and they do not come` },
     ...overBudget && { overBudget: `${overBudget} cells wanted but over the frame's budget: they stay coarse however long one waits` },
     ...globesWaiting && { globes: 'a globe map is not there yet' },
     ...count && !jobs.length && { note: 'No job in the frame worker\'s queue stands for this; some things load by another way, so this does not say why' },
-    ...faults.length && { faults: faults.slice(0, 4) },
+    ...faults.length + inPage.length && { faults: [...new Set([...inPage, ...faults])].slice(0, 4) },
     queue,
   });
 }

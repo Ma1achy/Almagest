@@ -1,7 +1,8 @@
+import { stampPatchCraters } from '../../terrain/craters-stamp';
 import { type Vector3, Rand, cell, cells, clamp, cross, dot, fbm, hash4, len, lost, mix, noise, sat, scale, shown, sector, smooth, faceU, sub, faceV, unit } from '../core.ts';
 import { type Crater, type Ground, basins, gather, lostCraterSlope, secondaries, stamp } from './craters.ts';
 import { type Node } from '../network.ts';
-import { type Arc, type Bump, LEVELS, collectPatchCraters, evalLava, evalValley, focusPatch, makeRiverCache, putArc, ridges, stampPatchCraters, warpLinks } from './height-parts.ts';
+import { type Arc, type Bump, LEVELS, collectPatchCraters, evalLava, evalValley, focusPatch, makeRiverCache, putArc, ridges, warpLinks } from './height-parts.ts';
 import { type Ground as MapGround, ground } from '../../terrain/relief/sample.ts';
 import { Land } from '../../terrain/relief/surface.ts';
 import { earthSource } from '../../terrain/relief/sources.ts';
@@ -20,9 +21,9 @@ export const HEIGHT_CHANNELS = { slope: 0, a: 1, b: 2, c: 3, d: 4, e: 5, tint: 6
 export const CHANNELS = 12;
 export interface Out { h: number; c: Float64Array }
 
-const big = new Map<World, Crater[]>();
+const big = new WeakMap<World, Crater[]>();
 const riverOf = makeRiverCache(macro);
-const lands = new Map<World, Land>();
+const lands = new WeakMap<World, Land>();
 export const landOf = (w: World): Land => {
   let l = lands.get(w); if (!l) { l = new Land(earthSource(w), 384, () => {}); lands.set(w, l); } return l;
 };
@@ -33,7 +34,7 @@ const twin = (t: number) => { const a = (t - 0.55) / 0.34, b = t / 0.2, c = (t -
 const RIDGE_AXES: Vector3[] = Array.from({ length: 9 }, (_, i) => { const r = new Rand(3100 + i * 17); return r.dir(); });
 const wind = { x: 0, y: 0 };
 const downwind = (d: Vector3, R: number, east: number) => { const lat = Math.asin(clamp(d[2], -1, 1)); wind.x = R * east * Math.atan2(d[1], d[0]) * Math.cos(lat); wind.y = R * lat; };
-const PEBBLES: Record<string, Floor> = { mars: { stone: 0.07, cover: 0.3, sharp: 0.75, wash: 0, shrub: 0, shrubs: 0, tuft: 0, rough: 0.012, seed: 40 }, earth: { stone: 0.09, cover: 0.3, sharp: 0.5, wash: 0, shrub: 0, shrubs: 0, tuft: 0, rough: 0.05, seed: 41 } };
+export const PEBBLES: Record<string, Floor> = { mars: { stone: 0.07, cover: 0.3, sharp: 0.75, wash: 0, shrub: 0, shrubs: 0, tuft: 0, rough: 0.012, seed: 40 }, earth: { stone: 0.09, cover: 0.3, sharp: 0.5, wash: 0, shrub: 0, shrubs: 0, tuft: 0, rough: 0.05, seed: 41 } };
 export class Patch {
   w: World; texel: number; cones: Cone[] = []; craters: Crater[] = []; links: Node[][] = []; arcs: Arc[] = []; bumps: Bump[] = [];
   constructor(w: World, centre: Vector3, rad: number, texel: number) {

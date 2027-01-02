@@ -6,8 +6,8 @@ import { beforeAll, expect, it } from 'vitest';
 import { sheet } from '../../../../src/makers/land/planet-sites/land/ground/relief';
 import { scales } from '../../../../src/search/field';
 import { CELLS, direction, texelM } from '../../../../src/core/math/geometry/cube';
-import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/causes';
-import { leftByDust } from '../../../../src/makers/cosmos/galaxy/physics/nebular/leaks';
+import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/slope-warmth';
+import { leftByDust } from '../../../../src/makers/cosmos/galaxy/physics/nebular/regions/leaks';
 import { mpcOf } from '../../../../src/universe/catalogue/index';
 import { SECOND } from '../../../../src/universe/time/clock';
 import { TIDE, spacing } from '../../../../src/universe/address/field';
@@ -24,6 +24,8 @@ it('keeps zero, missing data, labels and powers of ten distinct', () => {
   expect(p.key.map(k => k.value)).toEqual([0, ...Array.from({ length: 9 }, (_, i) => 10 ** (i / 4))]);
   expect([...p.rgba.slice(12, 16)]).toEqual(p.key[5]!.rgba);
   expect(colourSamples(f, [-1])).toMatchObject({ ok: false, error: { message: expect.stringContaining('positive') } });
+  const petrova = valueOf(colourSamples(fieldOf('star-life.petrova'), [0, 1e20, 1e21]));
+  expect(petrova.key.map(entry => entry.value).filter(value => value === 0 || value === 1e20 || value === 1e21)).toEqual([0, 1e20, 1e21]);
   const labels = valueOf(colourSamples(fieldOf('universe.shape'), ['wall', null, 'node']));
   expect(labels.labels[labels.values[0]!]).toBe('wall');
   expect(labels.labels[labels.values[2]!]).toBe('node');
@@ -51,14 +53,21 @@ it('returns the same shared nodes across detail, borders and independent worker 
 });
 
 function fixture() {
-  const host = woodland();
+  const woodedWorld = woodland();
+  const region = [...woodedWorld.regions()].find(([, region]) => (region.elements?.Fe ?? 0) > 0)?.[0];
+  const host = woodedWorld.source.host({ ...woodedWorld.address, region });
   expect(host.body()?.make).toBe('sea');
   expect(host.regions().has(host.address.region!)).toBe(true);
   expect(host.regions().get(host.address.region!)!.elements!.Fe).toBeGreaterThan(0);
   expect(host.system()!.belts.some(b => b.id === host.address.belt)).toBe(true);
   const level = causeLevel(host.body()!.radius), step = 2 / (CELLS * 2 ** level);
-  // source: woodland on A1 at 139 m, on shared nodes at the cause level and finer.
-  const face = 1, u = .75 + 8 * step, v = -.75 + 8 * step;
+  const wooded = [4, 2, 5, 0, 1, 3].flatMap(face => [.5, 0, -.5, .25, -.25, .75, -.75].flatMap(u => [.5, 0, -.5, .25, -.25, .75, -.75].map(v => ({ face, u: u + 8 * step, v: v + 8 * step }))))
+    .find(({ face, u, v }) => {
+      const at = { dir: direction(face, u, v), groundLevel: level };
+      return Number(valueOf(fieldPage(host, 'things.trees', { side: 5, centre: { groundLevel: level }, pointer: at, face, u, v, halfFace: 2 * step })).pointer?.value) > .5;
+    });
+  if (!wooded) expect.fail('No woodland among 294 places of A1');
+  const { face, u, v } = wooded;
   const radius = host.record()!.galaxy.discScale;
   const point = {
     webMpc: mpcOf(host.record()!.place), discKpc: [radius, 0, 0] as [number, number, number],
@@ -75,7 +84,9 @@ function fixture() {
       centre: { webMpc: point.webMpc, groundLevel: level }, pointer: point, eye: { ...point, discKpc: [0, 0, 0] },
       ...surface && { face, u, v, halfFace: 2 * step },
     };
-    const first = valueOf(fieldPage(host, field.id, view)), list = [first];
+    const result = fieldPage(host, field.id, view);
+    if (!result.ok) expect.fail(`${field.id}: ${result.error.message}`);
+    const first = result.value, list = [first];
     if (first.pointer?.state === 'not in yet') expect(first.pointer.value).toBeNull();
     if (field.shape === 'disc' && field.sample) list.push(valueOf(fieldPage(host, field.id, { ...view, edge: true })));
     for (const p of list) {

@@ -1,3 +1,4 @@
+// #import ../../../../makers/cosmos/galaxy/physics/stellar/bar.wgsl
 // Arms of the old and middle-aged disc: density of the stars over its mean on the
 // circle, broad like the wave they answer to: x over 1 Gyr, y 100 Myr-1 Gyr. The rows hold
 // their depths (stellar-volume.ts armDepth, stellar-ages.ts middleDepth); von Mises across the arm, ARM_K sharp, as arms
@@ -144,16 +145,14 @@ fn bar_density(p: vec3f, dz: f32) -> f32 {
   let u = abs(dot(p.xy, bar.xy))/major;
   if (u >= 1.0) { return 0.; }
   let y = dot(p.xy, vec2f(-bar.y, bar.x));
-  let minor = max(.025,bar.w);
-  let a = log2(max(vec2f(u, abs(y)/minor), vec2f(1e-6)));
-  let e = exp2(2.7*a.x) + exp2(2.7*a.y);
-  if (e >= 1.0) { return 0.; }
-  let light = exp(-2.904*pow(e, .514403)) - .0548;
+  let axis = max(.025,bar.w)/major;
+  let light = bar_shape(u, y/major, axis);
+  if (light <= 0.) { return 0.; }
   let hz = mix(.72,.4,bulge.w)*SECH2*max(.01, clips[stellar_sys].disc.w);
   // source: Sormani et al. (2022), bar height 0.68/0.52/0.30 kpc at 1.5–4 kpc
   let r2 = dot(p.xy,p.xy)/(major*major);
   let wings = sheet(p.z, hz + bulge.w*max(.12*major - hz, 0.)*(1.-exp(-25.*r2))*exp(-7.98*r2*r2*sqrt(r2)), dz);
-  return light*wings / (.65276*major*minor);
+  return light*wings / (major*major);
 }
 
 fn halo_density(p: vec3f, voxel: f32) -> f32 {

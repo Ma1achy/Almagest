@@ -27,5 +27,7 @@ export class Ranges {
       const a = this.free[k]!, b = this.free[k + 1]!;
       if (a.first + a.n === b.first) { a.n += b.n; this.free.splice(k + 1, 1); }
     }
+    const last = this.free.at(-1)!;
+    if (last.first + last.n === this.end) { this.end = last.first; this.free.pop(); }
   }
 }

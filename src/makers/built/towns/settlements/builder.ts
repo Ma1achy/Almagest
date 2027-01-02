@@ -1,5 +1,6 @@
 // source: cloud/settlements d2f53bc62 settlements/builder.ts
-import { type Scene, type Vector3, UNIT } from '../ground/kit.ts';
+import { lotRoll as rnd } from '../../settlements/town/variation';
+import { type Scene, type Vector3 } from '../ground/kit.ts';
 import { type Kind, church, houseOf, raise } from '../architecture/buildings/kinds.ts';
 import { SETTLEMENT } from '../architecture/buildings/practice';
 import { Hands } from '../architecture/buildings/solid.ts';
@@ -8,8 +9,7 @@ import type { Region } from './land/index.ts';
 import { sat, smooth } from './land/index.ts';
 import type { Lot } from './towns.ts';
 import { block } from './plan.ts';
-import { rnd } from './pen.ts';
-import { type Point2, area } from './land/geo.ts';
+import { type Point2 } from './land/geo.ts';
 export const craft = (year: number): number =>
   0.36 + 0.10 * smooth(1300, 1550, year) + 0.18 * smooth(1550, 1760, year)
   + 0.18 * smooth(1760, 1860, year) + 0.18 * smooth(1880, 1960, year);
@@ -99,4 +99,3 @@ export function put(
   sc.put(sc.single(H.M), [t.u[0], -t.u[1], 0, c[0], t.u[1], t.u[0], 0, c[1], 0, 0, 1, c[2]]);
   return { smoke: q.smoke.map(w), tris: H.M.nt };
 }
-export { UNIT, area };

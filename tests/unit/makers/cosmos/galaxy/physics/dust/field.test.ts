@@ -1,9 +1,10 @@
+import { f16BitsToF32 } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/half';
 import { describe, expect, test } from 'vitest';
-import { gamerFormula, gamerLutR16 } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/gamer-lut';
+import { gamerFormula, gamerLutR16 } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/gamer/lut';
 import { defaultDustFieldParams, dustField, type DustFieldParams } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/field';
 import {
   gamerMeanKey, gamerRow, gamerTable, GAMER_BANDS, GAMER_DEFAULTS, GAMER_LACUNARITY, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, LUT_ZMAX, gamerG, gamerLogPhi, gamerMean,
-  gamerNoise, gamerSum, gamerT, gamerBandOf, gamerLengthMass, gamerWeights, RADIAL_SCALE,
+  gamerLut, computeGamerLut, gamerNoise, gamerSum, gamerT, gamerBandOf, gamerLengthMass, gamerWeights, RADIAL_SCALE,
 } from '../../../../../../../src/makers/cosmos/galaxy/physics/dust/gamer';
 
 const P: DustFieldParams = defaultDustFieldParams(4.737963903587083);
@@ -126,4 +127,11 @@ test('ships the means of the filter as they are measured, and makes a row as gam
     table.measured().forEach((m, j) => { expect(baked.mean[b]![j]! / m).toBeCloseTo(1, 9); expect(table.lnMean[j]).toBe(Math.log(baked.mean[b]![j]!)); });
     for (const su of [0, .1, .6, 1]) { const row = gamerRow(g, su); for (const i of [0, 9, 80, 300, 600]) expect(row[i]).toBeCloseTo(Math.log(gamerG(i * i * RADIAL_SCALE, su, g)), 10); }
   }
+});
+
+test('uses exactly the calculated table for the default field', () => {
+  const packed = gamerLut(GAMER_DEFAULTS);
+  const calculated = computeGamerLut(GAMER_DEFAULTS, 2, LUT_N, 4);
+  expect(new Uint32Array(packed.buffer)).toEqual(new Uint32Array(calculated.buffer));
+  expect(Object.is(f16BitsToF32(0x8000), -0)).toBe(true);
 });

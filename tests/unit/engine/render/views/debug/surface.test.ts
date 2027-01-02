@@ -34,6 +34,7 @@ it('reads the same recipe as stuff with the supplied direction, width, date and 
   const resultOfStuff = await stuff.answer({ ...ask, address, args: ['recipe', 'granite'] });
   expect(resultOfStuff.ok).toBe(true);
   expect(result).toMatchObject({ ok: true, value: { address, moment, seed, why: placement,
+    illumination: { kind: 'not-in-yet', face: 'light' },
     recipe: resultOfStuff.ok && (resultOfStuff.value as { recipe: unknown }).recipe } });
 });
 

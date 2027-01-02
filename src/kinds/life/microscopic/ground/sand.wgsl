@@ -1,3 +1,4 @@
+// #import ../../../../core/math/integration/ray-step.wgsl
 // source: cloud/inner-zoom draw/sand.cpp, draw/grain.h; twin: sand.ts; um
 
 struct Sand {
@@ -138,7 +139,7 @@ fn walk(o: vec3f, d0: vec3f, px: f32, spread: f32, reach: f32, skip: i32) -> Met
       for (var k = 0u; k < 160u && t < end; k++) {
         let fp = max(px + spread * t, gr * 1e-7); let f = solid(o + d * t, fp);
         if (f < fp * 0.12) { if (f < 0.0 && k > 0u && fl > 0.0) { t = last + (t - last) * fl / (fl - f); } best = Met(t, g); break; }
-        last = t; fl = f; t += max(f * 0.72, fp * 0.25);
+        last = t; fl = f; t += ray_step(t, f * 0.72, fp * 0.25);
       }
     }
     let axis = select(select(2u, 1u, tm.y < tm.z), select(2u, 0u, tm.x < tm.z), tm.x < tm.y);
@@ -150,7 +151,7 @@ fn walk(o: vec3f, d0: vec3f, px: f32, spread: f32, reach: f32, skip: i32) -> Met
 }
 fn sky(d: vec3f) -> vec3f { let t = clamp(d.z, -0.2, 1.0); let c = select(mix(vec3f(0.95, 0.92, 0.9), vec3f(0.30, 0.48, 0.85), pow(max(t, 0.0), 0.45)), vec3f(0.22, 0.19, 0.15), t < 0.0); return c * 0.55 + vec3f(1.0, 0.75, 0.5) * (0.9 * pow(max(dot(d, sand.sun), 0.0), 24.0)); }
 // #import ../../../../core/physics/light/fresnel.wgsl
-fn rough(n: vec3f, s: f32) -> vec3f { let x = beside(n); let u = max(chance(), 1e-7); let a = 6.2831853 * chance(); let m = s * sqrt(-log(u)); return normalize(n + x.t * (m * cos(a)) + x.b * (m * sin(a))); }
+fn rough(n: vec3f, s: f32) -> vec3f { let x = beside(n); let q = chance(); let a = 6.2831853 * chance(); let m = s * sqrt(0.5) * normal_radius(q); return normalize(n + x.t * (m * cos(a)) + x.b * (m * sin(a))); }
 fn path(o0: vec3f, d0: vec3f, px: f32, spread: f32) -> vec3f {
   var o = o0; var d = d0; var L = vec3f(0.0); var T = vec3f(1.0); var inn = false; var g = -2;
   for (var k = 0; k < 40; k++) {
@@ -219,7 +220,7 @@ fn beam(p: vec3f, n: vec3f, view: vec3f, det: vec3f, px: f32, g: i32) -> f32 {
   var c = vec3f(0.0); if (sand.beams < 0.996) { c = filmed(cleaned(vec2i(id.xy), sand.size) * levels.x) * (1.0 - sand.beams); }
   if (sand.beams > 0.004) {
     let all = sand.size.x * sand.size.y; var s = sum[all + id.y * sand.size.x + id.x]; if (s.w == 0.0) { let q = id.xy / 4u * 4u; s = sum[all + q.y * sand.size.x + q.x]; }
-    seed = endh(mixh(mixh(0x9e3779b9u, id.x), id.y)); let a = s.x / max(s.w, 1.0) / levels.y; let dice = sqrt(-2.0 * log(max(chance(), 1e-7))) * cos(6.2831853 * chance());
+    seed = endh(mixh(mixh(0x9e3779b9u, id.x), id.y)); let a = s.x / max(s.w, 1.0) / levels.y; let dice = normal_radius(chance()) * cos(6.2831853 * chance());
     c += clamp(0.40 + (a + dice * sqrt(max(a, 0.0) / 90.0) - 1.0) * min(0.15 / levels.z, 2.2), 0.0, 1.0) * vec3f(1.0, 1.0, 0.985) * sand.beams;
   }
   textureStore(shown, id.xy, vec4f(c, 1.0));

@@ -1,4 +1,4 @@
-import { clamp } from './math';
+import { clamp } from '../../../universe/systems/air/climate/math';
 
 export const CLIMATE_ZONES = [
   'Ice',

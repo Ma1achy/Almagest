@@ -157,7 +157,7 @@ fn path_at(i: u32, t: f32) -> Seen {
   return ribbon(v, a.xy, p.xy, b.xy, id, t, h.x, press, h.y);
 }
 
-fn mark_at(m: Thing, j: u32, t: f32) -> vec2f {
+fn thing_mark_at(m: Thing, j: u32, t: f32) -> vec2f {
   let size = m.half.x / d.touch.w;
   let flat_ = clamp(m.half.y / m.half.x, 0.25, 1.0);
   let bright = m.c.w;
@@ -201,7 +201,7 @@ fn mark_at(m: Thing, j: u32, t: f32) -> vec2f {
   let t = f32(v / 2u) / (0.5 * BITS);
   let come = smoothstep(0.05, 0.12, m.c.w);
   let press = come * (0.55 + 0.5 * min(1.0, 2.0 * m.c.w)) * swell(t, 0.4, 0.08, select(0.35, 0.12, round_));
-  return ribbon(v, mark_at(m, j, t - 0.02), mark_at(m, j, t), mark_at(m, j, t + 0.02), 0u, 0.0, 1.35, press, 1.0);
+  return ribbon(v, thing_mark_at(m, j, t - 0.02), thing_mark_at(m, j, t), thing_mark_at(m, j, t + 0.02), 0u, 0.0, 1.35, press, 1.0);
 }
 
 @compute @workgroup_size(8, 8)

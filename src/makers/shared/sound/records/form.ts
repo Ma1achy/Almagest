@@ -5,13 +5,14 @@ import type { BodyShape, Numbers } from '../making';
 import { FRICTION_SOUND_SHARE } from '../wave/power';
 import { drawFour } from '../time';
 
-export interface Range { readonly value: number; readonly min: number; readonly max: number; readonly unit: string }
+export interface Range { readonly optional?: true; readonly value: number; readonly min: number; readonly max: number; readonly unit: string }
 export type FollowsCause = { readonly cause: string } & ({ readonly at: number; readonly power: number } | { readonly times: number });
 
 export interface SoundPart {
   readonly name: string;
   readonly law: LawId;
   readonly on?: SoundEventKind;
+  readonly pulse?: string;
   readonly shape?: BodyShape;
   readonly struck?: string;
   readonly striker?: string;
@@ -41,10 +42,10 @@ export function causesOf(record: SoundRecord, given: Numbers): Result<Numbers, N
     if (!range) return failed({ kind: 'no-such-cause', record: record.id, cause, has: Object.keys(record.causes) });
     if (!(value >= range.min && value <= range.max)) return failed({ kind: 'cause-outside-range', record: record.id, cause, value, min: range.min, max: range.max });
   }
-  return succeeded({ ...Object.fromEntries(Object.entries(record.causes).map(([cause, range]) => [cause, range.value])), ...given });
+  return succeeded({ ...Object.fromEntries(Object.entries(record.causes).filter(([, range]) => !range.optional).map(([cause, range]) => [cause, range.value])), ...given });
 }
 export function numbersOf(part: SoundPart, causes: Numbers): Numbers {
-  const followed = Object.entries(part.follows ?? {}).map(([name, f]) => [name, 'times' in f ? causes[f.cause]! * f.times : part.numbers[name]! * (causes[f.cause]! / f.at) ** f.power]);
+  const followed = Object.entries(part.follows ?? {}).filter(([, f]) => causes[f.cause] !== undefined).map(([name, f]) => [name, 'times' in f ? causes[f.cause]! * f.times : part.numbers[name]! * (causes[f.cause]! / f.at) ** f.power]);
   return { ...part.numbers, ...Object.fromEntries(followed) as Numbers };
 }
 

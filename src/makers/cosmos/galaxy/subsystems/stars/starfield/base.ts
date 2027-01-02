@@ -1,7 +1,8 @@
-import { BAR_Q, barPoint } from '../../../physics/stellar/bar';
+import { barPoint } from '../../../physics/stellar/bar';
+import { BAR_Q } from '../../../physics/stellar/bar.twin';
 import { maxPhysicalStarLum1e6LsunR } from '../../../scene/stellar/luminosity';
 import { SCENE_RD } from '../../../../../../core/physics/dynamics/units';
-import { SplatArchetype, SplatComponent, SplatProvenance, packPopulationBits, packSplatFlags } from '../../../types';
+import { SourceShape, GalacticComponent, SourceProvenance, packPopulationBits, packSourceFlags } from '../../../types';
 import { associationClock } from '../associations';
 import {
   barTipRadius,
@@ -15,18 +16,18 @@ import {
 import { boxMullerF32 } from '../../disc/rotation';
 import { evalDiscWarpZ, evalCorrugationZ } from '../../disc/warp';
 import { evalTngStellarPopulation } from '../../disc/features';
-import { SplatBufferWriter } from '../../writer';
+import { StellarPointWriter } from '../../writer';
 import { stellarAgeLogYears, writePoint } from './points';
 import { BASE_STAR_STRIDE, DRAW_STRIDE, baseDraws, ensureBaseStarScratch, hangsOnBirths } from './draws';
 
 export const FIRST_FIELD_STAR = 200000;
 
 export const pointMeta = Uint32Array.from({length: 32}, (_, i) =>
-  packPopulationBits(i & 1, i >> 1, SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
-    packSplatFlags({archetype: SplatArchetype.POINT_STAR})));
+  packPopulationBits(i & 1, i >> 1, SourceProvenance.PROCEDURAL_SUB_PSF_LOD,
+    packSourceFlags({archetype: SourceShape.POINT_STAR})));
 
 export function writeBaseStars(
-  writer: SplatBufferWriter, ctx: GalaxyStructureContext, births: readonly ClusterNebulaAnchor[],
+  writer: StellarPointWriter, ctx: GalaxyStructureContext, births: readonly ClusterNebulaAnchor[],
   nMade: number, nShared: number, nStars: number, resolvedStarLum1e6LsunR: number,
 ) {
   const p = ctx.params;
@@ -66,7 +67,7 @@ export function writeBaseStars(
     let w = 1.0;
     let age = 8.5;
     let logZ = 0.0;
-    let comp: number = SplatComponent.DISC;
+    let comp: number = GalacticComponent.DISC;
     let cohortBorn = false;
 
     if (u0 < haloShare) {
@@ -84,7 +85,7 @@ export function writeBaseStars(
       age = 9.82 + 0.28 * u3;
       logZ = -.25 - .4 * u1;
       w = maxPhysicalStarLum1e6LsunR(age) * relative;
-      comp = SplatComponent.HALO;
+      comp = GalacticComponent.HALO;
     } else {
       const uSub = (u0 - haloShare) / Math.max(1.0 - haloShare, 1e-5);
       const collShare = 0.45 * coll;
@@ -117,7 +118,7 @@ export function writeBaseStars(
         z = g2 * 0.024;
         logZ = -0.25;
         w = maxPhysicalStarLum1e6LsunR(age) * relative;
-        comp = SplatComponent.RING;
+        comp = GalacticComponent.RING;
       } else if (sepShare > 1e-4 && uSub < collShare + sepShare) {
         const sepSafe = Math.max(sep, 0.35);
         const mAng = ((p.mergerAngleDeg ?? 38) * Math.PI) / 180;
@@ -161,7 +162,7 @@ export function writeBaseStars(
         age = 6.8 + 1.8 * u3;
         logZ = -0.35;
         w = maxPhysicalStarLum1e6LsunR(age) * relative;
-        comp = SplatComponent.RING;
+        comp = GalacticComponent.RING;
       } else {
         let r = Math.min(radial * (ctx.potential ? SCENE_RD : 0.56), 4.4);
         let phi = 2 * Math.PI * u3;
@@ -221,15 +222,15 @@ export function writeBaseStars(
           y = Math.sin(ctx.barAngleRad) * lx + Math.cos(ctx.barAngleRad) * ly;
           r = Math.hypot(x, y);
           phi = Math.atan2(y, x);
-          comp = SplatComponent.BAR;
+          comp = GalacticComponent.BAR;
         }
 
-        if ((p.lopsidedM1 ?? 0) > 0 && comp === SplatComponent.DISC) {
+        if ((p.lopsidedM1 ?? 0) > 0 && comp === GalacticComponent.DISC) {
           r *= 1.0 + (p.lopsidedM1 ?? 0) * 0.38 * Math.tanh(r) * Math.cos(phi - 0.6);
           usedHubPos = false;
         }
 
-        if (comp !== SplatComponent.BAR && !usedHubPos) {
+        if (comp !== GalacticComponent.BAR && !usedHubPos) {
           x = r * Math.cos(phi);
           y = r * Math.sin(phi);
         }
@@ -248,10 +249,10 @@ export function writeBaseStars(
         logZ = baseZ;
         const youngGate = knotsCont * qGate * (inArm ? aPos : .012);
         const association = cohort && uHr < .58;
-        if (comp === SplatComponent.BAR) age = 9.45 + .55 * uHr;
+        if (comp === GalacticComponent.BAR) age = 9.45 + .55 * uHr;
         else if (association) { age = 6 + Math.log10(1 + cohort.ageMyr); cohortBorn = true; }
         else age = Math.min(baseAge, 8.24 + 1.72 * uHr);
-        if (association && comp !== SplatComponent.BAR) z += evalCorrugationZ(ctx, x, y);
+        if (association && comp !== GalacticComponent.BAR) z += evalCorrugationZ(ctx, x, y);
 
         if (ram > 1e-4 && age < 7.9 && r > 1.02) {
           const windDot = Math.cos(phi - ctx.ramAngleRad);
@@ -263,7 +264,7 @@ export function writeBaseStars(
           }
         }
 
-        const barGap = comp === SplatComponent.DISC ? evalBarSweptGap(ctx, x, y) : 1.0;
+        const barGap = comp === GalacticComponent.DISC ? evalBarSweptGap(ctx, x, y) : 1.0;
         w = (maxPhysicalStarLum1e6LsunR(age) * relative) * (1.0 + 0.35 * aBlend * (inArm ? 1 : 0)) * barGap;
         if (association) w *= youngGate * cohort.weight * 4;
       }

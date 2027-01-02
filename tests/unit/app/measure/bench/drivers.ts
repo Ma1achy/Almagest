@@ -4,7 +4,7 @@ import { makeEarLimiter, processEarAndLimitBlock } from '../../../../../src/engi
 import { applyPackedScene, makeMixer, mixBlock, setMixerClock, turnMixerHead } from '../../../../../src/engine/sound/mix/mixer.hot';
 import { hashString32, packSoundScene, Rows } from '../../../../../src/engine/sound/mix/protocol';
 import { sphereEarDelaysInto, sphereMagnitudesInto } from '../../../../../src/engine/sound/mix/sphere.hot';
-import { layStrip, makeStrips, readStrips, STRIP, STRIPS_HELD, STRIPS_PER_S } from '../../../../../src/engine/sound/mix/strips.hot';
+import { layStrip, makeStrips, readStrips, STRIP, STRIPS_HELD, STRIPS_PER_S } from '../../../../../src/engine/sound/mix/strips/cache.hot';
 import { addTail, configureTailFromFlat, makeTailFdn } from '../../../../../src/engine/sound/mix/tail.hot';
 import { RATE, scene, towards, way } from '../../../engine/sound/mix/ears-kit';
 
@@ -54,7 +54,7 @@ export const DRIVERS: Record<string, () => Promise<(i: number) => void> | ((i: n
       sphereMagnitudesInto(HUMAN_BODY, FAR, 0, cosines, hz, AIR, left, right);
     };
   },
-  'src/engine/sound/mix/strips.hot.ts': () => {
+  'src/engine/sound/mix/strips/cache.hot.ts': () => {
     const strips = makeStrips(1), kept = strip(), out = block();
     return i => {
       layStrip(strips, 0, 1, i % HELD_S, 0, 0, 0, kept);

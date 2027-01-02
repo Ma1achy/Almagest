@@ -12,6 +12,7 @@ import {
   LIGHT_SPEED_M_S,
   bandByName,
 } from '../../../../../src/makers/shared/light/index';
+import { worldEmitter } from '../../../../../src/makers/shared/light/adapters/emit';
 import { umOfNu, NU_MAX, NU_MIN } from '../../../../../src/core/physics/light/spectrum/domain';
 import { SUN_KG, SUN_M, SUN_K, AU } from '../../../../../src/universe/systems/record';
 import { steps, seconds } from '../../../../../src/universe/time/clock';
@@ -118,8 +119,7 @@ describe('place sources, contact eclipses, retarded dating and late light echoes
         { id: 'sun', address: sun, positionAt: [AU, 0, 0], radiusM: SUN_M },
         {
           id: 'moon',
-          address: {
-            kind: 'worlds-day-night',
+          address: worldEmitter({
             address: 'luna',
             seed: 2,
             worldMake: 'rock',
@@ -132,7 +132,7 @@ describe('place sources, contact eclipses, retarded dating and late light echoes
             starTemperatureK: SUN_K,
             starRadiusM: SUN_M,
             starDistanceM: AU,
-          },
+          }),
           positionAt: [3.7e8, 0, 0],
           radiusM: 1.85e6,
           sunDir: [1, 0, 0],

@@ -7,7 +7,7 @@ export interface SkyDisc { x: number; y: number; r: number }
 export interface SkyCut { x: number; y: number; at: number }
 export interface Share { share: Vector3; mid: [number, number] }
 
-export const STRIPS = 8, COARSE_STRIPS = 2;
+export const STRIPS = 8;
 export const SMALL_COVER = 0.3;
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));

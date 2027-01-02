@@ -10,6 +10,8 @@ export interface DustFieldParams {
   depth?: number;
   drive?: [number, number];
   flat?: boolean;
+  lanes?: boolean;
+  hand?: 1 | -1;
 }
 
 export type ShearFn = (r: number) => readonly [number, number];
@@ -19,10 +21,10 @@ export const logSpiralShear = (p: DustFieldParams): ShearFn => r => {
   return [0.5 * Math.log((r2 + c2) / c2), r2 / (r2 + c2)];
 };
 
-export function dustFrame(p: DustFieldParams, w: readonly [number, number, number], shear: ShearFn = logSpiralShear(p)) {
+export function dustFrame(p: DustFieldParams, w: readonly [number, number, number], shear: ShearFn = logSpiralShear(p), age = 1) {
   const [angle, strain] = shear(Math.hypot(w[0], w[1]));
-  const theta = angle * p.shear, g = strain * p.shear;
+  const hand = p.hand ?? 1, y = hand * w[1], theta = hand * angle * p.shear * age, g = strain * p.shear * age;
   const c = Math.cos(theta), s = Math.sin(theta);
   const stretch = Math.max(0.5 * (Math.abs(g) + Math.sqrt(4 + g * g)), p.vertical);
-  return { q: [c * w[0] - s * w[1], s * w[0] + c * w[1], w[2] * p.vertical] as const, stretch };
+  return { q: [c * w[0] - s * y, s * w[0] + c * y, w[2] * p.vertical] as const, stretch };
 }

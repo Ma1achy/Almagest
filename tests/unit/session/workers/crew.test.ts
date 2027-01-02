@@ -3,8 +3,19 @@ import { succeeded } from '../../../../src/core/result';
 import type { CrewCall, CrewReply } from '../../../../src/engine/run/jobs/crew';
 import { planetPlan } from '../../../../src/kinds/land/planet/requests';
 import { WORLDS } from '../../../../src/makers/land/planet-sites/living/record';
+import { barePage, read } from '../../../../tools/checks/rules.mjs';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.resetModules(); });
+
+it('keeps a search worker from reaching the crew worker through shared jobs', () => {
+  const files = read('.');
+  const roots = ['src/search/find/match.worker.ts'];
+  const crew = 'src/session/workers/crew.worker.ts';
+  const jobs = 'src/engine/run/jobs/index.ts';
+  expect(barePage(files, roots).files).not.toContain(crew);
+  files.set(jobs, files.get(jobs) + "\nnew Worker(new URL('../../../session/workers/crew.worker.ts', import.meta.url), { type: 'module' });");
+  expect(barePage(files, roots).files).toContain(crew);
+});
 
 it('knows in the page\'s own workers what the ground of a world with weather needs', async () => {
   const said: unknown[] = [], scope = { onmessage: undefined as ((event: { data: unknown }) => Promise<void>) | undefined, postMessage: (data: unknown) => { said.push(data); } };

@@ -36,7 +36,7 @@ it('shows the far wood of a cell part by part, what has come and what is still t
     placer.tallies = true;
     const near: NearGround = { ...ground, eyeM: ground.eyeM };
     const under = cellsRound(near, l.cellM, 3)[0]!;
-    const update = () => placer.update([only], [near], () => ({}), () => jobs, source, 7);
+    const update = () => placer.update([only], [near], () => ({}), () => jobs, source);
     const counted = () => [...index.all()].reduce((n, e) => n + (e.cell.at.join() === under.at.join() ? farWood.place!.counts!(e.item) : 0), 0);
     let clock = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => clock += 1000);

@@ -1,6 +1,4 @@
 import type { Vector3 as Triple, Quat as Quaternion } from '../../math/vec';
-import type { Matter } from './base.twin';
-export type { Matter } from './base.twin';
 
 export type Vector3 = Readonly<Triple>;
 export type Quat = Readonly<Quaternion>;
@@ -44,6 +42,7 @@ export interface Substance {
   metal?: { n: readonly number[]; k: readonly number[] };
   lossPerM?: readonly number[];
   scatterPerM?: number;
+  sheetM?: Metres;
   index: number;
   inertia: ThermalInertiaJPerM2KRootS;
   body: SolidBody;
@@ -74,6 +73,22 @@ export interface MaterialRow {
   own: readonly number[];
 }
 
+export interface Matter {
+  sub: [number, number, number, number];
+  share: [number, number, number, number];
+  n: Vector3;
+  rough: number;
+  kelvin: number;
+  shade: number;
+  open: number;
+  wet: number;
+  film: number;
+  filmUm: number;
+  thickM: number;
+  below: number;
+  lamp: [number, number];
+}
+
 export interface Cause {
   edge: number;
   own: number;
@@ -94,6 +109,15 @@ export interface PlaceFacts {
   gravity: number;
   ground: readonly number[];
   imagined: boolean;
+  iceThicknessM?: number;
+  snowCover?: number;
+  groundShares?: readonly number[];
+  wet?: number;
+  grainM?: number;
+  roughness?: number;
+  sediment?: boolean;
+  loose?: boolean;
+  deposit?: { row: number; thicknessUm: number; share: number; living: boolean };
 }
 
 export const NO_ANSWERS: Answers = { heat: 0, water: 0, wind: 0, life: 0, touch: 0, time: 0, radiation: 0 };

@@ -6,7 +6,8 @@ import { FramesNow } from '../../../../../src/engine/render/camera/flight/frames
 import { seen } from '../../../../../src/engine/run/things/items';
 import { template, greyBall } from '../../../../../src/kinds/shared/template/index';
 import { Things } from '../../../../../src/engine/run/things';
-import { outward, placed } from '../../../../../src/session/star-systems/scene';
+import { placed } from '../../../../../src/session/star-systems/scene';
+import { outward } from '../../../../../src/universe/systems/orbits/outward';
 import { SECOND, steps } from '../../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 import { periodOf } from '../../../../../src/universe/systems/record';
@@ -63,7 +64,7 @@ describe('on an ellipse', () => {
           up = each(i => now.offset[i]! / r),
           step = away(now.offset, next.offset),
           go = each(k => (next.offset[k]! - now.offset[k]!) / step);
-        expect(det(now.own)).toBeCloseTo(-1, 9);
+        expect(det(now.own)).toBeCloseTo(1, 9);
         if (keeps === 'world') { expect(dot(now.own[2], up)).toBeCloseTo(1, 9);
         expect(dot(now.own[0], go)).toBeGreaterThan(.9);
         expect(Math.abs(dot(now.own[1], go))).toBeLessThan(1e-3); }

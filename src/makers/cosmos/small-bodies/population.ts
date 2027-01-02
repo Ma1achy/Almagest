@@ -7,20 +7,14 @@ import { AU, luminosity, shortestDay, starsUnder, worldSeed, type Belt, type Bod
 import { kepler3 } from '../../../core/physics/orbits/period';
 import { balance } from '../../../universe/systems/bodies';
 import { formOf, type Form, type SmallBody } from './form';
-import { memberOrbit, type OrbitalCells } from './orbital-cells';
-import { populationNear, type Near } from './population-near';
-import { reflectsOf, STUFF, stuffOf, type Stuff } from './stuff';
+import { memberOrbit, type OrbitalCells } from './search/cells';
+import { BoundedMap } from '../../../core/memory/cache';
+import { Rails } from './search/rails';
+import { populationNear, type Near, type Search } from './search/near';
+import { reflectsOf, STUFF, stuffOf, type Stuff } from './substance';
 
-// source: Lineweaver & Norman 2010, ice pulls itself round from about 200 km of radius, rock from 250 to 300 km
-const ROCK_LIMIT_M = 2.5e5;
-const ICE_LIMIT_M = 2e5;
 const SUN_W = solarLuminosityW;
 const TAU = 2 * Math.PI;
-
-export const isSmallBody = (b: Body): boolean =>
-  (b.kind === 'dwarf' || b.kind === 'comet' || b.kind === 'moon')
-  && (b.make === 'rock' ? b.radius <= ROCK_LIMIT_M : (b.make === 'ice' || b.make === 'soot') && b.radius <= ICE_LIMIT_M)
-  && !(b.air > 50);
 
 export interface SmallBodyDescriptor {
   readonly small: SmallBody;
@@ -48,6 +42,8 @@ export function smallBodyOf(s: StarSystem, b: Body): SmallBodyDescriptor {
   descriptorCache.set(b, cached);
   return cached;
 }
+
+export const keepSmallBody = (b: Body, descriptor: SmallBodyDescriptor): void => { descriptorCache.set(b, descriptor); };
 
 export type NoSuchMember = { readonly kind: 'no-such-member'; readonly of: string; readonly index: number; readonly count: number };
 export type NoRing = { readonly kind: 'no-ring'; readonly body: string };
@@ -166,9 +162,16 @@ export function beltSummary(s: StarSystem, belt: Belt): BeltSummary {
   };
 }
 
-export function beltNear(s: StarSystem, belt: Belt, eyeM: Vector3, time: Moment, most = 64): Near<BeltMember> {
+const asSearch = (most: number | Search): Search => typeof most === 'number' ? { most } : most;
+// source: OURS, a belt of some billions of pieces has 200,000 rails of 72 bytes
+const RAIL_TABLES = 6;
+const railTables = new BoundedMap<string, Rails>(RAIL_TABLES);
+const railsOf = (s: StarSystem, about: string, cells: OrbitalCells, laid: readonly number[]): Rails =>
+  railTables.getOrMake([about, cells.count, ...laid].join(), () => new Rails(s, about, cells));
+
+export function beltNear(s: StarSystem, belt: Belt, eyeM: Vector3, time: Moment, most: number | Search = 64): Near<BeltMember> {
   const law = beltLaw(s, belt);
-  return populationNear(s, belt.about, law.cells, eyeM, time, most, index => radiusAtRank(law, index), index => memberAt(s, belt, index));
+  return populationNear(s, belt.about, law.cells, railsOf(s, belt.about, law.cells, [law.seed, belt.inner, belt.outer, belt.inc, belt.node, belt.thick]), eyeM, time, asSearch(most), index => radiusAtRank(law, index), index => memberAt(s, belt, index));
 }
 
 // source: Tiscareno and others 2006, Nature 440, 648: some 1e7 moonlets of 20 m and more in Saturn's rings; 2008, AJ 135, 1083: N(>R) as R^-5
@@ -240,10 +243,10 @@ export function ringPiecesSummary(host: Body): Result<RingPiecesSummary, NoRing>
   return succeeded({ count, largestM, totalAreaM2: count ? Math.PI * largestM * largestM * powerSum(count, 2 / RING_Q) : 0 });
 }
 
-export function ringNear(s: StarSystem, host: Body, eyeM: Vector3, time: Moment, most = 48): Result<Near<RingPiece>, NoRing> {
+export function ringNear(s: StarSystem, host: Body, eyeM: Vector3, time: Moment, most: number | Search = 48): Result<Near<RingPiece>, NoRing> {
   const law = ringLaw(host);
   if (!law.ok) return law;
   const found = law.value, seed = byName(s.spec.seed, 'place', `ring:${host.id}`);
   const cells = ringCells(found.ring, seed, found.count);
-  return succeeded(populationNear(s, host.id, cells, eyeM, time, most, index => radiusAtRank(found, index), index => pieceAt(s, host, found, seed, cells, index)));
+  return succeeded(populationNear(s, host.id, cells, railsOf(s, host.id, cells, [seed, found.ring.inner, found.ring.outer, host.tilt, host.lean, host.orbit?.inc ?? 0, host.orbit?.node ?? 0, host.orbit?.peri ?? 0]), eyeM, time, asSearch(most), index => radiusAtRank(found, index), index => pieceAt(s, host, found, seed, cells, index)));
 }

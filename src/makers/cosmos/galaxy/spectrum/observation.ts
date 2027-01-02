@@ -1,14 +1,10 @@
-import type { ObsState } from '../obs';
 import { coneBands } from '../../../../core/physics/light/filters/cones';
 import { REGISTERED_BANDS } from './bands.gen';
 import { SURVEY_PRESETS } from './survey-presets.gen';
 import { wavelengths } from './emission/stellar-spectra';
+import { bandRedshift, type BandObservation } from './observation-key';
 
-export type BandObservation = Pick<ObsState,
-  | 'bandIds' | 'bandPalette' | 'bandTint' | 'bandWavelengthsUm' | 'bandWhiteK' | 'bandWidths'
-  | 'displayGainMult' | 'distanceMpc' | 'exposureProgram' | 'filmDevice' | 'halphaNarrowbandWeight'
-  | 'look' | 'luptonQ' | 'presentMode' | 'redshiftZ' | 'showAtRest' | 'surveyPreset'
-> & Partial<Pick<ObsState, 'bandLabels'>>;
+export { bandRedshift, type BandObservation };
 
 export const bands = new Map([...REGISTERED_BANDS, ...coneBands(wavelengths)].map(b => [b.id, b as RegisteredBandInfo]));
 export interface RegisteredBandInfo {
@@ -53,8 +49,4 @@ export function resolveBandWavelengthsUm(obs: BandObservation): [number, number,
     out[c] = entry ? entry.effectiveWavelengthUm : (obs.bandWavelengthsUm[c] ?? fallbacks[c]!);
   }
   return out;
-}
-
-export function bandRedshift(obs: Pick<ObsState, 'look' | 'showAtRest' | 'redshiftZ'>): number {
-  return obs.look && obs.showAtRest ? 0 : obs.redshiftZ;
 }

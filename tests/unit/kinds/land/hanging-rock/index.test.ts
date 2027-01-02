@@ -2,13 +2,13 @@ import { valueOf } from '../../../names/value';
 import { expect, it } from 'vitest';
 import { inFrame } from '../../../../../src/core/physics/frames/stand';
 import { PAINT_UM } from '../../../../../src/makers/land/planet-sites/land/paint';
-import { onOld, TURN, there } from '../../../../../src/makers/land/planet-sites/site-place';
+import { TURN, there } from '../../../../../src/makers/land/planet-sites/site-place';
 import { EAST, NORTH, PLACE } from '../../../../../src/makers/land/terrain/landforms/scene';
 import { siteMaker } from '../../../../../src/makers/land/terrain/site';
 import { SIDE, WORDS, columnAt, columnsIn, mesh, type Column } from '../../../../../src/kinds/land/hanging-rock/index';
 
 const read = (c: Column, n: number) => { const m = mesh(c, n), f = new Float32Array(m.words.buffer), mid = [(c.i + 0.5) * SIDE, (c.j + 0.5) * SIDE, (c.low + c.high) / 2]; return { m, at: (k: number) => [0, 1, 2].map(a => f[k * WORDS + a]! + mid[a]!) as [number, number, number], count: m.words.length / WORDS }; };
-it('lies on the plane as the maker laid it', () => { for (const [own, old] of [[[1, 0, 0], EAST], [[0, 1, 0], NORTH], [[0, 0, 1], PLACE]] as const) inFrame(TURN, own).forEach((v, i) => expect(v).toBeCloseTo(onOld(old)[i]!, 9)); });
+it('lies on the plane as the maker laid it', () => { for (const [own, old] of [[[1, 0, 0], EAST], [[0, 1, 0], NORTH], [[0, 0, 1], PLACE]] as const) inFrame(TURN, own).forEach((v, i) => expect(v).toBeCloseTo(old[i]!, 9)); });
 it('stands where the old solid ends, looks out of it, and hangs over', () => {
   const r = valueOf(siteMaker('arch', PAINT_UM)).hangs!, all = valueOf(columnsIn('arch', [-48, -16, 48, 16])); let worst = 0, turned = 0, faces = 0, under = 0;
   expect(all.length).toBeGreaterThan(4);

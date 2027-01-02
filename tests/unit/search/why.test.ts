@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { FormKey } from '../../../src/engine/simulate/life/tree/form';
+import type { AnyKind, Cell } from '../../../src/engine/run/things/kind';
 
 const grown: FormKey[] = [];
 vi.mock('../../../src/engine/simulate/life/tree/form', async load => {
@@ -21,15 +22,17 @@ const { ground } = filmGround(), kinds = [tree, farWood, herb], source = placing
 const growth = growthOf(worldFor(ground.land!, ground.radiusM).living!), f = faceOf(ground.eyeM), [x, y] = growth.causes.onFace(f.face, f.u, f.v);
 
 it('grows no tree to place one, living or dead', () => {
-  let trees = 0, dead = 0;
-  for (const kind of kinds) for (const [layer, l] of kind.place!.layers.entries()) {
-    const cell = cellsRound(ground, l.cellM, l.reachM)[0];
-    if (!cell || l.applies && !l.applies(ground.land)) continue;
-    const { items } = source.jobs!.cell!.run({ kind: kind.id, whole: true, cell: { ...cell, layer }, ground: { ...ground, eyeM: [0, 0, 0] }, settings: settingsOf(kind), on: kinds.map(k => k.id) }) as { items: { data: { form?: FormKey } }[] };
-    for (const { data: { form } } of items) if (form && !form.log) { trees++; if (form.as?.snag) dead++; }
-  }
-  expect(trees).toBeGreaterThan(50);
-  expect(dead).toBeGreaterThan(0);
+  const layers = kinds.flatMap(kind => kind.place!.layers.flatMap((spec, layer) =>
+    spec.applies && !spec.applies(ground.land) ? [] : [{ kind, cells: cellsRound(ground, spec.cellM, spec.reachM).map(cell => ({ ...cell, layer })) }]));
+  const formsAt = (kind: AnyKind, cell: Cell) => {
+    const { items } = source.jobs!.cell!.run({ kind: kind.id, whole: true, cell, ground: { ...ground, eyeM: [0, 0, 0] }, settings: settingsOf(kind), on: kinds.map(k => k.id) }) as { items: { data: { form?: FormKey } }[] };
+    return items.flatMap(({ data: { form } }) => form && !form.log ? [form] : []);
+  };
+  const nearest = layers.flatMap(({ kind, cells: [cell] }) => cell ? formsAt(kind, cell) : []);
+  expect(nearest.length).toBeGreaterThan(50);
+  const snag = (form: FormKey) => !!form.as?.snag;
+  const dead = nearest.some(snag) || layers.some(({ kind, cells }) => kind === tree && cells.slice(1).some(cell => formsAt(kind, cell).some(snag)));
+  expect(dead, 'A tree cell within reach must contain a standing dead tree').toBe(true);
   expect(grown.filter(k => !k.log)).toEqual([]);
 });
 
@@ -42,10 +45,17 @@ it('says of a place what each plant lacks there, by the laws that sow it', () =>
     for (const need of ['warmth', 'water', 'slope', 'soil', 'dry ground'] as const) expect(own.needs[need], `${s.S.name} ${need}`).toBeGreaterThan(0);
   }
   const why = whyAt(growth, f.face, x, y);
-  for (const all of [why.trees, why.plants]) {
+  const stem = stems[0]!;
+  const beneath = whyAt(growth, f.face, stem.x, stem.y);
+  for (const at of [why, beneath]) for (const all of [at.trees, at.plants]) {
     expect(all.length).toBeGreaterThan(20);
-    for (const r of all) { expect(r.needs[r.least]).toBe(Math.min(...Object.values(r.needs))); expect(r.all).toBeLessThanOrEqual(r.needs[r.least]!); }
+    for (const r of all) {
+      const shares = Object.values(r.needs);
+      expect(r.needs[r.least]).toBe(Math.min(...shares));
+      expect(r.all).toBeLessThanOrEqual(r.needs[r.least]!);
+      expect(r.all).toBeCloseTo(shares.reduce((product, share) => product * share, 1), 12);
+    }
   }
-  expect(new Set(why.trees.map(t => t.least)).size).toBeGreaterThan(1);
+  expect(new Set(beneath.trees.map(t => t.least)).size).toBeGreaterThan(1);
   console.log(JSON.stringify({ ...why, trees: why.trees.slice(0, 3), plants: why.plants.slice(0, 2) }));
 });

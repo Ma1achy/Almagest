@@ -1,5 +1,5 @@
 import type { Made } from '../records/things';
-import { packNormal } from '../../../core/math/geometry/normal';
+import { packNormal, packNormalShare } from '../../../core/math/geometry/normal';
 import { f32ToF16Bits } from '../../cosmos/galaxy/types';
 import type { LaidMesh, Rows, Vector3 } from './scene';
 
@@ -187,9 +187,8 @@ export function pack(o: Corners, skied = false): Made {
     f[w] = o.p[p]!;
     f[w + 1] = o.p[p + 1]!;
     f[w + 2] = o.p[p + 2]!;
-    const way = packNormal([o.n[p]!, o.n[p + 1]!, o.n[p + 2]!]);
-    const short = (v: number) => Math.round((v << 16 >> 16) / 32767 * 2047) & 4095;
-    words[w + 3] = skied ? (short(way) | short(way >>> 16) << 12 | byte(o.s[i]!) << 24) >>> 0 : way;
+    const way = [o.n[p]!, o.n[p + 1]!, o.n[p + 2]!] as const;
+    words[w + 3] = skied ? packNormalShare(way, o.s[i]!) : packNormal(way);
     words[w + 4] = (half(o.uv[2 * i]!) | half(o.uv[2 * i + 1]!) << 16) >>> 0;
     const alpha5 = Math.round(31 * Math.min(Math.max(o.c[c + 3]!, 0), 1));
     words[w + 5] = (

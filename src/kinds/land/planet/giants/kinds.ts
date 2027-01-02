@@ -45,6 +45,8 @@ export interface Kind {
   bands: readonly Band[]; waves: readonly Wave[]; clears: readonly number[];
   eddies: readonly (readonly [number, number, number])[];
   memory: readonly [number, number]; window: number; relief: number;
+  // source: decks.py KNOWN, what condenses against the Sun's share
+  metals: number;
   depths: readonly number[]; dyes: readonly number[];
   // source: views.py (GAIN); cast in radii
   gain?: readonly [x: number, y: number, z: number]; cast: number;
@@ -64,21 +66,21 @@ const UB: Band[] = [[-90, 0, .62, .2], [-45, 0, .55, .2], [-15, 0, .42, .2], [0,
 const DEPTHS = [1.2, 4, 12, 36], DYES = [0, .5, 1.3, 2.8, 5.5], ICE = [0, .3, 1.6, 9], DARK = [0, 2.7, 5.5];
 const BARE = { flat: 0, waves: [], clears: [], memory: [2.5, .7], window: 5, relief: 0, depths: [0, 1], dyes: [0, 1], cast: 0, lives: [2, .8, .3], scale: 1 } as const;
 const KNOWN: Record<Exclude<KindName, 'losing'>, Kind> = {
-  jupiter: { name: 'jupiter', flat: .0649, airM: 27000, bands: JB, waves: [[rad(7.4), rad(2.1), 1.5e8, 10, 103 / 7e7]], clears: [1], eddies: [[1.1e6, 11, 1], [5e5, 7, .5], [2.3e5, 4, .25]], memory: [3, 1], window: 7, relief: 26, depths: DEPTHS, dyes: DYES, cast: 0 },
-  saturn: { name: 'saturn', flat: .098, airM: 59500, bands: SB, waves: [[rad(76), rad(3.2), 1.15e8, 6, 0]], clears: [0], eddies: [[9e5, 5, 1], [4e5, 3, .5]], memory: [3, 1], window: 7, relief: 30, depths: DEPTHS, dyes: DYES, gain: [1.17, 1.17, .89], cast: 0 },
-  neptune: { name: 'neptune', flat: .0171, airM: 20000, bands: NB, waves: [], clears: [], eddies: [[1.4e6, 22, .8], [6e5, 12, .4]], memory: [3, .8], window: 5, relief: 14, depths: ICE, dyes: DARK, gain: [.96, 1, 1.06], cast: .0024 },
-  hot: { name: 'hot', flat: 0, airM: 253700, bands: [[-90, .7, 0, .6], [-50, .6, 0, .7], [-25, .5, 0, .5], [0, .35, 0, .3], [25, .5, 0, .5], [50, .6, 0, .7], [90, .7, 0, .6]], waves: [], clears: [], eddies: [[6e6, 260, .3], [2.5e6, 160, .15], [1e6, 90, .07]], memory: [1.2, .5], window: 2.4, relief: 0, depths: [0, 1], dyes: [0, 1], cast: 0, lives: [.8, .35, .15], scale: 5.925,
+  jupiter: { name: 'jupiter', flat: .0649, airM: 27000, metals: 3, bands: JB, waves: [[rad(7.4), rad(2.1), 1.5e8, 10, 103 / 7e7]], clears: [1], eddies: [[1.1e6, 11, 1], [5e5, 7, .5], [2.3e5, 4, .25]], memory: [3, 1], window: 7, relief: 26, depths: DEPTHS, dyes: DYES, cast: 0 },
+  saturn: { name: 'saturn', flat: .098, airM: 59500, metals: 5, bands: SB, waves: [[rad(76), rad(3.2), 1.15e8, 6, 0]], clears: [0], eddies: [[9e5, 5, 1], [4e5, 3, .5]], memory: [3, 1], window: 7, relief: 30, depths: DEPTHS, dyes: DYES, gain: [1.17, 1.17, .89], cast: 0 },
+  neptune: { name: 'neptune', flat: .0171, airM: 20000, metals: 50, bands: NB, waves: [], clears: [], eddies: [[1.4e6, 22, .8], [6e5, 12, .4]], memory: [3, .8], window: 5, relief: 14, depths: ICE, dyes: DARK, gain: [.96, 1, 1.06], cast: .0024 },
+  hot: { name: 'hot', flat: 0, airM: 253700, metals: 3, bands: [[-90, .7, 0, .6], [-50, .6, 0, .7], [-25, .5, 0, .5], [0, .35, 0, .3], [25, .5, 0, .5], [50, .6, 0, .7], [90, .7, 0, .6]], waves: [], clears: [], eddies: [[6e6, 260, .3], [2.5e6, 160, .15], [1e6, 90, .07]], memory: [1.2, .5], window: 2.4, relief: 0, depths: [0, 1], dyes: [0, 1], cast: 0, lives: [.8, .35, .15], scale: 5.925,
     far: { cloud: [.80, .90, .93], clear: [.50, .14, .10], day: 1.37, night: .7, shift: 18, streak: .25, dayClear: .8 } },
-  veiled: { name: 'veiled', flat: 0, airM: 52800, bands: [[-90, .75, 0, .5], [-60, .5, 0, .7], [-35, .65, 0, .6], [-12, .45, 0, .4], [0, .85, 0, .3], [12, .45, 0, .4], [35, .65, 0, .6], [60, .5, 0, .7], [90, .75, 0, .5]], waves: [], clears: [], eddies: [[9e5, 14, .8], [4e5, 9, .4], [1.8e5, 5, .2]], memory: [2.5, .7], window: 5, relief: 0, depths: [0, 1], dyes: [0, 1], cast: 0, lives: [2, .8, .3], scale: 1,
+  veiled: { name: 'veiled', flat: 0, airM: 52800, metals: 100, bands: [[-90, .75, 0, .5], [-60, .5, 0, .7], [-35, .65, 0, .6], [-12, .45, 0, .4], [0, .85, 0, .3], [12, .45, 0, .4], [35, .65, 0, .6], [60, .5, 0, .7], [90, .75, 0, .5]], waves: [], clears: [], eddies: [[9e5, 14, .8], [4e5, 9, .4], [1.8e5, 5, .2]], memory: [2.5, .7], window: 5, relief: 0, depths: [0, 1], dyes: [0, 1], cast: 0, lives: [2, .8, .3], scale: 1,
     far: { cloud: [.93, .985, .985], clear: [.90, .93, .62], day: 0, night: 0, shift: 0, streak: .4, dayClear: 0 } },
-  puffy: { ...BARE, name: 'puffy', airM: 1.622e6, bands: [[-90, .6, 0, .5], [0, .55, 0, .3], [90, .6, 0, .5]], eddies: [[9e6, 200, .4], [3e6, 120, .2]], memory: [1.2, .5], window: 2.4, lives: [.8, .35, .15], scale: 9,
+  puffy: { ...BARE, name: 'puffy', airM: 1.622e6, metals: 1, bands: [[-90, .6, 0, .5], [0, .55, 0, .3], [90, .6, 0, .5]], eddies: [[9e6, 200, .4], [3e6, 120, .2]], memory: [1.2, .5], window: 2.4, lives: [.8, .35, .15], scale: 9,
     far: { cloud: [.80, .93, .96], clear: [.90, .72, .55], day: 1500 / 1346, night: 950 / 1346, shift: 12, streak: .25, dayClear: .25 } },
-  helium: { ...BARE, name: 'helium', airM: 109600, bands: [[-90, .35, 0, .4], [-40, .12, 0, .4], [0, .28, 0, .2], [40, .12, 0, .4], [90, .35, 0, .4]], eddies: [[1.3e6, 18, .8], [5e5, 10, .4]],
+  helium: { ...BARE, name: 'helium', airM: 109600, metals: 10, bands: [[-90, .35, 0, .4], [-40, .12, 0, .4], [0, .28, 0, .2], [40, .12, 0, .4], [90, .35, 0, .4]], eddies: [[1.3e6, 18, .8], [5e5, 10, .4]],
     far: { cloud: [.94, .985, .985], clear: [.975, .93, .86], day: 0, night: 0, shift: 0, streak: .10, dayClear: 0 } },
-  spinner: { ...BARE, name: 'spinner', flat: .30, airM: 18200, bands: steps(-90, 91, 3.2).map((l): Band => { const r = rad(l); return [l, Math.min(Math.max(.5 + .40 * Math.sin(r * 28 + .6) + .28 * Math.sin(r * 17 + 2) + .18 * Math.sin(r * 47), .02), 1) * Math.cos(r) ** .4, 0, .7]; }), eddies: [[9e5, 9, .9], [4e5, 6, .45], [1.8e5, 3.5, .2]], scale: 7.4 / 6,
+  spinner: { ...BARE, name: 'spinner', flat: .30, airM: 18200, metals: 3, bands: steps(-90, 91, 3.2).map((l): Band => { const r = rad(l); return [l, Math.min(Math.max(.5 + .40 * Math.sin(r * 28 + .6) + .28 * Math.sin(r * 17 + 2) + .18 * Math.sin(r * 47), .02), 1) * Math.cos(r) ** .4, 0, .7]; }), eddies: [[9e5, 9, .9], [4e5, 6, .45], [1.8e5, 3.5, .2]], scale: 7.4 / 6,
     far: { cloud: [.955, .992, .996], clear: [.62, .84, .95], day: 0, night: 0, shift: 0, streak: .12, dayClear: 0 } },
-  dwarf: { ...BARE, name: 'dwarf', flat: .06, airM: 4880, bands: steps(-90, 91, 5.5).map((l): Band => [l, .30 + .42 * Math.exp(-((l / 24) ** 2)) + .14 * Math.sin(rad(l) * 16), 0, .8]), eddies: [[1.6e6, 24, .6], [7e5, 15, .3], [3e5, 9, .15]], window: 3.8, scale: 1.75,
+  dwarf: { ...BARE, name: 'dwarf', flat: .06, airM: 4880, metals: 1, bands: steps(-90, 91, 5.5).map((l): Band => [l, .30 + .42 * Math.exp(-((l / 24) ** 2)) + .14 * Math.sin(rad(l) * 16), 0, .8]), eddies: [[1.6e6, 24, .6], [7e5, 15, .3], [3e5, 9, .15]], window: 3.8, scale: 1.75,
     far: { cloud: [.3, .3, .3], clear: [.02, .02, .02], day: 0, night: 0, shift: 0, streak: .15, dayClear: 0, own: [1180, 1750] } },
-  uranus: { name: 'uranus', flat: .0229, airM: 27700, bands: UB, waves: [], clears: [], eddies: [[1.4e6, 9, 1.5], [6e5, 5, .7]], memory: [4, 1], window: 5, relief: 20, depths: ICE, dyes: DARK, gain: [1, 1.04, 1.02], cast: 0 },
+  uranus: { name: 'uranus', flat: .0229, airM: 27700, metals: 40, bands: UB, waves: [], clears: [], eddies: [[1.4e6, 9, 1.5], [6e5, 5, .7]], memory: [4, 1], window: 5, relief: 20, depths: ICE, dyes: DARK, gain: [1, 1.04, 1.02], cast: 0 },
 };
 export const KINDS: Record<KindName, Kind> = { ...KNOWN, losing: { ...KNOWN.puffy, name: 'losing', far: { ...KNOWN.puffy.far!, clear: [.93, .80, .5], tail: true } } };

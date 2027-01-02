@@ -1,3 +1,5 @@
+import { spins, structural } from './design/fittings';
+import { durability, remnants, unkept } from '../kit/exposure';
 import { temperatureKFromFlux } from '../../../core/physics/light/stellar';
 import type { Moment } from '../../../universe/time/clock';
 import { findMaterialById } from './design/materials';
@@ -25,6 +27,11 @@ export type WorkLifecycleStage =
   | 'derelict'
   | 'breaking-up'
   | 'fallen';
+
+export function workStands(stage: WorkLifecycleStage): boolean {
+  return stage !== 'not-yet-begun' && stage !== 'fallen';
+}
+
 
 export interface WorkLifecycleSnapshot {
   readonly moment: Moment;
@@ -75,13 +82,7 @@ export function workDurabilityScales(work: SpaceWorkRecord): {
 } {
   const primaryMat = findMaterialById(work.parts[0]?.materialId ?? 'aluminium-alloy');
   const strengthFactor = primaryMat ? clampRange(Math.log10(primaryMat.workingStressPa / 1e7), 0.8, 4.2) : 1.2;
-  const envHarshness = clampRange(work.thermal.starFluxWm2 / 1361, 0.25, 4.5);
-  return {
-    sealHalfLifeYears: (14 * strengthFactor) / Math.sqrt(envHarshness),
-    powerDecayYears: 18 * strengthFactor,
-    spinHalfLifeYears: 48000 * strengthFactor,
-    breakupOnsetYears: (850 * strengthFactor * strengthFactor) / Math.sqrt(envHarshness),
-  };
+  return durability(strengthFactor, work.thermal.starFluxWm2);
 }
 
 export function evaluateWorkLifecycleAt(
@@ -119,8 +120,7 @@ export function evaluateWorkLifecycleAt(
 
   if (ageYears < work.buildDurationYears) {
     const builtShare = clampRatio(ageYears / Math.max(1e-3, work.buildDurationYears));
-    const installed = orderedParts.filter(p => p.addedAtYears <= ageYears + 1e-6);
-    const activeParts = installed.length > 0 ? installed : orderedParts.slice(0, 1);
+    const activeParts = orderedParts.filter(p => p.addedAtYears <= ageYears + 1e-6);
     let currentMassKg = 0;
     let powerW = 0;
     let heatW = 0;
@@ -129,7 +129,7 @@ export function evaluateWorkLifecycleAt(
       powerW += part.powerOutW;
       heatW += part.heatOutW;
     }
-    const spinReady = activeParts.some(p => p.kind === 'spin-ring');
+    const spinReady = activeParts.some(spins);
     return {
       moment: atMoment,
       ageYears,
@@ -206,22 +206,14 @@ export function evaluateWorkLifecycleAt(
   const currentOrbitalRadiusM = hostBodyRadiusM + currentAltitudeM;
 
   const scales = workDurabilityScales(work);
-  const pressurePa =
-    work.internalPressurePa > 0
-      ? work.internalPressurePa * Math.exp((-Math.LN2 * yearsSinceLeft) / scales.sealHalfLifeYears)
-      : 0;
-  const powerFactor = Math.exp(-yearsSinceLeft / scales.powerDecayYears);
-  const spinOmega =
-    work.spin !== undefined
-      ? work.spin.omegaRadS * Math.exp((-Math.LN2 * yearsSinceLeft) / scales.spinHalfLifeYears)
-      : 0;
+  const loss = unkept(yearsSinceLeft, scales);
+  const pressurePa = work.internalPressurePa > 0 ? work.internalPressurePa * loss.pressureShare : 0;
+  const powerFactor = loss.powerShare;
+  const spinOmega = work.spin ? work.spin.omegaRadS * loss.spinShare : 0;
 
-  if (yearsSinceLeft >= scales.breakupOnsetYears) {
-    const breakupRatio = yearsSinceLeft / scales.breakupOnsetYears;
-    const intactShare = clampRange(Math.exp(-0.35 * (breakupRatio - 1)), 0.08, 0.92);
-    const keepCount = Math.max(1, Math.round(orderedParts.length * intactShare));
-    const surviving = orderedParts.filter(p => p.kind === 'truss' || p.kind === 'spin-ring' || p.kind === 'hull' || p.kind === 'shield').slice(0, keepCount);
-    const activeParts = surviving.length > 0 ? surviving : orderedParts.slice(0, keepCount);
+  if (loss.breakupRatio >= 1) {
+    const { breakupRatio, intactShare } = loss;
+    const activeParts = remnants(orderedParts, intactShare, structural);
     let massLeftKg = 0;
     for (const part of activeParts) massLeftKg += part.massKg;
     const fragmentCount = 2 + Math.min(24, Math.floor(2.5 * Math.log1p(breakupRatio)));

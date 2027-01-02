@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
+import { USUAL_UNIVERSE } from '../../../../../src/core/random/universe';
 import { gasAt } from '../../../../../src/kinds/land/planet/giants/profile';
 import { WORLDS } from '../../../../../src/makers/land/planet-sites/living/record';
 import {
@@ -18,8 +20,24 @@ import {
   type ClimateMean,
 } from '../../../../../src/makers/land/weather';
 import { SECOND, steps } from '../../../../../src/universe/time/clock';
+import weather from '../../../../../src/session/world-fields/weather/plug';
+import { askBare } from '../../../../../src/ui/agent/serve.dev';
+import { wordsOf } from '../../../../../src/ui/verbs.mjs';
+import { sessionFor } from '../../../engine/render/frame/session';
 import { EARTH, JUPITER, MARS, TITAN, earthClimate, marsClimate, noGround } from '../../../kinds/land/weather/worlds';
 import { lonLatDir } from './dir';
+
+it('runs the advertised storm example at the epoch and reads its dated track', async () => {
+  const example = weather.verbs.find(verb => verb.name === 'storm')!.example;
+  const session = sessionFor(USUAL_UNIVERSE, defaultCamera());
+  const reply = await askBare(session, wordsOf(example)) as {
+    value: { id: string; name: string; momentTicks: string; track: readonly { momentTicks: string }[] };
+  };
+  expect(reply.value).toMatchObject({ id: 'low:N:0:1:-1', name: 'Hala', momentTicks: '0' });
+  const dates = reply.value.track.map(point => BigInt(point.momentTicks));
+  expect(dates).toHaveLength(23);
+  expect(dates.slice(1).every((date, i) => date > dates[i]!)).toBe(true);
+}, 60_000);
 
 describe('world weather: front followed for a week', () => {
   it('tracks a coherent extratropical low and its front downwind across seven days', () => {

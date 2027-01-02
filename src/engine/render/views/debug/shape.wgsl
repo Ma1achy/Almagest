@@ -11,7 +11,7 @@ struct Selection { size: vec2f, pointer: vec2f, channel: vec4f }
 @group(0) @binding(4) var<uniform> selection: Selection;
 @group(0) @binding(5) var<storage, read> normals: array<f32>;
 
-fn edgeOf(a: Point, b: Point) -> vec3f { return difference(b.high, b.low, a.high, a.low); }
+fn edgeOf(a: Point, b: Point) -> vec3f { return apart(b.high, b.low, a.high, a.low, views[space_of(a)].spare); }
 fn inView(v: View, n: vec3f) -> vec3f { return vec3f(dot(v.right, n), -dot(v.down, n), dot(v.back, n)); }
 fn faceOf(first: u32) -> vec3f {
   let a = vertices[first];
@@ -27,7 +27,7 @@ fn faceOf(first: u32) -> vec3f {
   t.first = i - i % 3u;
   t.pos = clip(p);
   t.bary[i % 3u] = 1.0;
-  let v = views[p.frame];
+  let v = views[space_of(p)];
   t.face = inView(v, faceOf(t.first));
   if selection.channel.x == SMOOTH_NORMALS {
     t.blended = inView(v, vec3f(normals[i * 3u], normals[i * 3u + 1u], normals[i * 3u + 2u]));
@@ -78,7 +78,7 @@ struct Stroke { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) n
   let a = vertices[first];
   if a.frame == 0xffffffffu { return Stroke(vec4f(2, 2, 2, 1), vec3f(0)); }
   let centre = (clip(a) + clip(vertices[first + 1u]) + clip(vertices[first + 2u])) / 3.0;
-  let v = views[a.frame];
+  let v = views[space_of(a)];
   let n = inView(v, faceOf(first));
   // source: debug key, a twelve pixel stroke when viewed edge on
   let line = vec4f(n.xy * abs(pixels()) * v.focalPx, 0.0, -n.z) * (12.0 * centre.w / v.focalPx);

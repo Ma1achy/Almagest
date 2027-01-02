@@ -8,7 +8,7 @@ import { meetingDurationSeconds, type MeetingKind, type MeetingParticipant, type
 import type { OpenGround } from '../open-ground';
 import type { MindRecord } from '../record';
 import type { MindWorld } from '../world';
-import type { SpeciesPopulation } from '../yield';
+import { slotsInGroup, type SpeciesPopulation } from '../yield';
 
 export type DeathCause = 'hunted' | 'winter' | 'sickness' | 'age' | 'change';
 export interface BirthEntry { readonly id: BeingId; readonly at: Moment; readonly mother: BeingId | null }
@@ -82,7 +82,7 @@ export function buildYearBook(world: MindWorld, populations: readonly SpeciesPop
 
   const holders: Holder[] = [];
   let drawsUsed = 0;
-  for (const pop of populations) for (let group = 0; group < pop.groupCount; group++) for (let slot = 0; slot < pop.slotsPerGroup; slot++) {
+  for (const pop of populations) for (let group = 0; group < pop.groupCount; group++) for (let slot = 0; slot < slotsInGroup(pop, group); slot++) {
     const life = lifeInSlotAtYear(seed, address, pop.record, group, slot, year);
     drawsUsed += life.drawsUsed;
     holders.push({ pop, group, slot, id: life.span.id, diedYear: life.span.diedYear });
@@ -126,7 +126,7 @@ export function buildYearBook(world: MindWorld, populations: readonly SpeciesPop
       (!fate || fate.at > end + 3n * daySteps) && (born === undefined || start > at(born + 1, 0));
   };
   const side = (h: Holder, role: MeetingParticipant['role']): MeetingParticipant => ({ speciesId: h.pop.record.id, groupIndex: h.group, slotIndex: h.slot,
-    groupSlots: h.pop.slotsPerGroup, beingId: h.id, role, yawRad: groupYawRad(world, h.pop.record.id, h.group) });
+    groupSlots: slotsInGroup(h.pop, h.group), beingId: h.id, role, yawRad: groupYawRad(world, h.pop.record.id, h.group) });
   const spanOf = (h: Holder, kind: MeetingKind, day: number, partShare: number, within: number) => {
     const parts = h.pop.record.cycle.windowsPerDay, part = Math.max(0, Math.min(parts - 1, Math.floor(partShare * parts)));
     const start = at(day, (part + within) / parts);

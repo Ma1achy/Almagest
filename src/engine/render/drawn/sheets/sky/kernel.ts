@@ -1,3 +1,5 @@
+import { multiplyMat2F32 } from '../../lines/matrix-f32';
+import type { Mat2 } from '../../lines/camera';
 // source: app23.js L878–912, skyParts (ADR 0011, 0014).
 import { cosF, randGaussF, sinF } from '../../lines/f32math';
 import { randF32 } from '../../../../../core/random/rng';
@@ -10,7 +12,7 @@ import { lensCentral, lensCounter, lensDepthK, lensImage, lensSide } from '../le
 
 export { lensImage };
 import { writeRow } from '../merger/dynvec';
-import { WarpKind } from '../marks/vectors';
+import { WarpKind } from '../marks/vector-slots';
 import {
   ARMS_FLAG,
   BG_WORDS,
@@ -285,14 +287,7 @@ export function skyDot(
   return true;
 }
 
-type M2 = [number, number, number, number];
-const mul2 = (A: M2, B: M2): M2 => [
-  f(f(A[0] * B[0]) + f(A[2] * B[1])),
-  f(f(A[1] * B[0]) + f(A[3] * B[1])),
-  f(f(A[0] * B[2]) + f(A[2] * B[3])),
-  f(f(A[1] * B[2]) + f(A[3] * B[3])),
-];
-const Rm = (c: number, s: number): M2 => [c, s, f(-s), c];
+const Rm = (c: number, s: number): Mat2 => [c, s, f(-s), c];
 
 export function orientF(
   V: ViewDesc,
@@ -300,7 +295,7 @@ export function orientF(
   size: number,
   spin: number,
   flat = 0.12,
-): M2 {
+): Mat2 {
   const nv = toViewF(V, n[0] ?? 0, n[1] ?? 0, n[2] ?? 0);
   const cosI = Math.abs(nv[2]);
   const rho = sqrt(f(f(nv[0] * nv[0]) + f(nv[1] * nv[1])));
@@ -311,9 +306,9 @@ export function orientF(
   const cphi = f(-f(f(s0 * cp) + f(c0 * sp)));
   const sphi = f(f(c0 * cp) - f(s0 * sp));
   const fl = f(size * Math.max(f(flat || 0.12), cosI));
-  let M = mul2(Rm(cphi, sphi), [size, 0, 0, fl]);
-  M = mul2(M, [nv[2] < 0 ? -1 : 1, 0, 0, 1]);
-  return mul2(M, Rm(cosF(spin), sinF(spin)));
+  let M = multiplyMat2F32(Rm(cphi, sphi), [size, 0, 0, fl]);
+  M = multiplyMat2F32(M, [nv[2] < 0 ? -1 : 1, 0, 0, 1]);
+  return multiplyMat2F32(M, Rm(cosF(spin), sinF(spin)));
 }
 
 export function galaxyRows(
@@ -321,7 +316,7 @@ export function galaxyRows(
   v: Visible,
   root = -1,
 ): {
-  m: M2;
+  m: Mat2;
   x: number;
   y: number;
   ps: number;
@@ -347,16 +342,16 @@ export function galaxyRows(
     const gam = Math.min(f(0.45), f(f(f(0.35) * f(f(1.3) * sc)) / rf));
     const cph = h ? f(-f(dy / rf)) : 0;
     const sph = h ? f(dx / rf) : 1;
-    let S = mul2(Rm(cph, sph), [f(1 + gam), 0, 0, f(1 - gam)]);
-    S = mul2(S, Rm(cph, f(-sph)));
-    M0 = mul2(S, M0);
+    let S = multiplyMat2F32(Rm(cph, sph), [f(1 + gam), 0, 0, f(1 - gam)]);
+    S = multiplyMat2F32(S, Rm(cph, f(-sph)));
+    M0 = multiplyMat2F32(S, M0);
   }
   const qx = v.qx;
   const qy = v.qy;
   const warp = X.view.lens ? (root >= 0 ? WarpKind.lensCounter : WarpKind.lens) : 0;
   const kz = X.view.lens ? lensDepthK(toViewF(V, g.w[0], g.w[1], g.w[2])[2]) : 0;
   const rows: {
-    m: M2;
+    m: Mat2;
     x: number;
     y: number;
     ps: number;
@@ -370,7 +365,7 @@ export function galaxyRows(
     for (let a = 0; a < na; a++) {
       const ang = f(f(f(TAU * a) / na));
       rows.push({
-        m: mul2(M0, Rm(cosF(ang), sinF(ang))),
+        m: multiplyMat2F32(M0, Rm(cosF(ang), sinF(ang))),
         x: qx,
         y: qy,
         ps: f(0.42),

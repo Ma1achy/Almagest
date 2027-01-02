@@ -47,6 +47,7 @@ export function starLifeOfStar(host: StarHost, how: Common): object {
     canBeginHere: can.canOriginateShelledLife,
     why: can.reasons.map(code => REASON_ENGLISH[code]),
     carbonWorld: can.quarryWorld?.id ?? null,
+    ...host.unrecordedAirWorlds?.length && { unavailableWorlds: host.unrecordedAirWorlds.map(id => ({ id, air: 'Not in yet: atmospheric composition' })) },
     hunterLives: can.hunterSurvivesOnQuarry,
     ifOneCellHasLanded: can.canHostShelledLife ? buildStageTimeline({ host, seed: host.starSeed, isHomeBalance: false }) : [],
     arrival: 'Not in yet: whether an outbreak has reached this star',

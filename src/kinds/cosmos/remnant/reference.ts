@@ -1,5 +1,5 @@
 import { erf } from '../../../core/math/integration/erf';
-import { octDecode, octEncode, octWrap } from '../../../makers/cosmos/galaxy/physics/nebular/octa';
+import { octDecode, octEncode, octWrap } from '../../../makers/cosmos/galaxy/physics/nebular/regions/octa';
 
 type V3 = readonly [number, number, number];
 export interface ShellMap { slope: number; levels: { n: number; data: Float64Array }[]; min: number; max: number }
@@ -8,7 +8,7 @@ export const SHELL_KNOTS = 24, SHELL_CLOSE = 4, SHELL_PRESS = -14;
 export const SHELL_LEAN = 1.05;
 export interface ShellSide { ha: number; o3: number; t: number; sd: number; knots: number; fetches: number }
 
-// source: kinds/cosmos/remnant/build.wgsl rb_solid and rb_tent
+// source: engine/render/volume/nebulae/shaders/sheet-build.wgsl rb_solid and rb_tent
 const solid = (i: number, j: number, n: number) => {
   const x = 2 * (i + 0.5) / n - 1, y = 2 * (j + 0.5) / n - 1, z = 1 - Math.abs(x) - Math.abs(y);
   const a = z >= 0 ? x : 1 - Math.abs(y), b = z >= 0 ? y : 1 - Math.abs(x);

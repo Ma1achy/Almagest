@@ -1,3 +1,4 @@
+import { succeeded, unhandled, type Fault, type Result } from '../../../core/result';
 import { jointRows } from './rows';
 import {
   type MotionLevel,
@@ -16,15 +17,18 @@ import {
 import type { GaitState } from '../../../makers/shared/motion/gait';
 import { type WheelContactState, placeTrunk } from './trunk';
 import type { CompiledBody, EnvironmentSpec } from '../../../makers/shared/motion/record';
-import { smoothStep, vSub, qMul, qConj, qEulerZyx, vAdd, qTurn, vScale, qUnit, mix, clamp, dsin, TAU, dpow, PI, dcos, type Quat, wanderAt, qSlerp } from '../../../makers/shared/motion/det';
+import { smoothStep, vSub, qMul, qConj, qEulerZyx, vAdd, qTurn, vScale, qUnit, mix, clamp, datan2, dsin, TAU, dpow, PI, dcos, type Quat, qSlerp } from '../../../makers/shared/motion/det';
 import { type MotionWay, evaluateWayAt } from '../../../makers/shared/motion/way';
-import { type Moment, phase, rate } from '../../../universe/time/clock';
+import { type Moment, phase, rate, seconds } from '../../../universe/time/clock';
+import { gazeAnglesRadAt } from './alive';
+import { toU64 } from './spring';
 import type { Ground } from './footholds';
 import { windOver, sharedPhase, IDLE_BEAT_S, wingRate } from './rhythm';
 import { JOINT_WORDS, setJoint } from '../../run/things/joints';
 import { jointLimitMarginRad, clampRotationToLimits, solveChainIk, solveLookChain } from './ik';
 import { rootAccelerations, solveSwingChain } from './swing';
-import { swimWave } from '../../../makers/shared/motion/law.twin';
+import { swimWave, vogelWindPush } from '../../../makers/shared/motion/law.twin';
+import { windFeltByOscillator } from '../../../makers/shared/motion/wind';
 
 export interface MotionPose {
   bodyId: string;
@@ -78,6 +82,20 @@ export function poseBodyAt(
   t: Moment,
   options: PoseOptions = {},
 ): MotionPose {
+  const heightM = env.groundHeightM;
+  const ground: Ground<never> = (xM, yM) => succeeded(heightM ? heightM(xM, yM) : 0);
+  const pose = poseBodyOn(body, way, env, t, ground, options);
+  return pose.ok ? pose.value : unhandled(pose.error);
+}
+
+export function poseBodyOn<E extends Fault>(
+  body: CompiledBody,
+  way: MotionWay,
+  env: EnvironmentSpec,
+  t: Moment,
+  heightAt: Ground<E>,
+  options: PoseOptions = {},
+): Result<MotionPose, E> {
   const { record } = body;
   const g = Math.max(0.05, env.gravityMps2);
   const seed = env.seed ?? 1;
@@ -89,22 +107,83 @@ export function poseBodyAt(
 
   const level = choice.level;
   let groundSamples = 0;
-  const heightM = env.groundHeightM;
-  const ground: Ground = (xM, yM) => { groundSamples++; return heightM ? heightM(xM, yM) : 0; };
+  const ground: Ground<E> = (xM, yM) => { groundSamples++; return heightAt(xM, yM); };
   const waySample = evaluateWayAt(way, body, g, t);
   const wind = options.wind ?? windOver(env, body);
   const unifiedPhase = sharedPhase(body, env, g, wind, waySample, t);
   const reasons: string[] = [];
-  const placement = placeTrunk({ way, body, ground, gravityMps2: g, seed, moment: t }, waySample, level !== 'mark');
+  const placed = placeTrunk({ way, body, ground, gravityMps2: g, seed, moment: t }, waySample, level !== 'mark');
+
+  if (!placed.ok) return placed;
+  const placement = placed.value;
 
   if (level === 'mark') {
-    const root = body.joints[0]!, { worldPosM, worldRot, gait } = placement;
+    const root = body.joints[0]!, { worldPosM, gait } = placement;
+    let worldRot = placement.worldRot;
+    let markModes = 0;
+    const swayChains = body.record.grounded && wind.speedMps > 0.05
+      ? record.chains.filter((c): c is Extract<typeof c, { role: 'swing' }> => c.role === 'swing' && (c.kind === 'bough' || c.kind === 'rope'))
+      : [];
+    if (swayChains.length > 0) {
+      const primaryChain = swayChains[0]!;
+      const { modulusPa, densityKgM3 } = record.material;
+      const airDensityKgM3 = env.airDensityKgM3 ?? 1.225;
+      let peakWave = wind.waves[0];
+      let peakAmp = -1;
+      for (const w of wind.waves) {
+        const amp = Math.hypot(w.amplitudeMps[0], w.amplitudeMps[1]);
+        if (amp > peakAmp) { peakAmp = amp; peakWave = w; }
+      }
+      const dominantWind = peakWave ? { ...wind, waves: [peakWave] } : wind;
+      let bendPerPush = 0;
+      let naturalHz = 1.5;
+      let damp = record.material.dampingRatio;
+      if (primaryChain.kind === 'rope') {
+        const idxs = primaryChain.joints.map(id => body.indexById.get(id)!);
+        const totalLenM = Math.max(0.2, idxs.reduce((s, idx) => s + body.joints[idx]!.record.lengthM, 0));
+        const r0 = body.joints[idxs[0]!]!.record.radiusM;
+        naturalHz = primaryChain.naturalHz ?? (2.404826 / (2 * TAU)) * Math.sqrt(g / totalLenM);
+        damp = primaryChain.dampingRatio ?? 0.15;
+        bendPerPush = (0.5 * airDensityKgM3 * 1.1 * 2 * r0) / Math.max(1e-6, densityKgM3 * PI * r0 * r0 * g);
+      } else {
+        let sumChainBend = 0;
+        let minHz = Infinity;
+        for (const ch of swayChains) {
+          const idxs = ch.joints.map(id => body.indexById.get(id)!);
+          const totalLenM = Math.max(0.2, idxs.reduce((s, idx) => s + body.joints[idx]!.record.lengthM, 0));
+          const r0 = body.joints[idxs[0]!]!.record.radiusM;
+          // source: Blevins 1979, Formulas for Natural Frequency and Mode Shape, table 8-1: fundamental cantilevered rod mode.
+          const hz = ch.naturalHz ?? (0.5596 * 0.5 * r0 * Math.sqrt(modulusPa / densityKgM3)) / (totalLenM * totalLenM);
+          if (hz < minHz) { minHz = hz; damp = ch.dampingRatio ?? record.material.dampingRatio; }
+          const areaM2 = ch.windAreaM2 ?? idxs.reduce((s, idx) => s + 2 * body.joints[idx]!.record.radiusM * body.joints[idx]!.record.lengthM, 0);
+          const forcePerPushN = 0.5 * airDensityKgM3 * areaM2;
+          let beyondM = totalLenM;
+          let chBend = 0;
+          for (const idx of idxs) {
+            const j = body.joints[idx]!.record;
+            chBend += (forcePerPushN * 0.5 * beyondM * j.lengthM) / Math.max(1e-6, modulusPa * 0.25 * PI * j.radiusM ** 4);
+            beyondM -= j.lengthM;
+          }
+          sumChainBend += chBend;
+        }
+        naturalHz = Number.isFinite(minHz) ? minHz : 1.5;
+        bendPerPush = (0.2 * sumChainBend) / swayChains.length;
+      }
+      const felt = windFeltByOscillator(dominantWind, worldPosM, t, naturalHz, damp);
+      const push = vogelWindPush(felt);
+      const maxTiltRad = Math.min(0.18, (0.35 * choice.errorM) / Math.max(0.5, body.heightM));
+      const pitchRad = clamp(push[0]! * bendPerPush, -maxTiltRad, maxTiltRad);
+      const rollRad = clamp(-push[1]! * bendPerPush, -maxTiltRad, maxTiltRad);
+      const tilt = clampRotationToLimits(qEulerZyx(0, pitchRad, rollRad), root.record.limitsRad);
+      worldRot = qUnit(qMul(worldRot, tilt));
+      markModes = 1;
+    }
     const engineJoints = new Float32Array(body.joints.length * JOINT_WORDS);
     for (let i = 0; i < body.joints.length; i++) setJoint(engineJoints, i, worldRot, root.restWorldM, vSub(worldPosM, root.restWorldM), 1);
     const localRot = qMul(qConj(qEulerZyx(waySample.yawRad, 0, 0)), worldRot);
     reasons.push(`level 'mark' (error <= ${choice.errorM.toFixed(3)} m), phase ${unifiedPhase.toFixed(4)}`);
     if (body.legs.length) reasons.push(gaitReason(body, gait, g));
-    return {
+    return succeeded({
       bodyId: record.id,
       level,
       errorM: choice.errorM,
@@ -131,9 +210,9 @@ export function poseBodyAt(
       targets: [],
       unreached: [],
       swingBounds: [],
-      cost: { jointsSolved: 1, ikIterations: 0, groundSamples, oscillatorModes: 0, windowSteps: 0, bytes: engineJoints.byteLength },
+      cost: { jointsSolved: 1, ikIterations: 0, groundSamples, oscillatorModes: markModes, windowSteps: 0, bytes: engineJoints.byteLength },
       reasons,
-    };
+    });
   }
 
   const nJoints = body.joints.length;
@@ -298,10 +377,35 @@ export function poseBodyAt(
 
         const saccadePeriod = Math.max(0.8, chain.meanSaccadeS ?? 3.0);
         const range = chain.rangeRad ?? 0.7;
-        const idleYaw = range * 0.45 * wanderAt(t, saccadePeriod, seed, `motion.gaze-y-${chain.id}`);
-        const idlePitch = range * 0.2 * wanderAt(t, saccadePeriod, seed, `motion.gaze-p-${chain.id}`) + 0.55 * waySample.grazeShare;
+        const [gazeYaw, gazePitch] = gazeAnglesRadAt(seconds(t), saccadePeriod, range * 0.55, toU64(seed ^ (firstIdx * 97 + 13)));
+        const idleYaw = gazeYaw * (1 - 0.75 * waySample.grazeShare);
+        const idleBasePitch = gazePitch * (1 - 0.75 * waySample.grazeShare);
 
-        const { localRotations: rots, offRad } = solveLookChain(body, jIndices, headOrigin, parentRot, lookTarget, [idleYaw, idlePitch]);
+        let rots: [number, number, number, number][];
+        let offRad = 0;
+        if (!lookTarget && waySample.grazeShare > 1e-4 && jIndices.length >= 2) {
+          const neckIndices = jIndices.slice(0, -1);
+          const headIdx = jIndices[jIndices.length - 1]!;
+          const neckPitchRad = idleBasePitch + 1.44 * waySample.grazeShare;
+          const neckSol = solveLookChain(body, neckIndices, headOrigin, parentRot, undefined, [idleYaw * 0.7, neckPitchRad], waySample.grazeShare);
+          let curWorldRot: [number, number, number, number] = [parentRot[0], parentRot[1], parentRot[2], parentRot[3]];
+          for (let k = 0; k < neckIndices.length; k++) {
+            curWorldRot = qUnit(qMul(curWorldRot, neckSol.localRotations[k]!));
+          }
+          const snoutWorld = qTurn(body.joints[headIdx]!.restDirWorld, curWorldRot);
+          const rootFwd = qTurn([1, 0, 0], parentRot);
+          const fwdDot = snoutWorld[0] * rootFwd[0] + snoutWorld[1] * rootFwd[1];
+          const snoutPitchDown = -datan2(snoutWorld[2], fwdDot);
+          const wantSnoutPitch = mix(snoutPitchDown, 1.24, waySample.grazeShare);
+          const headDeltaPitch = wantSnoutPitch - snoutPitchDown;
+          const headRot = clampRotationToLimits(qEulerZyx(idleYaw * 0.3, headDeltaPitch, 0), body.joints[headIdx]!.record.limitsRad);
+          rots = [...neckSol.localRotations, headRot];
+        } else {
+          const grazePitchRad = 1.25 * waySample.grazeShare;
+          const solved = solveLookChain(body, jIndices, headOrigin, parentRot, lookTarget, [idleYaw, idleBasePitch + grazePitchRad], waySample.grazeShare);
+          rots = solved.localRotations;
+          offRad = solved.offRad;
+        }
         for (let k = 0; k < jIndices.length; k++) {
           const restQ = localRots[jIndices[k]!]!;
           localRots[jIndices[k]!] = clampRotationToLimits(qSlerp(restQ, rots[k]!, secondaryWeight), body.joints[jIndices[k]!]!.record.limitsRad);
@@ -361,7 +465,7 @@ export function poseBodyAt(
     reasons.push(`bounded oscillator window (${windowSteps} grid steps of 1/32 s): omitted history <= ${(worstBound * 1000).toFixed(4)} mm`);
   }
 
-  return {
+  return succeeded({
     bodyId: record.id,
     level,
     errorM: choice.errorM,
@@ -387,5 +491,5 @@ export function poseBodyAt(
       bytes: engineJoints.byteLength,
     },
     reasons,
-  };
+  });
 }

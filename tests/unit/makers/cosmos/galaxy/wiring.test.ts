@@ -9,13 +9,14 @@ import { abundanceMatch, spiralHaloMass } from '../../../../../src/makers/cosmos
 import { swingTanPitch } from '../../../../../src/makers/cosmos/galaxy/physics/potential';
 import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../../../../../src/core/physics/dynamics/units';
 import { ALL_SCENARIOS } from '../../../../../src/makers/cosmos/galaxy/presets/index';
-import { defaultParams, generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { defaultParams, makeGalaxyPopulation } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { buildGalaxyScene } from '../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
 import { evalLocalGalaxyDensity3D } from '../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
 import {
   buildGalaxyStructureContext as build, evalSpiralKinematics,
 } from '../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../../src/makers/cosmos/galaxy/types';
+import { stellarComponentModel } from '../../../../../src/makers/cosmos/galaxy/scene/stellar/places';
+import { componentSamples } from './scene/stellar/samples';
 
 
 vi.mock('../../../../../src/makers/cosmos/galaxy/physics/galaxy-model', async importOriginal => ({
@@ -74,7 +75,7 @@ it('uses the same frequency tables after transfer to the LOD worker', () => {
 });
 
 it.each([1300, 1301])('places the x2, inner and R1/R2 rings at bar resonances for seed %i', seed => {
-  const scene = generateProceduralSplats({ ...PRESETS.barred, seed, nRings: 2, ringR: 3.5 });
+  const scene = makeGalaxyPopulation({ ...PRESETS.barred, seed, nRings: 2, ringR: 3.5 });
   const c = scene.structureCtx;
   const m = c.potential!;
   const { inner, outer, x2 } = c.rings!;
@@ -83,16 +84,14 @@ it.each([1300, 1301])('places the x2, inner and R1/R2 rings at bar resonances fo
   expect(inner * m.kpcPerUnit).toBeCloseTo(m.resonances.cr[0]!, 10);
   expect(outer * m.kpcPerUnit).toBeCloseTo(m.resonances.olr[0]!, 10);
 
-  const f = scene.splats, words = new Uint32Array(f.buffer, f.byteOffset, f.length);
+  const model = stellarComponentModel(c);
   const co = Math.cos(c.barAngleRad), si = Math.sin(c.barAngleRad);
   const radii: number[][] = [[], []];
-  for (let o = 0; o < f.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
-    const id = words[o + Word.seed_id]!;
-    if (id < 300000 || id >= 400000) continue;
-    const a = co * f[o]! + si * f[o + 1]!, b = co * f[o + 1]! - si * f[o]!;
-    const olr = id % 3 === 2;
-    const q = olr ? 0.82 : 0.88;
-    radii[Number(olr)]!.push(olr && seed % 2 === 0 ? Math.hypot(a / q, b) : Math.hypot(a, b / q));
+  for (const { x, y } of componentSamples(model, 'ring', c.params.nStellar)) {
+    const a = co * x + si * y, b = co * y - si * x;
+    const atOuterRing = Math.hypot(x, y) > (inner + outer) / 2;
+    const q = atOuterRing ? 0.82 : 1 - 0.12 * c.wBar;
+    radii[Number(atOuterRing)]!.push(Math.hypot(a, b / q));
   }
   radii.forEach((rs, i) => {
     expect(rs.length).toBeGreaterThan(10);
@@ -125,7 +124,11 @@ it('derives each progenitor from its share of light and retains the primary fram
   const models = galaxies.map(g => build(g.spec.params, false));
   expect(models).toHaveLength(2);
   expect(models[0]!.units).not.toEqual(models[1]!.units);
-  expect(generateProceduralSplats(p).structureCtx.units).toEqual(models[0]!.units);
+  const generated = makeGalaxyPopulation(p);
+  expect(generated.structureCtx.units).toEqual(models[0]!.units);
+  expect(generated.galaxies?.map(({ ctx }) => ctx.units)).toEqual(models.map(ctx => ctx.units));
+  expect(models.every(ctx => ctx.gas === null)).toBe(true);
+  expect(generated.galaxies?.[0]?.ctx.gas).toBeTruthy();
 });
 
 it('keeps every preset finite and preserves the GZ2 winding constraint', () => {

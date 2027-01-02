@@ -46,12 +46,18 @@ export function displayLine(band: string, z: number) {
 
 function nebularTable(lineWeight: (restUm: number) => number, contWeights: Float64Array) {
   if (studyLines) { const sum = studyLines.reduce((s, [um, share]) => s + share * lineWeight(um), 0); return LINE_SHARE.map((row, iz) => row.map((_, ia) => (HA_E[iz]?.[ia] ?? 0) * sum)); }
+  const weights = new Map<number, number>();
+  const weightAt = (um: number) => {
+    let weight = weights.get(um);
+    if (weight === undefined) weights.set(um, weight = lineWeight(um));
+    return weight;
+  };
   return LINE_SHARE.map((row, iz) => row.map((lines, ia) => {
     let cont = 0;
     const spec = NEB_CONT[iz]![ia]!;
     for (let l = 0; l < contWeights.length; l++) cont += spec[l]! * contWeights[l]!;
     let line = 0;
-    lines.forEach(([um, share], i) => { if (!nebularGroup || inGroup[i] === nebularGroup) line += share * lineWeight(um); });
+    lines.forEach(([um, share], i) => { if (!nebularGroup || inGroup[i] === nebularGroup) line += share * weightAt(um); });
     return (!nebularGroup && raw.grids.log10_age_yr[ia]! <= NEB_MAX_LOG_AGE ? cont : 0) + (HA_E[iz]?.[ia] ?? 0) * line;
   }));
 }
@@ -76,10 +82,10 @@ export function interpBandZ(
   const band = bands.get(bandId);
   if (!band) broken('Unknown filter ' + bandId);
   if (fspsOnly && raw.bands[bandId]) return bakedBandZ(raw.bands[bandId]!, redshiftZ);
-  const w = bandGridWeights(band, redshiftZ), out = integrateSed(w, bandGrainOptics(bandId, redshiftZ)?.k ??
-    band.weights.reduce((k, [i, weight]) => k + weight * attenuationKLambda(SED_TABLE.scrubber.wavelength_um[i]! / (1 + redshiftZ)), 0));
-  if (!fspsOnly) out.sn = nebularTable((um) => lineFilterWeight(bandId, um, redshiftZ), w);
-  return out;
+  const w = bandGridWeights(band, redshiftZ);
+  return integrateSed(w, bandGrainOptics(bandId, redshiftZ)?.k ??
+    band.weights.reduce((k, [i, weight]) => k + weight * attenuationKLambda(SED_TABLE.scrubber.wavelength_um[i]! / (1 + redshiftZ)), 0),
+  fspsOnly ? undefined : um => lineFilterWeight(bandId, um, redshiftZ));
 }
 
 function bakedBandZ(b: BakedBandEntry, redshiftZ: number) {
@@ -154,11 +160,11 @@ export function customTables(obs: BandObservation, c: number) {
   return b && !tableBand(obs, b, c) ? anyBandTables(b) : scrubberBandTables(obs.bandWavelengthsUm[c] ?? 0.55, obs.redshiftZ);
 }
 
-export function integrateSed(w: Float64Array, kExt: number) {
+export function integrateSed(w: Float64Array, kExt: number, lineWeight: (restUm: number) => number = gridLineWeight(w)) {
   const dot3 = (cube: number[][][]) => weightedGrid(w, cube);
   return {
     sc: dot3(SED_TABLE.scrubber.star_cont),
-    sn: nebularTable(gridLineWeight(w), w),
+    sn: nebularTable(lineWeight, w),
     dd: dot3(SED_TABLE.scrubber.dust_diff),
     dp: dot3(SED_TABLE.scrubber.dust_pdr),
     glow: RED_GLOW_SED.reduce((t, v, l) => t + v * (w[l] ?? 0), 0),

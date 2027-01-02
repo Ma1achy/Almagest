@@ -3,7 +3,7 @@ import { SECOND, words, type Moment } from '../../../../universe/time/clock';
 import { floorDiv } from './grid';
 import { byName } from '../../../../core/random/chain';
 import { streamOf } from '../../../../core/stream/index';
-import type { PlaceHappening, PlaceWay } from '../faces';
+import type { DrinkingPlace, PlaceHappening, PlaceWay } from '../faces';
 import {
   TAU_RAD,
   addVec3,
@@ -21,7 +21,8 @@ import type { MindActivity, MindRecord } from '../record';
 import type { MindChange } from '../memory/store';
 import type { MindWorld } from '../world';
 import { groupHomeOf, groupYawRad, slotMapKey, type YearBook } from './year-book';
-import type { SpeciesPopulation } from '../yield';
+import { slotsInGroup, type SpeciesPopulation } from '../yield';
+import { drinkingPlaceOf } from './drinking';
 
 const GRAZE_CREEP_MPS = 0.045;
 
@@ -39,6 +40,7 @@ export interface GroupWindowPlan {
   readonly travelDurationS: number;
   readonly creepVelocityMps: Vec3M;
   readonly stayActivity: MindActivity;
+  readonly waterStop?: DrinkingPlace;
   readonly reason: string;
   readonly meeting: ScheduledMeeting | null;
   readonly meetingSide: 'A' | 'B' | null;
@@ -188,7 +190,7 @@ function windowEndPlaceM(
   groupCount: number,
   windowNumber: bigint,
   yearBook: YearBook,
-): { anchorM: Vec3M; endM: Vec3M; stayActivity: MindActivity; reason: string; meetingHit: { meeting: ScheduledMeeting; side: 'A' | 'B' } | null } {
+): { anchorM: Vec3M; endM: Vec3M; stayActivity: MindActivity; waterStop?: DrinkingPlace; reason: string; meetingHit: { meeting: ScheduledMeeting; side: 'A' | 'B' } | null } {
   const { grid, climate } = world, parts = record.cycle.windowsPerDay;
   const windowStart = grid.windowStart(windowNumber, parts), windowEnd = grid.windowStart(windowNumber + 1n, parts);
   const meetingHit = findMeetingForGroup(yearBook, record.id, groupIndex, windowStart, windowEnd);
@@ -272,6 +274,15 @@ function windowEndPlaceM(
     };
   }
 
+  if (record.body.medium === 'ground' && !dangerHappening && world.ground.face.drinkingPlaces) {
+    const activeParts = Array.from({ length: parts }, (_, part) => part).filter(part => isWindowActivePart(record, part));
+    const waterStop = drinkingPlaceOf(world.ground, home, midMoment, changes, partInDay, activeParts, record.needs.waterShare);
+    if (waterStop) {
+      const pointM = world.ground.on(...waterStop.bankM);
+      return { anchorM: pointM, endM: pointM, stayActivity: 'rest', waterStop, reason: `drinking at ${waterStop.name}`, meetingHit: null };
+    }
+  }
+
   const { pointM, whySuffix } = pickScoredAnchorM(
     world, record, groupIndex, groupCount, windowNumber, changes, happenings, false,
   );
@@ -332,7 +343,8 @@ export function buildGroupWindowPlan(
   windowNumber: bigint,
   bookOf: (time: Moment) => YearBook,
 ): GroupWindowPlan {
-  const { record, groupCount, slotsPerGroup } = pop;
+  const { record, groupCount } = pop;
+  const slotsPerGroup = slotsInGroup(pop, groupIndex);
   const { seed: regionSeed, grid, ground, store } = world;
   const parts = record.cycle.windowsPerDay;
   const start = grid.windowStart(windowNumber, parts);
@@ -383,6 +395,7 @@ export function buildGroupWindowPlan(
     travelDurationS: walkDurationS,
     creepVelocityMps,
     stayActivity: curr.stayActivity,
+    ...curr.waterStop && { waterStop: curr.waterStop },
     reason: curr.reason,
     meeting: curr.meetingHit?.meeting ?? null,
     meetingSide: curr.meetingHit?.side ?? null,

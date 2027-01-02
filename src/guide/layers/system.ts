@@ -2,9 +2,8 @@ import { astronomicalUnitM, solarRadiusM } from '../../core/physics/constants';
 import { orbitalPeriodS } from '../../core/physics/orbits/period';
 import { child, uniform, type Name } from '../../universe/census/chance';
 import { log, pow } from '../../core/math/det';
-import type { System, World } from '../shapes';
+import { derivedWorldState, isSolidWorld, type System, type World } from '../shapes';
 import { fact, type Fact, type Guide, type Page, VERSION } from '../record';
-import { solid, stateOf } from '../standin/world';
 
 type Gigayears = number;
 
@@ -42,7 +41,7 @@ export function systemGuide(o: SystemInput): Guide {
   });
   const year = (w: World) => 365.25 * Math.sqrt(w.far ** 3 / Math.max(0.05, main.mass)), rank = (v: (w: World) => number, w: World) => s.worlds.filter(q => v(q) > v(w)).length;
   s.worlds.forEach((w, i) => {
-    const st = stateOf(w, s.suns, o.age), f: Fact[] = [], days = year(w), name = o.names[i]!.name, ground = solid(st), pid = `${id}/p${i + 1}`;
+    const st = derivedWorldState(w, s.suns, o.age), f: Fact[] = [], days = year(w), name = o.names[i]!.name, ground = isSolidWorld(st), pid = `${id}/p${i + 1}`;
     f.push(fact('size', { earths: w.radius }, off(w.radius, 2, 6), 'scale'));
     f.push(fact('place', { nth: ORDER[i]!, n: count, last: i === count - 1 && count > 1 ? 1 : 0 }, 0.12));
     if (count > 2) { if (rank(q => q.radius, w) === 0) f.push(fact('largest', { n: count }, 0.45)); else if (rank(q => -q.radius, w) === 0) f.push(fact('smallest', { n: count }, 0.45)); if (rank(q => -q.kelvin, w) === 0) f.push(fact('coldest', { c: st.t }, 0.4, 'infrared')); }
@@ -69,7 +68,7 @@ export function systemGuide(o: SystemInput): Guide {
       pages.push({ id: `${pid}/r`, layer: 'system', kind: 'rings', group: 'Rings and belts', name: `Rings of ${name}`, truth: 'made', facts: [fact('ring-owner', { world: name }, 0.3), fact('ring-round', { hours }, 0.5, 'motion', { key: 'too-close', v: {} }), fact('ring-wide', { km: 2 * R / 1000 * 1.15 }, 0.4, 'measure')], rule: { across: 0.12 }, moment: { doing: 'edge-on', say: 'seen edge-on' }, hints: ['A line of light where there should be none.'], size: 2.3 * R, seed: child(w.name, 9001) });
     }
     w.moons.forEach((m, j) => {
-      const R = m.far * 1e6, moonDays = orbitalPeriodS(R, 3.986e14 * w.mass) / 86400, q = stateOf(m, s.suns, o.age, { days: moonDays, au: w.far }), wide = 2 * w.radius * EARTH_R / R * DEG, g: Fact[] = [];
+      const R = m.far * 1e6, moonDays = orbitalPeriodS(R, 3.986e14 * w.mass) / 86400, q = derivedWorldState(m, s.suns, o.age, { days: moonDays, au: w.far }), wide = 2 * w.radius * EARTH_R / R * DEG, g: Fact[] = [];
       g.push(fact('moon-of', { world: name, n: w.moons.length, nth: ORDER[j]! }, 0.15)); g.push(fact('moon-size', { km: 2 * m.radius * 6371, share: m.radius / w.radius }, off(m.radius, 0.2, 6), 'scale'));
       g.push(fact('moon-round', { days: moonDays, hours: moonDays * 24 }, off(moonDays, 4, 20), 'motion')); g.push(fact('same-face', { world: name }, 0.25, 'motion', j ? undefined : { key: 'near-tide', v: { world: name } }));
       g.push(fact('world-in-sky', { world: name, times: wide / 0.533, deg: wide }, off(wide, 4, 8), 'near')); g.push(fact('warmth', { c: q.t }, off(m.kelvin, 150, 4), 'infrared')); g.push(fact('pull', { g: q.g }, off(q.g, 1.2, 8), 'measure'));

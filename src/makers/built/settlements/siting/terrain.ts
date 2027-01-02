@@ -1,3 +1,5 @@
+import { hypot } from '../../../../core/math/det';
+import { succeeded, unhandled, type Fault, type Result } from '../../../../core/result';
 import { clampUnit, distance2M, type Kelvin, type LocalPoint2, type Metres, type Ratio } from '../units';
 import {
   MinHeap,
@@ -19,6 +21,19 @@ export interface SurfaceQuery {
   readonly windDirRad?: number;
 }
 
+export interface RegionCellReading {
+  readonly elevationM: Metres;
+  readonly sea: boolean;
+  readonly depthM: Metres;
+  readonly freshWater: boolean;
+  readonly wellDepthM?: Metres;
+  readonly fertility: Ratio;
+  readonly ore?: Ratio;
+  readonly wood?: Ratio;
+  readonly temperatureK: Kelvin;
+  readonly rainMYr: number;
+}
+
 export interface RiverStream {
   readonly id: string;
   readonly points: readonly LocalPoint2[];
@@ -29,6 +44,10 @@ export interface RiverStream {
 }
 
 export interface RegionGrid {
+  nearestSurfaceWater(point: LocalPoint2): { at: LocalPoint2; elevationM: Metres } | undefined;
+  pointM(index: number): LocalPoint2;
+  elevationAtM(eastM: Metres, northM: Metres): Metres;
+  drainsTo(from: LocalPoint2, to: LocalPoint2, steps: number): boolean;
   readonly seed: number;
   readonly size: number;
   readonly halfExtentM: Metres;
@@ -42,6 +61,7 @@ export interface RegionGrid {
   readonly slopeRatio: Float32Array;
   readonly gradEast: Float32Array;
   readonly gradNorth: Float32Array;
+  readonly wellDepthM: Float32Array;
   readonly distToFreshWaterM: Float32Array;
   readonly distToSeaM: Float32Array;
   readonly soilWorth: Float32Array;
@@ -89,16 +109,45 @@ export function buildRegionGrid(
   seed: number,
   options: { readonly size?: number; readonly halfExtentM?: Metres } = {},
 ): RegionGrid {
+  const rows = readRegionGrid<never>((eastM, northM) => {
+    const elevationM = surface.elevationM(eastM, northM);
+    const depthM = surface.waterDepthM(eastM, northM);
+    const sea = depthM > 0.1;
+    return succeeded({
+      elevationM, sea, depthM, freshWater: !sea && surface.hasFreshWater(eastM, northM),
+      fertility: sea ? 0 : surface.soilFertility(eastM, northM),
+      ore: surface.oreDensity?.(eastM, northM), wood: surface.woodDensity?.(eastM, northM),
+      temperatureK: surface.temperatureK(eastM, northM), rainMYr: surface.rainMYr(eastM, northM),
+    });
+  }, seed, options, surface.windDirRad);
+  const built = finishSurvey(rows);
+  return built.ok ? built.value : unhandled(built.error);
+}
+
+export function finishSurvey<T>(rows: Generator<void, T>): T {
+  let row = rows.next();
+  while (!row.done) row = rows.next();
+  return row.value;
+}
+
+export function* readRegionGrid<E extends Fault>(
+  at: (eastM: Metres, northM: Metres, cellM: Metres) => Result<RegionCellReading, E>,
+  seed: number,
+  options: { readonly size?: number; readonly halfExtentM?: Metres },
+  windDirRad = 0,
+): Generator<void, Result<RegionGrid, E>> {
   const size = options.size ?? 96;
   const halfExtentM = options.halfExtentM ?? 9600;
   const stepM = (2 * halfExtentM) / size;
   const total = size * size;
 
   const elevationM = new Float32Array(total);
+  const seaDepthM = new Float32Array(total);
   const filledElevationM = new Float32Array(total);
   const flowDownIndex = new Int32Array(total).fill(-1);
   const drainageKm2 = new Float32Array(total);
   const isSea = new Uint8Array(total);
+  const wellDepthM = new Float32Array(total).fill(Infinity);
   const isFresh = new Uint8Array(total);
   const heightOverWaterM = new Float32Array(total);
   const slopeRatio = new Float32Array(total);
@@ -114,22 +163,31 @@ export function buildRegionGrid(
 
   let tempSum = 0;
   let rainSum = 0;
+  const unknown = new Set<'ore' | 'wood'>();
 
   for (let iy = 0; iy < size; iy++) {
+    yield;
     const northM = (iy + 0.5) * stepM - halfExtentM;
     for (let ix = 0; ix < size; ix++) {
       const eastM = (ix + 0.5) * stepM - halfExtentM;
       const idx = iy * size + ix;
-      const elev = surface.elevationM(eastM, northM);
-      const depth = surface.waterDepthM(eastM, northM);
-      elevationM[idx] = elev;
-      if (elev <= 0 || depth > 0.1) isSea[idx] = 1;
-      else if (surface.hasFreshWater(eastM, northM)) isFresh[idx] = 1;
-      soilWorth[idx] = isSea[idx] ? 0 : clampUnit(surface.soilFertility(eastM, northM));
-      oreWorth[idx] = isSea[idx] ? 0 : clampUnit(surface.oreDensity?.(eastM, northM) ?? 0);
-      woodWorth[idx] = isSea[idx] ? 0 : clampUnit(surface.woodDensity?.(eastM, northM) ?? 0);
-      tempSum += surface.temperatureK(eastM, northM);
-      rainSum += surface.rainMYr(eastM, northM);
+      const read = at(eastM, northM, stepM);
+      if (!read.ok) return read;
+      const cell = read.value;
+      elevationM[idx] = cell.elevationM;
+      if (cell.sea) {
+        isSea[idx] = 1;
+        seaDepthM[idx] = cell.depthM;
+      }
+      else if (cell.freshWater) isFresh[idx] = 1;
+      else if (cell.wellDepthM !== undefined) wellDepthM[idx] = cell.wellDepthM;
+      if (cell.ore === undefined) unknown.add('ore');
+      if (cell.wood === undefined) unknown.add('wood');
+      soilWorth[idx] = cell.sea ? 0 : clampUnit(cell.fertility);
+      oreWorth[idx] = cell.sea ? 0 : clampUnit(cell.ore ?? 0);
+      woodWorth[idx] = cell.sea ? 0 : clampUnit(cell.wood ?? 0);
+      tempSum += cell.temperatureK;
+      rainSum += cell.rainMYr;
     }
   }
 
@@ -170,7 +228,7 @@ export function buildRegionGrid(
       const idx = iy * size + ix;
       gradEast[idx] = (elevationM[idx + 1]! - elevationM[idx - 1]!) / (2 * stepM);
       gradNorth[idx] = (elevationM[idx + size]! - elevationM[idx - size]!) / (2 * stepM);
-      slopeRatio[idx] = Math.hypot(gradEast[idx]!, gradNorth[idx]!);
+      slopeRatio[idx] = hypot(gradEast[idx]!, gradNorth[idx]!);
       if (isSea[idx]) {
         flowDownIndex[idx] = -1;
         continue;
@@ -202,7 +260,7 @@ export function buildRegionGrid(
   const seaSeedCells: number[] = [];
   for (let i = 0; i < total; i++) {
     if (isSea[i]) seaSeedCells.push(i);
-    else if (isFresh[i]) freshSeedCells.push(i);
+    else if (isFresh[i] || Number.isFinite(wellDepthM[i])) freshSeedCells.push(i);
   }
   const distToFreshWaterM = multiSourceDistance(freshSeedCells, size, stepM);
   const distToSeaM = multiSourceDistance(seaSeedCells, size, stepM);
@@ -241,6 +299,7 @@ export function buildRegionGrid(
     stepM,
     elevationM,
     isSea,
+    seaDepthM,
     slopeRatio,
     distToSeaM,
     distToFreshWaterM,
@@ -248,7 +307,26 @@ export function buildRegionGrid(
     harbourWorth,
   );
 
-  return {
+  return succeeded<RegionGrid>({
+    nearestSurfaceWater(point) {
+      let closest = Infinity;
+      let intake: { at: LocalPoint2; elevationM: Metres } | undefined;
+      for (const cell of freshSeedCells) {
+        if (!isFresh[cell]) continue;
+        const at = this.pointM(cell);
+        const distanceM = distance2M(point, at);
+        if (distanceM >= closest) continue;
+        closest = distanceM;
+        intake = { at, elevationM: elevationM[cell]! };
+      }
+      return intake;
+    },
+    pointM(index) { return gridPointOf(this, index); },
+    elevationAtM(eastM, northM) { return sampleGridField(this, this.elevationM, eastM, northM); },
+    drainsTo(from, to, steps) {
+      const target = gridCellOf(this, ...to);
+      return traceDownhillPath(this, gridCellOf(this, ...from), steps).some(step => step.cell === target);
+    },
     seed,
     size,
     halfExtentM,
@@ -262,6 +340,7 @@ export function buildRegionGrid(
     slopeRatio,
     gradEast,
     gradNorth,
+    wellDepthM,
     distToFreshWaterM,
     distToSeaM,
     soilWorth,
@@ -272,11 +351,11 @@ export function buildRegionGrid(
     defenceWorth,
     streams,
     streamWidthAtCellM,
-    unknown: [...surface.oreDensity ? [] : ['ore' as const], ...surface.woodDensity ? [] : ['wood' as const]],
+    unknown: [...unknown],
     meanTemperatureK: tempSum / total,
     meanRainMYr: rainSum / total,
-    windDirRad: surface.windDirRad ?? 0,
-  };
+    windDirRad,
+  });
 }
 
 export function traceDownhillPath(

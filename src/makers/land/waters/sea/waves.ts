@@ -10,10 +10,11 @@ import {
   waveShape,
   type GasOverLiquid,
   type SwellTrain,
+  type WaveShape,
   type WaveState,
 } from '../light/spectrum';
 import { evaluateSwash, evaluateWaveFoam, stockdonSetupAndSwashM } from './swash';
-import { buildWaveModes, evaluate3DLatticeModes } from './wave-modes';
+import { buildWaveModes, evaluate3DLatticeModes, latticeSizeM as latticeOf, swellsOverBed, windOverBed, type WaveMode } from './wave-modes';
 
 export type WaveLodLevel = 'orbit' | 'groups' | 'waves';
 export type BreakerKind = 'none' | 'spilling' | 'plunging' | 'surging';
@@ -45,6 +46,7 @@ export interface WaveQueryInput {
 export interface WaveReading {
   readonly lod: WaveLodLevel;
   readonly heightM: number;
+  readonly oscillationM: number;
   readonly setupM: number;
   readonly swashDepthM: number;
   readonly horizontalEastM: number;
@@ -68,10 +70,18 @@ export interface WaveReading {
   readonly breakingShare: number;
   readonly breakerKind: BreakerKind;
   readonly iribarrenNumber: number;
+  readonly windMS: readonly [east: number, north: number];
+  readonly meanFoamShare: number;
+  readonly washFoamShare: number;
+  readonly washFreshShare: number;
   readonly foamShare: number;
   readonly freshFoamShare: number;
   readonly bubblePlumeShare: number;
   readonly shoreWetnessShare: number;
+  readonly modes: readonly WaveMode[];
+  readonly windSea: { readonly shape: WaveShape; readonly share: number; readonly directionRad: number };
+  readonly swells: readonly SwellTrain[];
+  readonly seed: number;
 }
 
 // source: src/makers/land/sea/rust/src/tiles.rs, foam.rs, shore.rs and coast/sea.rs
@@ -132,6 +142,7 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
     return {
       lod: 'orbit',
       heightM: 0,
+      oscillationM: 0,
       setupM: 0,
       swashDepthM: 0,
       horizontalEastM: 0,
@@ -155,10 +166,18 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
       breakingShare: 0,
       breakerKind: 'none',
       iribarrenNumber: 0,
+      windMS: [input.windEastMS, input.windNorthMS],
+      meanFoamShare: 0,
+      washFoamShare: 0,
+      washFreshShare: 0,
       foamShare: 0,
       freshFoamShare: 0,
       bubblePlumeShare: 0,
       shoreWetnessShare: 0,
+      modes: [],
+      windSea: { shape: deepShape, share: 0, directionRad: windDirRad },
+      swells: [],
+      seed: input.seed,
     };
   }
 
@@ -199,6 +218,7 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
   const refractionBlend = gradNorm > 5e-4 ? smooth(0.8 * peakWavelengthM, 0.08 * peakWavelengthM, Math.max(effectiveDepthM, 0)) : 0;
 
   const built = buildWaveModes({
+    seed: input.seed,
     deepState,
     localShape,
     swells: input.swells,
@@ -221,7 +241,7 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
     baseUnresolvedSlopeVar: (tailBand.slopeVariance + lowBand.slopeVariance) * calmSq * envSq,
   });
 
-  const latticeSizeM = clamp(Math.round(input.radiusM / 2048), 250, 4096);
+  const latticeSizeM = latticeOf(input.radiusM);
   const evalNow = built.modes.length > 0
     ? evaluate3DLatticeModes(worldPosM, latticeSizeM, east, north, input.seed, built.modes, at, true)
     : { heightM: 0, dispEastM: 0, dispNorthM: 0, slopeEast: 0, slopeNorth: 0, stretchEE: 0, stretchNN: 0, stretchEN: 0 };
@@ -272,6 +292,7 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
     depthBreakingEnvelope,
     effectiveDepthM,
     breakerDepthM,
+    footprintM,
     combinedDeepHsM,
     beachSlope,
     peakWavelengthM,
@@ -296,7 +317,12 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
 
   return {
     lod,
+    modes: built.modes,
+    windSea: { shape: localShape, share: calmSq * envSq, directionRad: windOverBed(windDirRad, shoreAngleRad, refractionBlend) },
+    swells: swellsOverBed(input.swells, input.iceCoverShare, depthBreakingEnvelope, localDepthForSpectrumM, shoreAngleRad, refractionBlend),
+    seed: input.seed,
     heightM,
+    oscillationM: oscHeightM,
     setupM,
     swashDepthM: swash.swashDepthM,
     horizontalEastM: evalNow.dispEastM * depthBreakingEnvelope,
@@ -320,6 +346,10 @@ export function waterWavesAt(dir: Vector3, input: WaveQueryInput, at: Moment): W
     breakingShare: foam.breakingShare,
     breakerKind: foam.breakerKind,
     iribarrenNumber: foam.iribarrenNumber,
+    windMS: [input.windEastMS, input.windNorthMS],
+    meanFoamShare: foam.meanFoamShare,
+    washFoamShare: swash.swashFoamShare,
+    washFreshShare: swash.swashFreshShare,
     foamShare: foam.foamShare,
     freshFoamShare: foam.freshFoamShare,
     bubblePlumeShare: foam.bubblePlumeShare,

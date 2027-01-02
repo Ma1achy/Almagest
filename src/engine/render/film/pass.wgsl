@@ -56,7 +56,7 @@ fn meterTime(stops: f32, longest: f32) -> f32 {
 struct FilmState {
   dirty: atomic<u32>,
   measured: vec3f,
-  bins: array<atomic<u32>,128>,
+  bins: array<atomic<u32>,192>,
 }
 @group(0) @binding(9) var<storage,read_write> state: FilmState;
 @group(0) @binding(10) var<storage,read_write> dispatch: array<vec4u,21>;
@@ -73,9 +73,13 @@ fn compare_scene(@builtin(global_invocation_id) gid: vec3u) {
 }
 
 const METER_FROM = -24.;
-var<workgroup> group_bins: array<atomic<u32>,128>;
-var<workgroup> sh_counts: array<u32,128>;
+var<workgroup> group_bins: array<atomic<u32>,192>;
+var<workgroup> sh_counts: array<u32,192>;
 fn meter_ev(i: f32) -> f32 { return METER_FROM+i; }
+fn metric_place(i: u32, rank: f32) -> f32 {
+  let all = 255.*max(1.,f32(sh_counts[i]));
+  return spread_place(f32(sh_counts[64u+i])/all,f32(sh_counts[128u+i])/all,rank,1.);
+}
 fn bin_light(i: u32) -> f32 { return METER_FROM+f32(i)-1.+f32(sh_counts[64u+i])/(255.*max(1.,f32(sh_counts[i]))); }
 
 @compute @workgroup_size(256)
@@ -104,17 +108,21 @@ fn meter_tiles(@builtin(local_invocation_index) lane: u32,
       let blockWeight = u32(round(scale*weight));
       if (blockWeight==0u) { continue; }
       let v = light/weight;
-      let records = vec3f(dot(cfg[1021].xyz,v),dot(cfg[1022].xyz,v),dot(cfg[1023].xyz,v));
+      let hasMatrix = dot(cfg[1021].xyz,cfg[1021].xyz)+dot(cfg[1022].xyz,cfg[1022].xyz)+dot(cfg[1023].xyz,cfg[1023].xyz)>0.;
+      let records = select(v,vec3f(dot(cfg[1021].xyz,v),dot(cfg[1022].xyz,v),dot(cfg[1023].xyz,v)),hasMatrix);
       let seen = select(records,v,cfg[10].x>0.)*cfg[1].x+cfg[1].y*cfg[15].rgb;
       let lum = max(dot(seen,vec3f(0.21,0.72,0.07)),.5*max(seen.r,max(seen.g,seen.b)));
       let at = clamp(log2(max(1e-15,lum))-METER_FROM,-1.,62.999);
       let bin = u32(max(0.,1.+floor(at)));
       atomicAdd(&group_bins[bin],blockWeight);
-      if (bin>0u) { atomicAdd(&group_bins[64u+bin],u32(round(255.*fract(at)*f32(blockWeight)))); }
+      if (bin>0u) {
+        atomicAdd(&group_bins[64u+bin],u32(round(255.*fract(at)*f32(blockWeight))));
+        atomicAdd(&group_bins[128u+bin],u32(round(255.*fract(at)*fract(at)*f32(blockWeight))));
+      }
     }
   }
   workgroupBarrier();
-  if (lane<128u) {
+  if (lane<192u) {
     let n = atomicLoad(&group_bins[lane]);
     if (n>0u) { atomicAdd(&state.bins[lane],n); }
   }
@@ -218,10 +226,13 @@ fn subject_light(mean: f32) -> vec2f {
 @compute @workgroup_size(256)
 fn meter(@builtin(local_invocation_index) lane: u32) {
   let changed = atomicLoad(&state.dirty)!=0u;
-  if (lane<128u) { sh_counts[lane] = atomicExchange(&state.bins[lane],0u); }
+  if (lane<192u) { sh_counts[lane] = atomicExchange(&state.bins[lane],0u); }
   workgroupBarrier();
   if (lane==0u) {
+    var lit = 0u;
     if (changed) {
+      for (var i=1u; i<64u; i++) { lit |= sh_counts[i]; }
+      if (lit>0u || !(exposure.x>0.)) {
       var metered = light_reading(false);
       var sun = 1.;
       if (cfg[470].x==0.) { let subject = subject_light(max(metered.x,mean_light())); metered.x = subject.x; sun = subject.y; }
@@ -230,11 +241,13 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
       if (cfg[470].x==2.) { log_ = metered.x; }
       if (cfg[470].x==3.) { log_ = max(metered.x,held+1.5); }
       state.measured = vec3f(log_,0.,0.);
+      }
     }
     let measuredEV = state.measured.x+log2(100./cfg[4].w);
     var ev = measuredEV;
+    const NO_READING = 1e30;
     let previous = exposure.z;
-    if (cfg[470].y<1. && (bitcast<u32>(previous)&0x7fffffffu)<0x7f800000u) {
+    if (cfg[470].y<1. && previous<NO_READING) {
       ev = mix(previous,measuredEV,cfg[470].y);
     }
     let set_ = programmed(ev);
@@ -251,7 +264,8 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     dispatch[3] = vec4u(select(0u,negativeGrid.x,update),negativeGrid.y,1u,0u);
     let drift = (1.0-cfg[2].w)*t*15.04/206265.0*cfg[1].z/cfg[0].z;
     dispatch[4] = vec4u(select(0u,(u32(size().y)+63u)/64u,update && drift>0.009),1u,1u,0u);
-    exposure = vec4f(f,t,ev,status);
+    let storedEv = select(ev,NO_READING,changed && lit==0u && !(exposure.x>0.));
+    exposure = vec4f(f,t,storedEv,status);
     var pixels = vec2u(size());
     for (var i=5u;i<21u;i++) {
       let groups = (pixels+7u)/8u;

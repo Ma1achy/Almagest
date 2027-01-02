@@ -70,7 +70,7 @@ function checkAirRetention(s: StarSystem, b: Body): string | null {
 }
 
 function checkRiversUphill(s: StarSystem, b: Body): { checked: boolean; uphill: number; worstRiseM: number } {
-  const { planet } = surfaceOf(s, b);
+  const { planet } = surfaceOf(s, b, 0n);
   if (!planet || !wet(planet)) return { checked: false, uphill: 0, worstRiseM: 0 };
   const g = globe({ ...planet, tectonics: undefined }, b.radius);
   let uphill = 0, worstRiseM = 0;

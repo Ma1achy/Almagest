@@ -121,6 +121,11 @@ export class PicturesPage {
       return null;
     }
     const decoded = await decodePng(marked.value);
+    if (!decoded) {
+      this.host.sound('no');
+      this.host.tell('The captured picture could not be read', 'amber');
+      return null;
+    }
     const place = addressFromSave(save);
     const added = this.host.album.add({
       name: name?.trim() || save.name || place,
@@ -129,8 +134,8 @@ export class PicturesPage {
       moment: String(save.moment),
       date: dateCaption(save.moment),
       changesCount: save.changes.length + save.tiles.length,
-      widthPx: decoded?.width ?? 1,
-      heightPx: decoded?.height ?? 1,
+      widthPx: decoded.width,
+      heightPx: decoded.height,
       whenMs: this.host.nowMs(),
       link: link.value,
       pngBase64: encodeBase64(marked.value),

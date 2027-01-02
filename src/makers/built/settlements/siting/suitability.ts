@@ -1,3 +1,4 @@
+import { pow } from '../../../../core/math/det';
 import { draw } from '../../../../core/random/chain';
 import type { PeopleBaseRecord } from '../records';
 import { gridPointOf, type RegionGrid } from './terrain';
@@ -32,7 +33,6 @@ export interface CandidateCore {
   readonly elevationM: Metres;
   readonly suitability: SiteSuitability;
   readonly foundedYear: Years;
-  readonly abandonedYear: Years | null;
   readonly hinterlandHa: Hectares;
   readonly arableHa: Hectares;
   readonly pastureHa: Hectares;
@@ -46,7 +46,7 @@ export function evaluateSiteSuitability(
   cellIndex: number,
   people: PeopleBaseRecord,
 ): SiteSuitability {
-  if (grid.isSea[cellIndex]) {
+  if (grid.isSea[cellIndex] || !Number.isFinite(grid.distToFreshWaterM[cellIndex])) {
     return { water: 0, dry: 0, food: 0, harbour: 0, defence: 0, ore: 0, crossing: 0, level: 0, total: 0 };
   }
   const water = smoothStep(1800, 180, grid.distToFreshWaterM[cellIndex]!);
@@ -118,7 +118,8 @@ export function selectRegionCores(
   const claimRadiusCells = Math.max(4, Math.round((minSpacingM * 1.15) / grid.stepM));
   const cores: CandidateCore[] = [];
 
-  for (let slot = 0; slot < maxSites; slot++) {
+  while (cores.length < maxSites) {
+    const slot = cores.length;
     let bestCell = -1;
     let bestScore = 0;
     for (let k = 0; k < dryCandidates.length; k++) {
@@ -140,12 +141,13 @@ export function selectRegionCores(
       }
     }
     if (bestCell < 0) break;
+    scores[bestCell] = 0;
 
     const centre = gridPointOf(grid, bestCell);
     const suit = suitabilityByCell[bestCell]!;
     const cx = bestCell % grid.size;
     const cy = (bestCell / grid.size) | 0;
-    let hinterlandHa = 0;
+    const claimed: number[] = [];
     let arableHa = 0;
     let pastureHa = 0;
     let woodHa = 0;
@@ -159,8 +161,7 @@ export function selectRegionCores(
         if (dx * dx + dy * dy > claimRadiusCells * claimRadiusCells) continue;
         const nIdx = ny * grid.size + nx;
         if (grid.isSea[nIdx] || ownerByCell[nIdx]! >= 0) continue;
-        ownerByCell[nIdx] = slot;
-        hinterlandHa += cellHa;
+        claimed.push(nIdx);
         const soil = grid.soilWorth[nIdx]!;
         const slope = grid.slopeRatio[nIdx]!;
         const wood = grid.woodWorth[nIdx]!;
@@ -169,22 +170,20 @@ export function selectRegionCores(
         } else if (wood >= 0.35) {
           woodHa += cellHa;
         } else {
-          pastureHa += cellHa * 0.6;
+          pastureHa += cellHa * soil;
         }
       }
     }
 
+    const isHarbour = suit.harbour >= 0.32;
+    if (!isHarbour && arableHa + pastureHa === 0) continue;
+    for (const cell of claimed) ownerByCell[cell] = slot;
+
     const foundedYear =
       slot === 0
         ? 0
-        : Math.round(35 + 480 * Math.pow(slot / Math.max(1, maxSites), 0.85) + 45 * draw(regionSeed, 'sites.founded', slot));
-    const isHarbour = suit.harbour >= 0.32;
+        : Math.round(35 + 480 * pow(slot / Math.max(1, maxSites), 0.85) + 45 * draw(regionSeed, 'sites.founded', slot));
     const isMining = suit.ore >= 0.45;
-    const abandonedChance =
-      slot >= 2 && (isMining || suit.food < 0.35) && draw(regionSeed, 'sites.abandon.pick', slot) < 0.22;
-    const abandonedYear = abandonedChance
-      ? foundedYear + Math.round(140 + 420 * draw(regionSeed, 'sites.abandon.span', slot))
-      : null;
 
     cores.push({
       index: slot,
@@ -193,9 +192,8 @@ export function selectRegionCores(
       elevationM: grid.elevationM[bestCell]!,
       suitability: suit,
       foundedYear,
-      abandonedYear,
-      hinterlandHa,
-      arableHa: Math.max(cellHa, arableHa),
+      hinterlandHa: cellHa * claimed.length,
+      arableHa,
       pastureHa,
       woodHa,
       isHarbour,

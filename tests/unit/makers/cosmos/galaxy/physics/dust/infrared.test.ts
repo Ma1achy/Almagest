@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import lib from './ir-reference.wgsl?raw';
 import dustIr from '../../../../../../../src/makers/cosmos/galaxy/physics/data/light/dust-ir.json';
-import { DUST_IR_Q_PAH, DUST_MASS_PER_H, dustIrBandTable, dustIrEmit3 } from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/fields';
+import { DUST_IR_Q_PAH, DUST_MASS_PER_H, dustIrBandTable, dustIrEmit3 } from '../../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/fields';
 
 describe('dust IR field', () => {
   it('emits exactly the absorbed power at every node', () => {

@@ -119,7 +119,7 @@ export function gasGives(
     }
     // source: Case B recombination & forbidden metal lines scaled to emission measure, Storey & Hummer 1995.
     // source: Osterbrock & Ferland 2006: alpha_B(8000 K) ~ 3.1e-13 cm^3/s, ~45% H-alpha + metal cooling.
-    const hAlphaWatts = WATTS_PER_ERG_S * 1.37e-12 * 3.1e-13 * nE * nH * volumeCm3;
+    const hAlphaWatts = WATTS_PER_ERG_S * (r.hAlphaErgPerS ?? 1.37e-12 * 3.1e-13 * nE * nH * volumeCm3);
     const nebLines: readonly [string, number, number][] = [
       ['H-alpha 656.3 nm', 0.65628, 1.0],
       ['H-beta 486.1 nm', 0.48613, 0.35],

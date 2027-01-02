@@ -1,4 +1,7 @@
 import { Mesh, Rand } from '../kit';
+import { BoundedMap } from '../../../../core/memory/cache';
+import { holdingCover } from '../growth/cover';
+import { simpler } from '../growth/simpler';
 import { Palette, type Look, type Paint } from './palette';
 import { PLANTS, mats } from './plants';
 import './index';
@@ -6,11 +9,32 @@ import './litter';
 import './hang';
 import './hill';
 
-export const FORMS = 3, FAR = [8, 4, 2, 1] as const;
-export function made(name: string, form: number, far: number, look: Look = {}): { mesh: Mesh; paints: Palette } {
-  const mesh = new Mesh(), paints = new Palette();
-  PLANTS[name]!(mesh, new Rand(form * 101 + name.length), mats(paints, look), far);
+// source: OURS, how far the outline of a leaf may be off at each level, each some two fifths of the one before
+export const FORMS = 3, THIN = 8, OFF_M = [0.005, 0.002, 0] as const;
+interface Grown { readonly mesh: Mesh; readonly paints: Palette }
+const PLAIN: Look = {};
+// source: OURS, the forms of one plant after another, each held against its full growth
+const whole = new BoundedMap<string, Grown>(2 * FORMS);
+function grow(name: string, form: number, thin: number, look: Look, paints = new Palette()): Grown {
+  const mesh = new Mesh();
+  PLANTS[name]!(mesh, new Rand(form * 101 + name.length), mats(paints, look), thin);
   return { mesh, paints };
+}
+function full(name: string, form: number, look: Look): Grown {
+  if (look !== PLAIN) return grow(name, form, 1, look);
+  const key = name + '/' + form;
+  let grown = whole.get(key);
+  if (!grown) whole.set(key, grown = grow(name, form, 1, look));
+  return grown;
+}
+export function made(name: string, form: number, far: number, look: Look = PLAIN): Grown {
+  if (far <= 1) return full(name, form, look);
+  const near = full(name, form, look), { mesh, paints } = grow(name, form, far, look, near.paints.copy());
+  return { mesh: holdingCover(mesh, near.mesh), paints };
+}
+export function simplified(name: string, form: number, offM: number): Grown {
+  const { mesh, paints } = full(name, form, PLAIN);
+  return { mesh: simpler(mesh, offM), paints };
 }
 export interface Slot { name: string; paint: Paint; tint: readonly [number, number, number] | null; area: number; high: number }
 export const evenly = (c: readonly number[]) => { const y = (c[0]! + c[1]! + c[2]!) / 3 || 1; return c.map(x => x / y) as [number, number, number]; };

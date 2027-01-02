@@ -302,7 +302,7 @@ export class GpuContext {
       mark('built');
       if (this.reducedFeatures) this.downgrade('Optional GPU features disabled after device request failed.');
       if (this.smaller && !this.unsaid) this.unsaid = 'The picture is smaller after a graphics fault. Settings, Video: Try full size.';
-      if (lease.tier) this.downgrade(`${this.reason || 'Graphics limits'} — reduced splat budget, tile cache and resolution (level ${lease.tier}).`);
+      if (lease.tier) this.downgrade(`${this.reason || 'Graphics limits'} — reduced point budget, tile cache and resolution (level ${lease.tier}).`);
       this.onChange();
     } catch (error) {
       if (this.lease === lease) this.fail(error);

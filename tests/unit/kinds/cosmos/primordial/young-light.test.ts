@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import sed from '../../../../../src/generated/default_sed_v2.json';
 import { findScenario } from '../../../helpers/presets';
-import { generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { PRESETS } from '../../../helpers/presets';
 import { ABSORBED_SHARE, absorbedRate, HA_PER_PHOTON, IONISING_PER_SFR } from '../../../../../src/makers/cosmos/galaxy/physics/gas/light/ionisation';
 import { galaxyInput, lightPerFormed, youngPlace } from '../../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
@@ -40,9 +40,9 @@ it('has the young light per mass of a published population', () => {
 });
 
 it.each([['milky_way'], ['real_m31'], ['barred']])('gives %s the H alpha of its star formation rate', id => {
-  const p = findScenario(id)!.params, ctx = generateProceduralSplats(p).structureCtx, gas = galaxyInput(p).phases!;
+  const p = findScenario(id)!.params, ctx = makeGalaxyPopulation(p).structureCtx, gas = galaxyInput(p).phases!;
   // Kennicutt & Evans 2012: 1.86e41 erg/s per Msun/yr when hydrogen takes every ionising photon. Dust in the
-  // regions takes the rest, by the laws of makers/cosmos/galaxy/physics/nebular/leaks.ts: brighter regions lose more, so it hangs a little on the clusters drawn.
+  // regions takes the rest, by the laws of makers/cosmos/galaxy/physics/nebular/regions/leaks.ts: brighter regions lose more, so it hangs a little on the clusters drawn.
   const sfr = gas.mH2 / gas.depletion, h = ctx.hii!, bright = h.clusters.reduce((a, c) => a + c.q, 0);
   expect((bright + h.smoothQ) / (IONISING_PER_SFR * sfr)).toBeCloseTo(1, 4); expect(h.q / (bright + h.smoothQ)).toBeCloseTo(1, 4);
   expect(undrawnShares.used + undrawnShares.leaked).toBeCloseTo(ABSORBED_SHARE, 1);
@@ -53,7 +53,7 @@ it.each([['milky_way', findScenario('milky_way')!.params], ['spiral', PRESETS.sp
   'draws all of it in %s, by the stars that light the gas', (name, p) => {
     const ctx = buildGalaxyStructureContext(p, true), gas = galaxyInput(p).phases!, sfr = gas.mH2 / gas.depletion;
     const regions = stellarLight(p, ctx).hii * p.intrinsicLum1e6LsunR;
-    const donors = generateProceduralSplats(p, { obRootDonorSceneRevision: 'test' }).obRootDonors!;
+    const donors = makeGalaxyPopulation(p, { obRootDonorSceneRevision: 'test' }).obRootDonors!;
     const under = donors.filter(d => 10 ** (d.logAgeYr - 6) - 1 < 12).reduce((s, d) => s + d.luminosity1e6LsunR, 0);
     const drawn = (regions + under) / sfr / 12;
     console.log(`${name} under 12 Myr: ${drawn.toFixed(1)} of ${mean(lightPerFormed, 12).toFixed(1)}`);

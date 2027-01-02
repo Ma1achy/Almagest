@@ -108,12 +108,14 @@ it('reads the probe: the range, the share and what is under the pointer', () => 
 });
 
 it('says for every view how the new engine shows it, or what it waits for', () => {
-  for (const { id, onBare, channel } of views) {
-    const ways = [onBare?.look, onBare?.panel, onBare?.field, onBare?.waits, channel, id === 'bare' || id === 'patches'].filter(Boolean);
+  for (const { id, onBare, channel, marks } of views) {
+    const ways = [onBare?.look, onBare?.panel, onBare?.field, onBare?.part, onBare?.waits, channel, !onBare?.look && !channel && !onBare?.panel && !onBare?.part && (marks ?? (id === 'patches' || id === 'none'))].filter(Boolean);
     expect(ways.length, id).toBe(1);
   }
   expect(views.filter(v => drawsOnBare(v) && !v.id.startsWith('levels/')).length).toBeGreaterThan(28);
   const options = viewOptions([{ id: 'wind/streams', label: 'Wind streams', sentence: 'Draw the wind.', scale: '' }]);
+  expect(options.filter(option => option.beside).map(option => option.id))
+    .toEqual(views.filter(view => view.onBare?.look).map(view => view.id));
   expect(findViews(options, 'wind str').map(o => o.id)).toEqual(['wind/streams']);
   expect(findViews(options, 'triangles').map(o => o.id)).toEqual(expect.arrayContaining(['triangles', 'triangle-tiles']));
   expect(options.at(-1)!.drawn).toBe(false);
@@ -138,7 +140,7 @@ it('names what a long gap was busy with, and says so when no step was', () => {
 it('draws nothing more while no view is on, and its own passes while one is', async () => {
   const { device, canvas, encoder } = simulated(), computed = { setPipeline: vi.fn(), setBindGroup: vi.fn(), dispatchWorkgroups: vi.fn(), end: vi.fn() };
   Object.assign(device, { createComputePipelineAsync: async () => ({ getBindGroupLayout: () => ({}) }) });
-  Object.assign(encoder, { copyTextureToBuffer: vi.fn(), beginComputePass: () => computed });
+  Object.assign(encoder, { copyTextureToBuffer: vi.fn(), clearBuffer() {}, beginComputePass: () => computed });
   const labels: string[] = [], begin = encoder.beginRenderPass;
   Object.assign(encoder, { beginRenderPass(d: GPURenderPassDescriptor) { labels.push(d.label!); return Object.assign(begin(), { setScissorRect: vi.fn(), setViewport: vi.fn() }); } });
   vi.stubGlobal('GPUTextureUsage', { RENDER_ATTACHMENT: 1, TEXTURE_BINDING: 2, COPY_SRC: 4 });

@@ -44,7 +44,6 @@
   },
   "star_formation": {
     "complexes_per_arm": 22,
-    "subsplats_per_complex": 8,
     "pareto_luminosity_alpha": 1.9,
     "dust_shock_upstream_rad": -0.14,
     "hii_core_downstream_rad": 0.03,

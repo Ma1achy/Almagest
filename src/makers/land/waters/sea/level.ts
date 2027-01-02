@@ -1,18 +1,24 @@
+import type { SpringWater } from '../face';
 import { phase, rate, seconds, YEAR_S, type Moment } from '../../../../universe/time/clock';
 import { clamp, noise, sat, smooth } from '../../terrain/noise';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { periodOf, type StarSystem } from '../../../../universe/systems/record';
 import { tideAt, type TideReading } from './tides';
 
+export interface RiverPlace { readonly reach: number; readonly along: number }
+
 export interface InlandWaterHit {
   readonly kind: 'none' | 'lake' | 'river' | 'pool' | 'closed-sea';
   readonly baseLevelM: number;
   readonly baseDepthM: number;
+  readonly stageOffsetM?: number;
+  readonly riverPlace?: RiverPlace;
   readonly dischargeM3S: number;
   readonly flowEastMS: number;
   readonly flowNorthMS: number;
   readonly salty: boolean;
   readonly distanceToEdgeM: number;
+  readonly spring?: SpringWater;
 }
 
 export interface LevelInputs {
@@ -36,6 +42,7 @@ export interface LocalClimateForLevel {
   readonly windNorthMS: number;
   readonly rainMYr: number;
   readonly inlandShare: number;
+  readonly pressureAnomalyPa?: number;
 }
 
 export interface LevelReading {
@@ -119,54 +126,23 @@ export function seasonalStorageOffsetM(inputs: LevelInputs, yearTurn: number): {
 // source: Pugh 1987 inverse barometer (-deltaP / (rho g)) + coastal wind setup tau_w L_shelf / (rho g H_shelf)
 export function stormSurgeAt(
   inputs: LevelInputs,
-  dir: Vector3,
-  climate: LocalClimateForLevel,
+  climate: LocalClimateForLevel & { readonly airDensityKgM3: number },
   shoreNormalEast: number,
   shoreNormalNorth: number,
-  at: Moment,
 ): number {
-  if (inputs.pressurePa < 500 || inputs.waterShare <= 0) return 0;
-  const synopticRate = rate(4.5 * 86400);
-  const synTurn = 2 * Math.PI * phase(at, synopticRate);
-  const cosT = Math.cos(synTurn), sinT = Math.sin(synTurn);
-  const rx = dir[0] * cosT - dir[1] * sinT, ry = dir[0] * sinT + dir[1] * cosT;
-  const rawBaro = noise(rx * 3.4, ry * 3.4, dir[2] * 3.4, inputs.seed + 710);
-  const antiBaro = noise(-rx * 3.4, -ry * 3.4, -dir[2] * 3.4, inputs.seed + 710);
-  const zeroMeanAnomaly = 0.5 * (rawBaro - antiBaro);
-  const deltaPressurePa = -0.022 * Math.min(inputs.pressurePa, 3e5) * zeroMeanAnomaly;
-  const inverseBarometerM = -deltaPressurePa / Math.max(inputs.liquidDensityKgM3 * inputs.gravityMS2, 100);
+  if (inputs.pressurePa === 0 || inputs.waterShare <= 0) return 0;
+  const inverseBarometerM = -(climate.pressureAnomalyPa ?? 0) / (inputs.liquidDensityKgM3 * inputs.gravityMS2);
 
-  const airDensity = clamp(inputs.pressurePa / (287 * Math.max(climate.warmthK, 90)), 0, 60);
   const windSpeed = Math.hypot(climate.windEastMS, climate.windNorthMS);
   const dragCoeff = 1.3e-3;
-  const onshoreWind = -(climate.windEastMS * shoreNormalEast + climate.windNorthMS * shoreNormalNorth);
+  const onshoreWind = climate.windEastMS * shoreNormalEast + climate.windNorthMS * shoreNormalNorth;
   const coastalProximity = 4 * climate.inlandShare * (1 - climate.inlandShare);
   const shelfLengthM = 35000;
   const effectiveShelfDepthM = 28;
-  const windSetupM = coastalProximity * airDensity * dragCoeff * windSpeed * onshoreWind * shelfLengthM
+  const windSetupM = coastalProximity * climate.airDensityKgM3 * dragCoeff * windSpeed * onshoreWind * shelfLengthM
     / Math.max(inputs.liquidDensityKgM3 * inputs.gravityMS2 * effectiveShelfDepthM, 500);
 
   return clamp(inverseBarometerM + windSetupM, -4.5, 4.5);
-}
-
-export function seasonalFloodOffsetM(
-  inputs: LevelInputs,
-  dir: Vector3,
-  climate: LocalClimateForLevel,
-  inlandKind: InlandWaterHit['kind'],
-  baseDepthM: number,
-  yearTurn: number,
-): number {
-  if (inputs.lockedToStar || inlandKind === 'none' || inlandKind === 'pool') return 0;
-  const tiltFactor = sat(Math.abs(Math.sin(inputs.tiltRad)) / 0.41);
-  if (tiltFactor <= 1e-4) return 0;
-  const seasonAngle = 2 * Math.PI * yearTurn - 0.35;
-  const hemiSwing = dir[2] * Math.sin(seasonAngle) + 0.18 * (1 - dir[2] * dir[2]) * Math.sin(2 * seasonAngle);
-  const wetness = sat(climate.rainMYr / 1.4);
-  const scaleM = inlandKind === 'river'
-    ? Math.min(3.2, 0.35 * Math.max(baseDepthM, 0.4) * (0.4 + 1.1 * wetness))
-    : Math.min(1.8, 0.08 * Math.max(baseDepthM, 1.0) * (0.4 + 0.9 * wetness));
-  return scaleM * tiltFactor * hemiSwing;
 }
 
 // source: OURS: the table stands at the sea, a river or a lake where they meet the ground, and inland lies deeper the drier the place; no flow of the ground is solved.
@@ -200,11 +176,11 @@ export function tidePoolAt(
   east: Vector3,
   north: Vector3,
   radiusM: number,
+  bedM = bedAt(dir),
 ): { hasPool: boolean; poolLevelM: number; poolDepthM: number } {
   const none = { hasPool: false, poolLevelM: seaStillLevelM, poolDepthM: 0 };
   const highWaterM = seaStillLevelM - tide.heightM + 0.5 * tide.equilibriumRangeM;
   if (tide.equilibriumRangeM < 0.08) return none;
-  const bedM = bedAt(dir);
   if (bedM <= seaStillLevelM || bedM >= highWaterM) return none;
   let rimM = highWaterM;
   const a = POOL_REACH_M / radiusM;
@@ -223,7 +199,7 @@ export function levelAt(
   bedHeightM: number,
   shoreNormalEast: number,
   shoreNormalNorth: number,
-  climate: LocalClimateForLevel,
+  climate: LocalClimateForLevel & { readonly airDensityKgM3: number },
   inland: InlandWaterHit,
   at: Moment,
 ): LevelReading {
@@ -231,9 +207,9 @@ export function levelAt(
   const secularM = secularSeaLevelM(inputs, at);
   const { eustaticSeaM } = seasonalStorageOffsetM(inputs, yearPhase);
   const tide = tideAt(inputs.system, inputs.bodyId, dir, at);
-  const surgeM = stormSurgeAt(inputs, dir, climate, shoreNormalEast, shoreNormalNorth, at);
+  const surgeM = stormSurgeAt(inputs, climate, shoreNormalEast, shoreNormalNorth);
   const seaStillM = secularM + eustaticSeaM + tide.heightM + surgeM;
-  const floodM = seasonalFloodOffsetM(inputs, dir, climate, inland.kind, inland.baseDepthM, yearPhase);
+  const floodM = inland.stageOffsetM ?? 0;
 
   const isInlandSurface = inland.kind !== 'none' && inland.baseLevelM + floodM > seaStillM;
   const stillLevelM = isInlandSurface ? inland.baseLevelM + floodM : seaStillM;
@@ -262,6 +238,7 @@ export function annualWaterBudget(
   totalRiverDischargeToSeaM3S: number,
   meanLandRainMYr: number,
   stepsInYear = 24,
+  surveyedLandRainM3S?: number,
 ): AnnualWaterBudget {
   const sphereAreaM2 = 4 * Math.PI * inputs.radiusM * inputs.radiusM;
   const seaAreaM2 = sphereAreaM2 * clamp(inputs.waterShare, 0, 1);
@@ -273,7 +250,7 @@ export function annualWaterBudget(
   const baseLandVolumeM3 = landAreaM2 * (2.4 + 3.5 * sat(meanLandRainMYr / 1.2));
   const baseAirVapourVolumeM3 = sphereAreaM2 * 0.025 * Math.exp(0.05 * clamp(inputs.warmthK - 288, -50, 25));
 
-  const landRainFluxMeanM3S = landAreaM2 * Math.max(0, meanLandRainMYr) / YEAR_S;
+  const landRainFluxMeanM3S = surveyedLandRainM3S ?? landAreaM2 * Math.max(0, meanLandRainMYr) / YEAR_S;
   const riverMeanM3S = Math.min(landRainFluxMeanM3S, Math.max(0, totalRiverDischargeToSeaM3S));
   const landEvapMeanM3S = Math.max(0, landRainFluxMeanM3S - riverMeanM3S);
   const seaEvapExcessMeanM3S = riverMeanM3S;

@@ -1,11 +1,10 @@
 import type { PlaceContext } from '../../../engine/run/things/kind';
 import type { Lamp } from '../../../core/physics/light/emission/lamp';
-import { grownCell } from '../../../engine/run/things/made-land';
+import { grownCell } from '../../../engine/run/things/ground/made';
 import type { Ground as Grown } from '../../../makers/life/flora/sites/grown';
 import { item, laidKind } from '../../../engine/simulate/things/laid-kind';
 import type { Copy } from '../../../makers/shared/laid/shapes';
 import type { Vector3 } from '../../../makers/shared/laid/scene';
-import { grows } from '../../../makers/land/planet-sites/site-place';
 import { draw } from '../../../core/random/chain';
 import { along } from '../../../makers/life/alien/living-ground/kit.ts';
 import { type Land, landOf, lightAt } from '../../../makers/life/alien/vegetation/claim';
@@ -23,12 +22,12 @@ export const BANDS = [
 const bandOf = (sizeM: number) => BANDS.findIndex(b => sizeM < b.to);
 const lands = new WeakMap<object, Land | null>();
 export function wildOn(ground: Ground | undefined): Land | null {
-  const p = ground?.planet; if (!p || p.imagined === undefined || !grows(ground)) return null;
+  const p = ground?.planet; if (!p || p.imagined === undefined || p.giant || ground?.place) return null;
   let l = lands.get(p); if (l === undefined) lands.set(p, l = landOf(p.imagined, p, p.past?.star ?? 5772)); return l;
 }
 
 export const alienWild = laidKind('alien-wild', wildMaker, {
-  under: ['body'], imagined: true, sceneMs: 150, fields: { reads: ['land.height', 'water.depth'] },
+  under: ['body'], imagined: true, sceneMs: 150, fields: { reads: ['land.relief', 'water.depth'] },
   wanted: s => s.spheres.some(x => wildOn(x.land)) ? {} : null,
   layers: BANDS.map(({ cellM, reachM }) => ({ cellM, reachM })),
   *items(ctx, cell) {

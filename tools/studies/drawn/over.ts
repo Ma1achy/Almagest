@@ -13,7 +13,7 @@ import { InkPage } from '../../../src/engine/render/drawn/page';
 import { keyed } from '../../../src/engine/render/drawn/marks/paint';
 import { MODES, compose, toothOf, type ModeId } from '../../../src/engine/render/drawn/marks/paper';
 import { DRAWN, drawnUniform } from '../../../src/engine/render/drawn/records';
-import { generateProceduralSplats } from '../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { cameraEye, defaultCamera, projectPoint3DToScreen } from '../../../src/engine/render/camera/flight/state';
 import { findScenario } from '../../../src/makers/cosmos/galaxy/presets';
 import { ensureParamDefaults } from '../../../src/engine/render/camera/defaults';
@@ -29,7 +29,7 @@ const dots = sheet('dots', at), stars = sheet('stars', at), paper = readPng(`${a
 const json = (n: string) => JSON.parse(readFileSync(`${at}/${n}.json`, 'utf8')), penlines = json('penlines') as FirstSheets['penlines'];
 const D: Drawings = { dots: { ...dots, fill: (dots.meta.extent as number[]).map((e, i) => Math.min(1, e * 4 * (dots.meta.scale[i] ?? 1) / dots.meta.w)) }, stars, hand, first: { strokes: sheet('strokes', at) as unknown as NonNullable<Drawings['first']>['strokes'], pieces: sheet('pieces', at), knots: sheet('knots', at), cores: sheet('cores', at), sparks: sheet('sparks', at), penlines } };
 const first: FirstSheets = { strokes: D.first!.strokes.meta, penlines, dots: firstDots(dots.meta as unknown as FirstSheets['dots']), cores: json('cores'), sketches: json('sketches') };
-const scene = drawnScene(generateProceduralSplats(params), ask ? 500 : DRAWN.anchors, n, m, first), rgb = Float32Array.from({ length: 3 * W * H }, (_, i) => img.data[img.ch * Math.floor(i / 3) + i % 3]! / 255);
+const scene = drawnScene(makeGalaxyPopulation(params), ask ? 500 : DRAWN.anchors, n, m, first), rgb = Float32Array.from({ length: 3 * W * H }, (_, i) => img.data[img.ch * Math.floor(i / 3) + i % 3]! / 255);
 const ready = key === 'plain' ? undefined : key === 'light' ? { w: W, h: H, rgb: rgb.map(v => .036 + .964 * v) } : keyed({ w: W, h: H, rgb }), shown = ready ? keyedLight(ready) : Float32Array.from({ length: W * H }, (_, i) => .2126 * rgb[3 * i]! + .7152 * rgb[3 * i + 1]! + .0722 * rgb[3 * i + 2]!);
 const page = new InkPage(W, H), tex = { w: paper.w, h: paper.h, rgb: Uint8Array.from({ length: 3 * paper.w * paper.h }, (_, i) => paper.data[paper.ch * Math.floor(i / 3) + i % 3]!) };
 const home = Math.max(.5, Math.hypot(...cameraEye(cam))), fills = D.dots.fill, turned = pageCamera(drawnUniform(cam, { mode }, W, H, 0, 0, 512), W, H, home), began = performance.now(), whole = ask && new PagePicture(ask, first, fills, turned.cam, ask.P.merger && existsSync(`${at}/mergers.bin`) ? recalled(ask.P, json('mergers'), new Int16Array(Uint8Array.from(readFileSync(`${at}/mergers.bin`)).buffer)) : undefined), made = performance.now(), sky = whole ? whole.view(turned.cam, turned.spare, home, ask.P.mTime) : field ? new FirstSky(params, +field, first, fills).view(eyeOf(drawnUniform(cam, { mode }, W, H, 0, 0, 512), W, H, home)) : undefined;

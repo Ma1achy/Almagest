@@ -1,18 +1,19 @@
 import { BoundedMap } from '../../core/memory/cache';
 import { broken } from '../../core/result';
 import { noteFault } from '../../core/workers/spawn';
-import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
+import { planetOf, surfaceOf } from '../../session/deep-field/dated-surface';
 import { lapse } from '../../makers/land/planet-sites/living/globe';
 import { wet, type Planet } from '../../makers/land/planet-sites/living/record';
-import { groundHeight, type World } from '../../makers/land/planet-sites/land/ground/relief';
+import { groundRelief, type World } from '../../makers/land/planet-sites/land/ground/relief';
 import { buildWorldClimate, climateRecordFromPlanet, type WorldClimate } from '../../makers/land/climate';
 import { faceOf } from '../../core/math/geometry/cube';
 import { fieldsWith, groundOfCell, worldFor } from '../../engine/run/fields/near';
-import { landOf, lives } from '../../session/star-systems/scene';
-import { causeLevel } from '../../makers/land/planet-sites/living/ground/causes';
+import { lives } from '../../session/star-systems/scene';
+import { causeLevel } from '../../makers/land/planet-sites/living/ground/slope-warmth';
 import { growthOf } from '../../makers/life/flora/sites/grown';
 import { recall } from '../../universe/census/formation';
 import { openCatalogue } from '../../universe/catalogue/index';
+import type { TileAt } from '../../universe/address/place-key';
 import { read, type Moment } from '../../universe/time/clock';
 import { cosmologyIn, NONE, sameCosmology, specIn, withLife, type Common, type Cosmology } from '../../universe/common';
 import { galaxiesOf } from '../../universe/census/causes';
@@ -27,6 +28,9 @@ import { places } from '../../universe/systems/orbits/orbit';
 import { applySystem } from '../../names/change/system';
 import type { UniverseChanges } from '../../names/change/updates';
 import { FarStars } from '../distance/far';
+import { isAddress } from '../../names/place/where';
+import { inOwnCell } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/individuals';
+import { isComposed } from '../../makers/cosmos/galaxy/scene/galaxy-spec';
 import { specOf } from '../find/match';
 
 export interface FieldAddress {
@@ -38,6 +42,7 @@ export interface FieldAddress {
   star?: StarPlace;
   sun?: string;
   body?: string;
+  ground?: TileAt;
   region?: string;
   belt?: string;
 }
@@ -56,7 +61,7 @@ const climates = new WeakMap<World, WorldClimate>();
 export function climateOver(w: World, p: Planet): WorldClimate {
   const had = climates.get(w);
   if (had) return had;
-  const high = groundHeight(w, 0), laws = { lapseKM: lapse(p), hasWater: wet(p) };
+  const high = groundRelief(w, 0), laws = { lapseKM: lapse(p), hasWater: wet(p) };
   const made = buildWorldClimate(climateRecordFromPlanet(p, w.radiusM, laws), d => high([...d]));
   climates.set(w, made);
   return made;
@@ -115,7 +120,12 @@ export class FieldSource {
     const field = once(() => at.galaxy && this.far.field(at.galaxy));
     const disc = () => field()?.ctx;
     const regions = once(() => new Map(disc()?.hii?.clusters.map(c => [c.id, c])));
-    const star = once(() => at.star && field()?.star(at.star));
+    // source: OURS, a star of the cells is told by its own cell and the plain shape of its galaxy, so that one world is opened without the whole catalogue of its galaxy
+    const star = once(() => {
+      const held = at.star && inOwnCell(at.star) && at.galaxy && isAddress(at.galaxy) ? record() : undefined;
+      if (!held || isComposed(this.far.paramsOf(held))) return at.star && field()?.star(at.star);
+      return this.far.ofCell(held, at.star!)?.star;
+    });
     const birth = new SystemBirth();
     const made = once(() => {
       const entry = star();
@@ -139,12 +149,12 @@ export class FieldSource {
     const orbitHost = () => body()?.about ?? sun()?.id;
     const planet = once(() => {
       const b = body();
-      if (b) return b.mix ? livingPlanet(system()!, b) : lives(system()!, b)?.planet;
+      if (b && (b.mix || lives(system()!, b))) return planetOf(system()!, b, time);
     });
     const land = once(() => {
       const b = body();
       if (!b || planet()?.giant) return;
-      return lives(system()!, b)?.land ?? landOf(system()!, b);
+      return surfaceOf(system()!, b, time).land;
     });
     const world = once(() => land() && worldFor(land()!, body()!.radius));
     const living = () => world()?.living;
@@ -154,7 +164,8 @@ export class FieldSource {
       const l = living();
       if (l) return l.globe.seasonal;
       const w = world();
-      return w && climateOver(w, livingPlanet(sys, b));
+      const p = planetOf(sys, b, time);
+      return w && p && climateOver(w, p);
     });
     const plants = once(() => living()?.grown ? growthOf(living()!) : undefined);
     const cells = new BoundedMap<string, ReturnType<typeof fieldsWith>>(8);

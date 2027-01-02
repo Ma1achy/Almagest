@@ -1,10 +1,11 @@
 // The one bent path of any number of holes, and what solid balls stand on it: the twin of src/engine/simulate/light/lens/path/index.ts, ported from the lensing study (its rules are told there).
 // #import ../path/kerr.wgsl
+// #import ./medium.wgsl
 struct PathMass { at: vec3f, m: f32, spin: vec3f, sphere: f32, centre: vec3f, radius: f32, near: f32, group: f32, all: f32, pad: f32 }
 struct PathBall { at: vec3f, radius: f32, glow: vec3f, limb: f32 }
 struct PathEnd { x: vec3f, d: vec3f, state: u32, ball: u32, hit: vec3f }
-const PATH_SKY = 1u; const PATH_DARK = 0u; const PATH_BALL = 2u; const PATH_MOST = 8u; const PATH_FAR = 1e12;
-const KERR_N = 20.0; const MEDIUM_ETA = 0.08;
+const PATH_SKY = 1u; const PATH_DARK = 0u; const PATH_UNDECIDED = 3u; const PATH_BALL = 2u; const PATH_MOST = 8u; const PATH_FAR = 1e12;
+const KERR_N = 20.0;
 var<private> path_hit: PathEnd;
 fn path_meets(x: vec3f, d: vec3f, l: f32) -> bool {
   var best = l; var which = -1;
@@ -41,18 +42,24 @@ fn spin_axes(s: vec3f) -> mat3x3f {
   let a = length(s); if (a < 1e-9) { return mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0); }
   let z = s / a; let x = normalize(cross(select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(z.x) < 0.9), z)); return mat3x3f(x, cross(z, x), z);
 }
+fn in_spin_axes(axes: mat3x3f, vector: vec3f) -> vec3f {
+  return vec3f(dot(axes[0], vector), dot(axes[1], vector), dot(axes[2], vector));
+}
 fn kerr_through(l: PathMass, ray: ptr<function, PathRay>) -> bool {
   let M = spin_axes(l.spin);
   let a = -length(l.spin);
-  let X = ((*ray).x - l.at) * M / l.m;
+  let X = in_spin_axes(M, (*ray).x - l.at) / l.m;
   let rho = length(X);
-  var p = kerr_start(X * (bl_from_iso(rho, a) / rho), (*ray).d * M, a);
+  var p = kerr_start(X * (bl_from_iso(rho, a) / rho), in_spin_axes(M, (*ray).d), a);
   let uo = 1.0 / bl_from_iso(l.sphere / l.m, a);
-  let uh = 1.0 / (1.0 + sqrt(1.0 - a * a));
+  let uh = kerr_horizon_u(a);
   var was = (*ray).x;
   for (var i = 0; i < 600; i++) {
     var h = kerr_h(p, a, KERR_N); var o = kerr_step(p, a, h);
-    if (o.u >= uh * 0.985) { break; }
+    if (o.u >= uh && o.v > 0.0) {
+      path_hit = PathEnd(was, (*ray).d, PATH_DARK, 0u, vec3f(0.0));
+      return false;
+    }
     let leaves = o.u <= uo && o.v < 0.0;
     if (leaves) { h *= min(1.0, (p.u - uo) / max(p.u - o.u, 1e-20)); for (var j = 0; j < 3; j++) { o = kerr_step(p, a, h); h -= (o.u - uo) / o.v; } o = kerr_step(p, a, h); }
     p = o;
@@ -62,35 +69,7 @@ fn kerr_through(l: PathMass, ray: ptr<function, PathRay>) -> bool {
       was = now; if (leaves) { *ray = PathRay(now, normalize(M * e.d)); return true; }
     }
   }
-  path_hit = PathEnd((*ray).x, (*ray).d, PATH_DARK, 0u, vec3f(0.0)); return false;
-}
-struct Medium4 { n: f32, g: vec3f }
-fn medium_n2(x: vec3f, group: f32) -> Medium4 {
-  var S = 0.0; var g = vec3f(0.0);
-  for (var i = 0u; i < path_count.x; i++) { let l = path_mass[i]; if (l.group != group) { continue; } let a = x - l.at; let r = length(a); let m = 0.5 * l.m; S += m / r; g -= a * (m / r / r / r); }
-  let s1 = max(1.0 - S, 1e-6); let n = (1.0 + S) * (1.0 + S) * (1.0 + S) / s1; return Medium4(n, n * n * (3.0 / (1.0 + S) + 1.0 / s1) * g);
-}
-fn medium_through(l: PathMass, ray: ptr<function, PathRay>) -> bool {
-  var x = (*ray).x; var p = medium_n2(x, l.group).n * (*ray).d;
-  for (var k = 0; k < 3000; k++) {
-    let c = x - l.centre; let u = normalize(p); let pr = dot(c, u); let left = -pr + sqrt(max(pr * pr + l.radius * l.radius - dot(c, c), 0.0)); var h = 1e20;
-    for (var i = 0u; i < path_count.x; i++) { let o = path_mass[i]; if (o.group == l.group) { h = min(h, MEDIUM_ETA * length(x - o.at)); } }
-    let last = h >= left; if (last) { h = left; }
-    let a = medium_n2(x, l.group); let s = h / a.n; let b = medium_n2(x + 0.5 * s * (p + 0.25 * s * a.g), l.group).g; let e = medium_n2(x + s * (p + 0.5 * s * b), l.group).g;
-    let to = x + s * (p + s / 6.0 * (a.g + 2.0 * b));
-    p += s / 6.0 * (a.g + 4.0 * b + e);
-    let q = to - x;
-    let long = length(q);
-    let hit = path_count.y > 0u && long > 0.0 && path_meets(x, q / long, long);
-    x = to;
-    if (hit) { return false; }
-    for (var i = 0u; i < path_count.x; i++) {
-      let o = path_mass[i]; if (o.group != l.group) { continue; } let v = x - o.at; let r2 = dot(v, v);
-      if (r2 < 0.2704 * o.m * o.m || (r2 < o.m * o.m && dot(v, p) < 0.0)) { path_hit = PathEnd(x, u, PATH_DARK, 0u, vec3f(0.0)); return false; }
-    }
-    if (last) { *ray = PathRay(x, normalize(p)); return true; }
-  }
-  path_hit = PathEnd(x, p, PATH_DARK, 0u, vec3f(0.0)); return false;
+  path_hit = PathEnd(was, (*ray).d, PATH_UNDECIDED, 0u, vec3f(0.0)); return false;
 }
 fn path_end(eye: vec3f, way: vec3f) -> PathEnd {
   var x = eye; var d = way; var done = array<u32, 8>(); let n = min(path_count.x, PATH_MOST);
@@ -127,7 +106,7 @@ fn path_end(eye: vec3f, way: vec3f) -> PathEnd {
     if (best > 0.0) { if (path_meets(x, d, best)) { return path_hit; } let c = curve_to(select(l.m, l.all, l.group != 0.0), select(l.at, l.centre, l.group != 0.0), x, d, best); x = c.x; d = c.d; }
     var ray = PathRay(x, d);
     if (l.group == 0.0) { if (!kerr_through(l, &ray)) { return path_hit; } x = ray.x; d = ray.d; done[bi] = 2u; continue; }
-    if (!medium_through(l, &ray)) { return path_hit; }
+    if (!group_ray_in_picture(l, &ray)) { return path_hit; }
     x = ray.x; d = ray.d; for (var i = 0u; i < n; i++) { if (path_mass[i].group == l.group) { done[i] = 1u; } }
     let k = bend_rule(l, l.all, l.centre, x, d); if (path_meets(x, d, k.ahead)) { return path_hit; } x += d * k.ahead; d = normalize(d + k.k);
   }

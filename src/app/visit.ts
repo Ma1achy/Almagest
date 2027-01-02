@@ -1,14 +1,23 @@
+import { visitBar } from './flight/bar';
 import { heard } from '../core/workers/spawn';
 import type { BareSession } from '../session/index';
 import type { BareHands } from './flight/hands';
 import type { bareControls } from './views/controls.dev';
 
 export function visitControls(session: BareSession, canvas: HTMLCanvasElement, query: URLSearchParams, outside: () => boolean, menu: () => void) {
+  let flight: ReturnType<typeof visitBar> | undefined;
   let controls: ReturnType<typeof bareControls> | undefined, hands: BareHands | undefined;
   let panel: (() => void) | undefined, legend: (() => void) | undefined;
+  let readCauses: (() => void) | undefined;
   let noteFrame: ((made: boolean) => void) | undefined;
   let loading: Promise<void> | undefined, fetching: Promise<void> | undefined;
   async function load() {
+    flight = visitBar();
+    flight.button('Menu', menu);
+    if (import.meta.env.DEV) await loadViews(flight);
+    session.markDirty();
+  }
+  async function loadViews(flight: ReturnType<typeof visitBar>) {
     const name = query.get('view') ?? query.get('cells');
     heard(import('./measure/frame/late.dev').then(({ watchFrames }) => { noteFrame = watchFrames(session); }), 'Late frames are not being kept');
     if (query.get('numbers') !== '0') {
@@ -19,17 +28,24 @@ export function visitControls(session: BareSession, canvas: HTMLCanvasElement, q
     }
     const { bareControls } = await import('./views/controls.dev');
     const asked = name ? (await import('../session/views/view-words.dev')).viewWords(name) : undefined;
-    controls = bareControls(session, canvas, query, asked);
-    controls.button('Menu', menu);
+    controls = bareControls(session, canvas, query, flight, asked);
+    const { causesAtPointer } = await import('./views/facts.dev');
+    const pointer = causesAtPointer(session, canvas);
+    readCauses = pointer.frame;
+    const causes = controls.button('Causes', () => { causes.setAttribute('aria-pressed', String(pointer.toggle())); });
+    causes.setAttribute('aria-pressed', 'false');
     session.markDirty();
   }
   const enter = () => loading ??= load();
   function fetchHands() {
-    if (fetching || !controls || session.flat?.numbers.firstMs == null) return;
-    const bar = controls;
+    if (fetching || !flight || session.flat?.numbers.firstMs == null) return;
+    const bar = flight;
     fetching = import('./flight/hands').then(({ bareHands }) => { hands = bareHands(session, canvas, bar, outside); });
     heard(fetching, 'The controls could not be loaded');
-    heard(import('./views/legend.dev').then(({ viewLegend }) => { legend = viewLegend(session, bar); session.markDirty(); }), 'The key could not be shown');
+    if (import.meta.env.DEV && controls) {
+      const views = controls;
+      heard(import('./views/legend.dev').then(({ viewLegend }) => { legend = viewLegend(session, views); session.markDirty(); }), 'The key could not be shown');
+    }
   }
   return {
     enter,
@@ -37,6 +53,7 @@ export function visitControls(session: BareSession, canvas: HTMLCanvasElement, q
     async steer() { fetchHands(); await fetching; return hands?.steer; },
     frame(now: number) {
       hands?.frame(now);
+      if (!outside()) readCauses?.();
       legend?.();
       controls?.steerLook();
     },

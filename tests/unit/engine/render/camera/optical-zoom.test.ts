@@ -5,7 +5,7 @@ import { scenarioState } from '../../run/config/scenario-state';
 import { bindCamera } from '../../../../../src/engine/render/camera/state';
 import { cameraFocalPx, projectPoint3DToScreen } from '../../../../../src/engine/render/camera/flight/state';
 import { pixelFootprint } from '../../../../../src/core/math/geometry/projection';
-import { setFocalLength, optics } from '../../../../../src/engine/render/camera/optical-zoom';
+import { setFocalLength, optics, setGlassLimit, zoomLensFactor } from '../../../../../src/engine/render/camera/optical-zoom';
 import { renderGrid } from '../../../../../src/engine/render/camera/grid';
 import { ARCSEC_PER_RAD } from '../../../../../src/makers/cosmos/galaxy/scene/units';
 import { bandKernel } from '../../../../../src/engine/render/camera/telescope/optics/psf';
@@ -107,4 +107,23 @@ it('retains a modified film lens through capture and resets to the hardware stop
   setFocalLength(c,o,optics(c,o).focal);
   expect(c.filmFocalMm).toBeUndefined();
   expect(optics(c,o).focal).toBe(original.focal);
+});
+
+it('zooms a bare fly camera without moving it and stores the glass limit',()=>{
+  const {c,o}=setup();
+  c.mode='fly';
+  c.flyPos=[1,2,3];
+  c.sensorShortMm=undefined;
+  const beforeFocal=cameraFocalPx(c);
+  setFocalLength(c,o,optics(c,o).focal*10);
+  expect(cameraFocalPx(c)/beforeFocal).toBeCloseTo(10,9);
+  expect(c.flyPos).toEqual([1,2,3]);
+
+  const zoomed=zoomLensFactor(c,5);
+  expect(zoomed.ok).toBe(true);
+  expect(cameraFocalPx(c)/beforeFocal).toBeCloseTo(50,9);
+
+  const glass=setGlassLimit(c,{preset:'space',apertureM:2.4});
+  expect(glass.ok).toBe(true);
+  expect(c.glass?.preset).toBe('space');
 });

@@ -4,11 +4,11 @@ import { once } from 'node:events';
 import { fieldsWith, groundOfCell, worldFor } from '../../../../../src/engine/run/fields/near';
 import { growthOf } from '../../../../../src/makers/life/flora/sites/grown';
 import { treesIn } from '../../../../../src/engine/simulate/life/tree/sown';
-import { cellsRound, placeContext, settingsOf } from '../../../../../src/engine/run/things/place';
+import { cellsRound, placeContext, placing, settingsOf, type Placed } from '../../../../../src/engine/run/things/place';
 import { herb } from '../../../../../src/kinds/life/herb/world';
 import { tree } from '../../../../../src/kinds/life/tree/world';
 import { farWood } from '../../../../../src/kinds/life/forest-canopy/world';
-import { filmGround, LANDING_WOOD } from '../../simulate/life/film-ground';
+import { filmGround } from '../../simulate/life/film-ground';
 import { start, program } from '../things/worker';
 import type { Item } from '../../../../../src/makers/shared/records/things';
 import type { Tree } from '../../../../../src/engine/simulate/life/tree/record';
@@ -28,15 +28,16 @@ it('compares item hashes to ten digits across machines while catching tenth-digi
 });
 
 it('measures cold and repeated cells and keeps individual trees and herbs bit for bit', async () => {
-  const { ground, note } = filmGround(LANDING_WOOD), code = await program(true);
+  const { ground, note } = filmGround(), code = await program(true);
+  const local = placing([tree, herb, farWood]).jobs!.cell!.run;
   for (const [kind, layer] of [[farWood, 2], [herb, 4], [tree, 2]] as const) {
     const worker = await start(code);
     try {
       worker.postMessage({ topic: 'map', value: note });
       const l = kind.place!.layers[layer]!, cell = { ...cellsRound(ground, l.cellM, l.reachM)[0]!, layer };
+      const request = (whole: boolean) => ({ whole, kind: kind.id, cell, ground, settings: settingsOf(kind, { amount: 1 }), on: ['herb', 'tree', 'far-wood'] });
       async function ask(whole: boolean) {
-        const data = { whole, kind: kind.id, cell, ground, settings: settingsOf(kind, { amount: 1 }), on: ['herb', 'tree', 'far-wood'] };
-        worker.postMessage({ source: 'place', job: 'cell', id: 1, data });
+        worker.postMessage({ source: 'place', job: 'cell', id: 1, data: request(whole) });
         const [r] = await once(worker, 'message');
         if (r.error) throw Error(r.error);
         return { items: r.made.items as Item<object, object>[], ms: r.ms, parts: r.parts };
@@ -63,18 +64,16 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
         }
         if (kind === herb) {
           expect(parts.groundN ?? 0).toBeLessThan(10);
-          const beds = (items as Item<Bed, Herb>[]).map(item => {
-            const { largest, ...bed } = item.data;
-            expect(largest).toBe(Math.max(...item.pieces!.map(p => p.size)));
-            return { ...item, data: bed };
-          });
-          const sum = digest(beds);
-          if (sum !== '252a90b0809c9e7c5302b38aa2d1fe3ab40e2e65e7eb9ea7f4a838f5372ae168')
-            console.log('ticket same-bits, another machine gives other herbs:', beds.length, beds.map((b, i) => `${i} ${JSON.stringify(b, tenDigits).slice(0, 300)}`).join('\n'));
+          for (const item of items as Item<Bed, Herb>[]) {
+            expect(item.data.largest).toBe(Math.max(...item.pieces!.map(p => p.size)));
+          }
+          if (pass === 'warm') expect(exact).toBe(JSON.stringify((local(request(true)) as Placed).items));
         }
         if (kind === tree && pass === 'warm') {
           const full = await ask(false);
-          expect(digest(full.items)).toBe('45b8667d25b4dc7a6f3a85182ac775a6a8b39ccd5e499313271e4d66a10caccc');
+          expect(digest(full.items)).toBe(digest((local(request(false)) as Placed).items));
+          // source: full tree rows at the landing found by filmGround from the seeded sea-world sample.
+          expect(digest(full.items)).toBe('425877e5fa01e1767796bf91d16f6d53609e378a7c60a09696917a1f6a077fc0');
           expect(digest(positions(items as Item<Tree, object>[]))).toBe(digest(positions(full.items as Item<Tree, object>[])));
           expect(items.some(t => t.whole)).toBe(true);
         }
@@ -84,17 +83,17 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
 });
 
 it('shares the ground across layers and filters by height before reading tree feet', () => {
-  const { ground: g } = filmGround(LANDING_WOOD), land = g.land!, radiusM = g.radiusM;
+  const { ground: g } = filmGround(), land = g.land!, radiusM = g.radiusM;
   const cells = cellsRound(g, 130, 600).map(c => ({ ...c, layer: 5 }));
   const cell = cells.find(c => treesIn(placeContext(tree, c, g, fieldsWith([tree], groundOfCell(land, radiusM, c)), settingsOf(tree)), c, true, 28, 60)[Symbol.iterator]().next().value)!;
   const page = groundOfCell(land, radiusM, cell);
   expect(groundOfCell(structuredClone(land), radiusM, { ...cell, layer: 1 })).toBe(page);
   expect(groundOfCell({ ...land, grown: false }, radiusM, cell)).not.toBe(page);
   const fields = fieldsWith([tree], page), ctx = placeContext(tree, cell, g, fields, settingsOf(tree));
-  const high = vi.spyOn(page, 'height');
+  const high = vi.spyOn(page, 'relief');
   const tall = [...treesIn(ctx, cell, true, 28, 60)];
   expect(tall.length).toBeGreaterThan(0);
-  expect(high.mock.calls.length).toBe(tall.length + 1);
+  expect(high.mock.calls.length).toBe(tall.length);
   high.mockRestore();
   expect(tall).toEqual([...treesIn(ctx, cell, true)].filter(t => t.tallM >= 28 && t.tallM < 60));
 

@@ -83,7 +83,6 @@ export function ensureParamDefaults(p: ProceduralGalaxyParams): ProceduralGalaxy
   p.lopsidedM1 ??= PARAMS.lopsidedM1;
   p.quenchRadius ??= PARAMS.quenchRadius;
   p.agnStrength ??= PARAMS.agnStrength;
-  p.agnConeDeg ??= PARAMS.agnConeDeg;
   p.clumpVdi ??= PARAMS.clumpVdi;
   p.tidalShells ??= PARAMS.tidalShells;
   p.streamStrength ??= PARAMS.streamStrength;

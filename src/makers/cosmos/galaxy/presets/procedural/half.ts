@@ -5,7 +5,7 @@ export function f16BitsToF32(h: number): number {
   const e = (h >>> 10) & 0x1f;
   const m = h & 0x03ff;
   if (e === 0) {
-    return m === 0 ? 0 : s * Math.pow(2, -14) * (m / 1024);
+    return s * halfScale[1]! * (m / 1024);
   }
   if (e === 31) return m === 0 ? s * Infinity : NaN;
   return s * halfScale[e]! * (1 + m / 1024);

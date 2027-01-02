@@ -4,7 +4,7 @@ import { addressRow, keyOf } from '../../universe/rows';
 import { picturePoint } from './picture-point';
 import type { BareSelection } from '../selection';
 
-export function widestGalaxy({ out, around }: BareSelection, request: BareRequest, reading: FrameReading): GalaxyAxes | null {
+export async function widestGalaxy({ out, around }: BareSelection, request: BareRequest, reading: FrameReading): Promise<GalaxyAxes | null> {
   const { width, height } = request.camera, { marked } = picturePoint(out, request, [width / 2, height / 2]), { marks } = out;
   const stars = new Map<string, number>();
   let start = 0;
@@ -24,7 +24,7 @@ export function widestGalaxy({ out, around }: BareSelection, request: BareReques
   return widest ? around.axes(widest[0]) : null;
 }
 
-export function galaxyAt({ out, around }: BareSelection, request: BareRequest, reading: FrameReading, at: readonly [number, number]): GalaxyAxes | null {
+export async function galaxyAt({ out, around }: BareSelection, request: BareRequest, reading: FrameReading, at: readonly [number, number]): Promise<GalaxyAxes | null> {
   const { marked } = picturePoint(out, request, at), { marks } = out;
   let best: { address: string; offPx: number; depthM: number } | undefined;
   // source: the furthest a point can round to an integer pixel is half a pixel diagonal

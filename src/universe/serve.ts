@@ -4,6 +4,8 @@ import type { Cone, FarEntries, Place } from './interface';
 import { firstSky } from './sky/opening';
 import { prepareSky } from './sky/batch';
 import type { Call, Reply } from './web/pool';
+import type { GalaxySearch } from './catalogue/search';
+import type { Address } from './interface';
 import type { Survey } from './address/survey';
 
 function buffers(v: unknown): ArrayBuffer[] {
@@ -23,6 +25,22 @@ export function serve(post: (m: Reply, transfer: ArrayBuffer[]) => void) {
         const value = await firstSky();
         if (value.ok) post({ id, value: value.value }, buffers(value.value.entries));
         else post({ id, error: value.error.message }, []);
+        return;
+      }
+      if (method === 'searchGalaxies') {
+        running.add(id);
+        let work = 0;
+        for (const part of sky!.searchGalaxies(args[0] as GalaxySearch, args[1] as Place | Address)) {
+          if (part) post({ id, value: part, more: true }, []);
+          // source: bound catalogue work between worker messages to a batch of 32 scan steps
+          if (part || ++work === 32) {
+            work = 0;
+            await nextTurn();
+            if (!running.has(id)) break;
+          }
+        }
+        running.delete(id);
+        post({ id }, []);
         return;
       }
       const from = method === 'stream' || method === 'survey' ? args[1] as Place | undefined : undefined;

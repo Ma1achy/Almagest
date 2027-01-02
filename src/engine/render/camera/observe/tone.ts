@@ -1,23 +1,10 @@
 import { frequencyWeight } from '../../../../core/physics/light/planck';
-import {lookFor} from '../graph/looks';
+import { lookFor } from '../graph/looks';
 import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import {EYE_BANDS, type Hydrogen} from '../../../../core/physics/light/filters/cones';
 import { REC709_LUMA } from '../../../../core/physics/light/srgb.twin';
 import {bandMean, lineFilterWeight} from '../../../../core/physics/light/gas/recombination';
-
-export type ToneFamily = 'survey' | 'press' | 'photo';
-
-export interface DisplayLevels {
-  black: number;
-  white: number;
-  margin: number;
-}
-
-export const DISPLAY_LEVELS: Record<ToneFamily, DisplayLevels> = {
-  survey: {black: .02, white: .995, margin: 2},
-  press: {black: .02, white: .995, margin: 2},
-  photo: {black: 0, white: .995, margin: 2},
-};
+import { DISPLAY_LEVELS, type ToneFamily } from '../../picture/camera';
 
 export function toneFamily(obs: ObsState): ToneFamily {
   if (obs.pressProcessing) return 'press';
@@ -27,18 +14,21 @@ export function toneFamily(obs: ObsState): ToneFamily {
 
 export function displayLevels(obs: ObsState): [number, number, number, number] {
   const l = DISPLAY_LEVELS[toneFamily(obs)], look = lookFor(obs);
+  if (look?.recipe) return [0, look.recipe.brightestShare, 1, 0];
   return look ? [.02, .995, look.margin, 0] : [l.black, l.white, l.margin, 0];
 }
 
 export function lookLevel(obs: ObsState): [number, number, number, number] {
   const look = lookFor(obs);
-  return look ? [look.black, Math.min(.6, look.key*(obs.displayGainMult ?? 1))**(1/look.contrast), ...look.stretch] : [0, 0, 0, 0];
+  return look && !look.recipe ? [look.black, Math.min(.6, look.key*(obs.displayGainMult ?? 1))**(1/look.contrast), ...look.stretch] : [0, 0, 0, 0];
 }
 
 const LUMA: readonly [number, number, number] = [REC709_LUMA[0]!, REC709_LUMA[1]!, REC709_LUMA[2]!];
 const unboosted = new Map<Hydrogen, [number, number, number]>();
 
 export function meterWeights(obs: ObsState): readonly [number, number, number] {
+  const recipe = lookFor(obs)?.recipe;
+  if (recipe) return [recipe.white[0] / 3, recipe.white[1] / 3, recipe.white[2] / 3];
   const gain = lookFor(obs)?.hydrogen ?? 1, known = unboosted.get(gain);
   if (gain === 1) return LUMA;
   if (known) return known;

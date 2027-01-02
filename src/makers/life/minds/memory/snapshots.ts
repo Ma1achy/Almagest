@@ -8,15 +8,20 @@ import type { Vec3M } from '../math';
 import type { ScheduledMeeting } from '../day/meetings';
 import type { MindActivity, MindRecord } from '../record';
 import type { MindChangeStore } from './store';
+import type { SpeciesPopulation } from '../yield';
 import type { DeathCause } from '../day/year-book';
 
-export interface MindRegionOptions extends MindRosterOptions {
+interface RegionPlace extends MindRosterOptions {
   readonly universeSeed: number;
   readonly regionAddress: string;
   readonly faces: PlaceFaces;
-  readonly records?: readonly MindRecord[];
   readonly store?: MindChangeStore;
 }
+
+export type MindRegionOptions = RegionPlace & (
+  | { readonly populations: readonly SpeciesPopulation[]; readonly records?: never }
+  | { readonly records?: readonly MindRecord[]; readonly populations?: never }
+);
 
 export type MindRegionFault = { kind: 'year-too-short'; days: number };
 
@@ -163,7 +168,7 @@ export function parseBeingKey(key: string): BeingId | null {
   if (slashIdx < 0) return null;
   const regionAddress = key.slice(0, slashIdx);
   const tail = key.slice(slashIdx + 1);
-  const match = /^([^:@]+):(\d+):(\d+)@(-?\d+)$/.exec(tail);
+  const match = /^(.+):(\d+):(\d+)@(-?\d+)$/.exec(tail);
   if (!match) return null;
   return makeBeingId(regionAddress, match[1]!, Number(match[2]!), Number(match[3]!), BigInt(match[4]!));
 }

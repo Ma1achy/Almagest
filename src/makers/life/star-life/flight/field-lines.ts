@@ -1,6 +1,6 @@
 import { starFieldPacked } from '../../../cosmos/magnetism/star/law';
 import type { ArcMagneticField, Vec3 } from '../growth/surface-noise';
-import { clampRange } from '../random';
+import { PcgGenerator, clampRange } from '../random';
 
 export const dot3 = (left: Vec3, right: Vec3): number => left[0] * right[0] + left[1] * right[1] + left[2] * right[2];
 export const length3 = (vec: Vec3): number => Math.sqrt(dot3(vec, vec));
@@ -23,6 +23,46 @@ export const addScaled3 = (base: Vec3, scale: number, dir: Vec3): Vec3 => [
 ];
 
 export const makeList = <T>(count: number, fn: (index: number) => T): T[] => Array.from({ length: count }, (_, index) => fn(index));
+
+export const SOURCE_SURFACE_RADII = 2.5;
+
+// source: potential-field source-surface (PFSS) dipole + active-region bipoles with method-of-images return poles on r = rss so B_tan(r = rss) = 0.
+export function seededStarArcField(star: {
+  readonly starSeed: number;
+  readonly magneticDipoleG: number;
+  readonly spotCoverShare: number;
+}): ArcMagneticField {
+  const gen = new PcgGenerator([star.starSeed >>> 0, 0x50657472]);
+  const dipoleScale = Math.max(0.5, Math.min(20, 0.5 * star.magneticDipoleG));
+  const tilt = 0.08 + 0.14 * gen.random();
+  const tiltAz = 2 * Math.PI * gen.random();
+  const dipole: Vec3 = [
+    dipoleScale * Math.sin(tilt) * Math.cos(tiltAz),
+    dipoleScale * Math.sin(tilt) * Math.sin(tiltAz),
+    dipoleScale * Math.cos(tilt),
+  ];
+  const activeCount = Math.max(6, Math.min(18, Math.round(6 + 120 * star.spotCoverShare)));
+  const poles: number[][] = [];
+  const twists: number[][] = [];
+  const srcRadius = 0.97;
+  const imageRadius = (SOURCE_SURFACE_RADII * SOURCE_SURFACE_RADII) / srcRadius;
+  const imageChargeRatio = SOURCE_SURFACE_RADII / srcRadius;
+  for (let i = 0; i < activeCount; i++) {
+    const hemi = i % 2 === 0 ? 1 : -1;
+    const lat = hemi * (0.12 + 0.28 * gen.random());
+    const lon = 2 * Math.PI * gen.random();
+    const strength = (0.15 + 0.9 * gen.random()) * dipoleScale;
+    const sep = 0.04 + 0.06 * gen.random();
+    const lead: Vec3 = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
+    const trail: Vec3 = [Math.cos(lat) * Math.cos(lon + sep), Math.cos(lat) * Math.sin(lon + sep), Math.sin(lat)];
+    poles.push([lead[0] * srcRadius, lead[1] * srcRadius, lead[2] * srcRadius, hemi * strength]);
+    poles.push([trail[0] * srcRadius, trail[1] * srcRadius, trail[2] * srcRadius, -hemi * strength]);
+    poles.push([lead[0] * imageRadius, lead[1] * imageRadius, lead[2] * imageRadius, -hemi * strength * imageChargeRatio]);
+    poles.push([trail[0] * imageRadius, trail[1] * imageRadius, trail[2] * imageRadius, hemi * strength * imageChargeRatio]);
+    twists.push([lead[0], lead[1], lead[2], (gen.random() < 0.5 ? -1 : 1) * (0.6 + 0.8 * gen.random()), 0.03 + 0.04 * gen.random(), 0.015 + 0.02 * gen.random()]);
+  }
+  return { m: dipole, rss: SOURCE_SURFACE_RADII, poles, twists };
+}
 
 // source: cloud/stars-look-3 solar.h Bfield and untwist potential-field source-surface line tracer.
 export class Lines {

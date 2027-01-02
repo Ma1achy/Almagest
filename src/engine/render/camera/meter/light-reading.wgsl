@@ -1,11 +1,12 @@
 
+// source: metric_place and bin_light stand with each meter, for each lays its counts out by itself
 fn reading_at(share: f32) -> f32 {
   var all = 0.0;
   for (var i=1u; i<64u; i++) { all += f32(sh_counts[i]); }
   var cum = 0.0;
   for (var i=1u; i<64u; i++) {
     let c = f32(sh_counts[i]);
-    if (c > 0. && cum+c >= share*all) { return mix(meter_ev(f32(i)-1.),meter_ev(f32(i)),(share*all-cum)/c); }
+    if (c > 0. && cum+c >= share*all) { return mix(meter_ev(f32(i)-1.),meter_ev(f32(i)),metric_place(i,clamp((share*all-cum)/c,0.,1.))); }
     cum += c;
   }
   return meter_ev(0.);
@@ -45,12 +46,6 @@ const STARLIGHT = 1e-3 / CD_PER_NMGY;
 const MOONLIGHT = 1e-2 / CD_PER_NMGY;
 const DAYLIGHT = 1e4 / CD_PER_NMGY;
 const SUN_FACE = 1.9e9 / CD_PER_NMGY;
-
-fn visual_level(light: f32, margin: f32) -> f32 {
-  let l = clamp(light, STARLIGHT, SUN_FACE);
-  let ev = min(1., log2(l/STARLIGHT) / log2(DAYLIGHT/STARLIGHT));
-  return l * exp2(mix(log2(MOONLIGHT/STARLIGHT), log2(margin), ev));
-}
 
 fn sunlight(stops: f32) -> f32 { return smoothstep(-4.,4.,stops); }
 

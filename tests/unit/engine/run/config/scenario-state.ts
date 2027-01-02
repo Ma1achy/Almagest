@@ -1,6 +1,6 @@
 import { defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import { DEFAULT_LOOK } from '../../../../../src/engine/render/camera/graph/looks';
-import { installLook } from '../../../../../src/engine/render/camera/graph/observe';
+import { installLook } from '../../../../../src/engine/render/camera/graph/ideal';
 import { INITIAL_SCENARIO } from '../../../../../src/engine/run/config/initial-scenario';
 import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
 import type { ProceduralGalaxyParams } from '../../../../../src/makers/cosmos/galaxy/types';

@@ -1,5 +1,5 @@
-export { climateRecordFromPlanet, type ClimateRecord } from './record';
-export { skyOf, sunHeightAt, type ClimateSky } from './sky';
+export { climateRecordFromPlanet, type ClimateRecord } from '../../../universe/systems/air/climate/record';
+export { skyOf, type ClimateSky } from '../../../universe/systems/air/climate/sky';
 export { gridOf } from './grid';
 export { MONTHS, monthlySun, sunsOfMonth } from './solve/state';
 export { CLIMATE_ZONES } from './zones';
@@ -15,4 +15,4 @@ export {
   type FinerMaps,
   type WorldClimate,
 } from './sample';
-export { warmthAcross, warmthFromAfar, type WarmthFromAfar } from './from-afar';
+export { warmthAcross, warmthFromAfar, type WarmthFromAfar } from '../../../universe/systems/air/climate/from-afar';

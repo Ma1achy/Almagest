@@ -43,6 +43,8 @@ const AHEAD = unit(SUN_POSITION.map(x => -x || 0)),
     bent: { kind: 'flight', beta: AHEAD.map(x => x * speed || 0) as Vector3 },
     system });
 const falling = (id: string, name: string, spin: number, r: number, above: number): LensPlace => ({ id, name, kind: 'Falling in', at: 'sun', bent: { kind: 'fall', suns: HEAVY, spin, r, above } });
+// source: OURS, the nearest seed to 54, whose sea was lost by its history, with a sea and plants by theirs and a mean above freezing: 283 K, water on 0.60 of it
+const LIVING = { system: { seed: 58, mass: 1, age: 4.6 }, world: 'A7' };
 const ALL: readonly LensPlace[] = [
   hole('hole-before-galaxy', 'Black hole before the galaxy'), hole('spinning-hole-before-galaxy', 'Spinning hole before the galaxy', [
     0, 0, .9]), pair('two-holes', 'Two black holes', 14), pair('two-holes-wide', 'Two black holes, farther apart', 40),
@@ -59,10 +61,10 @@ const ALL: readonly LensPlace[] = [
     ...flight(`flight-past-station-${v}`, `Flight past a space station at ${v} of the speed of light`, v),
     bent: { kind: 'flight', beta: AHEAD.map(x => x * v || 0) as Vector3, station: { eye: [v === .9 ? .2 * v / Math.sqrt(1 - v * v) : 0, -11.5, 4.6], sun: [-.35, -.75, .5] } } })),
   {
-    ...flight('flight-to-world', 'Flight at 0.4 of the speed of light to an ocean world', .4, { seed: 54, mass: 1, age: 4.6 }),
-    world: 'A2' }, {
-    ...flight('flight-to-world-0.9', 'Flight at 0.9 of the speed of light to an ocean world', .9, { seed: 54, mass: 1, age: 4.6 }),
-    world: 'A2' },
+    ...flight('flight-to-world', 'Flight at 0.4 of the speed of light to an ocean world', .4, LIVING.system),
+    world: LIVING.world }, {
+    ...flight('flight-to-world-0.9', 'Flight at 0.9 of the speed of light to an ocean world', .9, LIVING.system),
+    world: LIVING.world },
   ...([.7, 2] as const).map((v): LensPlace => ({
     id: `warp-${v}`,
     name: `Warp bubble at ${v} times light`,

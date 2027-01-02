@@ -1,9 +1,10 @@
+import { clamp } from '../../../../../core/math/vec';
 import { byName } from '../../../../../core/random/chain';
 import type { CivilisationSnapshot, WorldCauses, WorldPeopleRecord } from '../../../settlements/people/index';
 import type { SettlementSite } from '../../../settlements/siting/sites';
-import { sampleGridField, type RegionGrid } from '../../../settlements/siting/terrain';
+import type { RegionGrid } from '../../../settlements/siting/terrain';
 import type { TownPlan, TownPlot, TownStreet } from '../../../settlements/town';
-import { clampUnit, distance2M, type LocalPoint2, type Metres, type Years } from '../../../settlements/units';
+import { distance2M, type LocalPoint2, type Metres, type Years } from '../../../settlements/units';
 import { stampAgedElement } from '../../age';
 import { matchDesignBaseForWork } from '../../bases';
 import { choosePeopleNetSuite, type PeopleNetChoice } from '../../choice';
@@ -129,7 +130,7 @@ export interface TownBuildContext {
   readonly makeLink: (args: LinkBuilderArgs) => NetLink;
 }
 
-function polylineLengthM(points: readonly LocalPoint2[]): Metres {
+export function polylineLengthM(points: readonly LocalPoint2[]): Metres {
   let len = 0;
   for (let i = 1; i < points.length; i++) {
     len += distance2M(points[i - 1]!, points[i]!);
@@ -195,9 +196,7 @@ export function createTownBuildContext(
 ): TownBuildContext {
   const choice = choosePeopleNetSuite(peopleRecord, causes, snapshot);
   const ageYears = town.townAgeYears;
-  const techRatio = clampUnit(
-    (snapshot.craft.stone + snapshot.craft.iron + snapshot.craft.steel + snapshot.craft.beyond) / 4,
-  );
+  const techRatio = clamp((snapshot.craft.stone + snapshot.craft.iron + snapshot.craft.steel + snapshot.craft.beyond) / 4, 0, 1);
   const stages = netStagesOf(peopleRecord, snapshot.elapsedYears);
   const townYear = (worldYears: Years): Years => Math.max(0, Math.round(worldYears - site.foundedYear));
   const townYearOf = (stage: Parameters<NetStages['since']>[0]): Years | null => {
@@ -216,7 +215,7 @@ export function createTownBuildContext(
   const reusedAfterYear = snapshot.alive && rebuiltAfter !== undefined ? townYear(rebuiltAfter) : null;
 
   const elevAt = (pt: LocalPoint2): Metres =>
-    Math.max(0.2, sampleGridField(grid, grid.elevationM, pt[0], pt[1]));
+    Math.max(0.2, grid.elevationAtM(pt[0], pt[1]));
 
   const stampTownPart = (
     id: string,

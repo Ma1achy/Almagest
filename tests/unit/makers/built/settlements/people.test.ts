@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { causesOfBody, runSettlementsVerb } from '../../../../../src/engine/render/settlements';
+import { causesFromReadings, runSettlementsVerb } from '../../../../../src/engine/render/settlements';
 import { ALL_PEOPLE_BASES, developmentAt, developmentOf, DEVELOPMENT_STEPS, fallOf, leaveDeltaVMs, payloadShare, USUAL_DANGERS, type DevelopmentPlan, type WorldCauses } from '../../../../../src/makers/built/settlements';
 import { luminosity, SUN_K, SUN_M, type Body } from '../../../../../src/universe/systems/record';
 import { makeSystem } from '../../../../../src/universe/systems/make';
@@ -53,6 +53,17 @@ describe('a level follows from the world', () => {
     expect(plan.steps.system.possible).toBe(false);
     expect(developmentAt(plan, 9000).reasons.join()).toMatch(/not known here: fuel laid down by life, uranium/);
   });
+  it('keeps farming and wood-fired steam while fuel extractability is unknown', () => {
+    const fuel = { kind: 'part-not-in-yet', what: 'recoverable fuel from mature buried carbon' } as const;
+    const causes = { ...EARTH, gives: { ...EARTH_GIVES, fossilFuelJ: fuel } };
+    const plan = planOf(causes);
+    expect(plan.steps.farming).toEqual(plans.earth.steps.farming);
+    expect(plan.steps.steam.passedVia).toBe('by wood');
+    expect(plan.steps.steam.reason).toContain(fuel.what + ' is not in yet');
+    expect(plan.sources.some(source => source.id === 'fossilW')).toBe(false);
+    const withoutWood = planOf({ ...causes, woodShare: 0 });
+    expect(withoutWood.steps.metal.reason).toContain(fuel.what + ' is not in yet');
+  });
 });
 
 describe('power', () => {
@@ -85,22 +96,33 @@ it('a million years is one story: steps stay, whatever moment is asked first', (
 });
 
 describe('a body of the engine', () => {
-  const BARE = { waterShare: 0.5, oxygenFraction: 0, rainMYr: 1, plants: false, woods: false };
+  const BARE = { waterShare: 0.5, oxygenFraction: 0, rainMYr: 1, woodShare: 0, arableShare: 0, oreRichness: 0, resources: { fossilFuelJ: 0, uraniumKg: 0, reliefM: 0 } };
   const system = makeSystem({ seed: 11, mass: 1, age: 4.6, metals: 0 }), sun: Body = system.bodies.find(b => b.kind === 'star')!;
   it('gives its own numbers', () => {
     const rocky = system.bodies.filter(b => b.kind === 'planet' && (b.make === 'rock' || b.make === 'sea'));
     expect(rocky.length).toBeGreaterThan(0);
     for (const body of rocky) {
-      const causes = causesOfBody(system, body, 'x', 1, BARE)!;
+      const causes = causesFromReadings(system, body, 'x', 1, system.spec.age, 0, BARE)!;
       expect(causes.starLuminosityW).toBeGreaterThanOrEqual(luminosity(sun));
       expect([causes.radiusM, causes.temperatureK, causes.pressurePa, causes.orbitRadiusM]).toEqual([body.radius, body.warmth, body.air, body.orbit!.a]);
       expect(causes.gives!.neighbours).toBeGreaterThan(0);
       expect(causes.gives!.fossilFuelJ).toBe(0);
-      expect(causesOfBody(system, body, 'x', 1, { ...BARE, plants: true, woods: true })!.gives!.fossilFuelJ).toBeGreaterThan(0);
+      expect(causesFromReadings(system, body, 'x', 1, system.spec.age, 0.1, { ...BARE, resources: EARTH_GIVES })!.gives).toMatchObject({ fossilFuelJ: EARTH_GIVES.fossilFuelJ, uraniumKg: EARTH_GIVES.uraniumKg, heatFlowWm2: 0.1 });
     }
     expect(luminosity({ ...sun, radius: SUN_M, temperature: SUN_K }) / 3.828e26).toBeCloseTo(1, 2);
   });
-  it('a star is no world', () => expect(causesOfBody(system, sun, 'x', 1, BARE)).toBeNull());
+  it('a star is no world', () => expect(causesFromReadings(system, sun, 'x', 1, system.spec.age, 0, BARE)).toBeNull());
 });
 
 it('asked for a star without any, the verb says so', () => expect(runSettlementsVerb({ action: 'star' }, null)).toMatchObject({ ok: false }));
+
+it('uses woodland regrowth for the first workshop and only runoff left after withdrawals for power', () => {
+  const world = { ...EARTH, woodShare: 0.01, gives: { ...EARTH_GIVES, fossilFuelJ: 0, availableRunoffM3Yr: 0 } };
+  const dry = planOf(world);
+  expect(dry.steps.metal.possible).toBe(true);
+  expect(dry.steps.steam.passedVia).toBe('by wood');
+  expect(dry.sources.some(source => source.id === 'waterW')).toBe(false);
+  const river = planOf({ ...world, gives: { ...world.gives, availableRunoffM3Yr: 1e10 } });
+  expect(river.sources.some(source => source.id === 'waterW')).toBe(true);
+  expect(planOf({ ...world, woodShare: 1e-18 }).steps.metal.possible).toBe(false);
+});

@@ -1,21 +1,22 @@
-import { seedOf } from '../../core/random/universe';
-import { atPlace } from '../../engine/run/fields/addressed';
+import { work } from '../../engine/run/jobs';
+import { openContact } from '../../engine/simulate/solid/face';
+import { waterUnderfoot } from '../../engine/simulate/solid/underfoot';
 import type { BareSession } from '../../session/index';
 import { plugs } from '../../session/plug/cards';
-import { facesFor } from '../../session/plug/faces';
 import { giverOf } from '../../session/plug/register';
-import type { Take } from '../../universe/address/faces';
-import { commonIn } from '../../universe/common';
 import { FlightContact } from './walking-contact';
 
 export function contactForFlight(session: BareSession): FlightContact | undefined {
   const contact = giverOf(plugs, 'contact');
   if (!contact || !giverOf(plugs, 'ground') || !giverOf(plugs, 'waters') || !giverOf(plugs, 'changes')) return undefined;
-  let take: Take, key = '';
-  return new FlightContact(ask => {
-    const universe = { seed: seedOf(session.obs), how: commonIn(session.obs) };
-    const wanted = JSON.stringify(universe);
-    if (wanted !== key) { take = facesFor(plugs, universe)(contact); key = wanted; }
-    return atPlace(take, 'contact', ask);
-  });
+  const opened = new WeakMap<object, ReturnType<typeof openContact>>();
+  return new FlightContact(async ask => {
+    const faces = await session.faces();
+    let face = opened.get(faces);
+    if (!face) {
+      face = openContact(faces.take(contact), waterUnderfoot(work, faces.universe));
+      opened.set(faces, face);
+    }
+    return (await face).of(ask);
+  }, () => session.changes);
 }

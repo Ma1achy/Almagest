@@ -15,7 +15,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 async function page() {
   const { device, canvas, encoder, buffers } = simulated(), begin = encoder.beginRenderPass, probe = new Float32Array(64 * 37).fill(-1);
   Object.assign(device, { createComputePipelineAsync: async () => ({ getBindGroupLayout: () => ({}) }) });
-  Object.assign(encoder, { copyTextureToBuffer: vi.fn(), beginComputePass: () => ({ setPipeline() {}, setBindGroup() {}, dispatchWorkgroups() {}, end() {} }), beginRenderPass: () => Object.assign(begin(), { setScissorRect: vi.fn(), setViewport: vi.fn() }) });
+  Object.assign(encoder, { copyTextureToBuffer: vi.fn(), clearBuffer() {}, beginComputePass: () => ({ setPipeline() {}, setBindGroup() {}, dispatchWorkgroups() {}, end() {} }), beginRenderPass: () => Object.assign(begin(), { setScissorRect: vi.fn(), setViewport: vi.fn() }) });
   vi.stubGlobal('GPUTextureUsage', { RENDER_ATTACHMENT: 1, TEXTURE_BINDING: 2, COPY_SRC: 4 });
   vi.stubGlobal('GPUBufferUsage', { STORAGE: 1, COPY_DST: 2, COPY_SRC: 4, UNIFORM: 8, MAP_READ: 16 });
   const make = buffers.getMockImplementation()!;

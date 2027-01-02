@@ -19,14 +19,7 @@ export function centre(r: Point2[]): Point2 {
   }
   return Math.abs(s) < 1e-9 ? o : [o[0] + x / (3 * s), o[1] + y / (3 * s)];
 }
-export function inside(r: Point2[], x: number, y: number): boolean {
-  let c = false;
-  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const a = r[i]!, b = r[j]!;
-    if (a[1] > y !== b[1] > y && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
-  }
-  return c;
-}
+export { pointInPolygon as inside } from './polygon.ts';
 export function near(a: Point2, b: Point2, x: number, y: number): [number, number] {
   const u = b[0] - a[0], v = b[1] - a[1], l = u * u + v * v;
   const t = l > 0 ? Math.min(1, Math.max(0, ((x - a[0]) * u + (y - a[1]) * v) / l)) : 0;

@@ -3,7 +3,7 @@ import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.mod
 import { defaultCamera, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
 import { STORE } from '../../../../../src/core/math/geometry/cube';
 import { positionAt, childFrame, PC_PER_KM, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
-import { ball, grid, ring } from '../../../../../src/engine/render/debug-picture/sphere';
+import { ball, grid, ring } from '../../../../../src/engine/render/debug-picture/surface/sphere';
 import { cellColour, flatCells, flatGround, levelColour } from '../../../../../src/engine/render/debug-picture/cells';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import type { PageMaker } from '../../../../../src/kinds/land/planet/land/page/maker';
@@ -14,12 +14,12 @@ import type { CrewCall } from '../../../../../src/engine/run/jobs/crew';
 import { pageMaker } from '../../../../../src/kinds/land/planet/land/page/maker';
 import { FlatScene, SCREEN, Shape } from '../../../../../src/engine/render/debug-picture/scene';
 import { FlatView, NEAR_M } from '../../../../../src/engine/render/debug-picture/view';
-import code from '../../../../../src/engine/render/debug-picture/pass.wgsl?raw';
+import { flat as code } from '../../../../../src/engine/render/debug-picture/code';
 import { GLYPHS } from '../../../../../src/engine/render/glyphs/dots';
 import { FlatPen } from '../../../../../src/ui/drawing/pen';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 
-const camera: CameraState = { ...defaultCamera(1512, 945), mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [0, 0, 0], winding: 1 };
+const camera: CameraState = { ...defaultCamera(1512, 945), mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [0, 0, 0] };
 const frames = flightFrames(1);
 const body = childFrame(frames.scene, { kind: 'body', id: 'body', unitPc: PC_PER_KM / 1000 });
 const white = 0xffffffff;
@@ -196,7 +196,9 @@ it('never waits for missing pages, asks once and uses each reply until the groun
   ground.draw(out, 0, view);
   expect(ground.count).toBe(6);
   expect(ground.late).toBe(0);
-  expect(out.patches.count).toBe(6 * 32 * 3);
+  // a page with heights of its own is drawn from the shell round it, which has four sides of four squares
+  const surfaceVertices = 6 * 32 * 3, sideVertices = 6 * 4 * 4 * 2 * 3;
+  expect(out.patches.count).toBe(surfaceVertices + sideVertices);
   ground.close();
 });
 

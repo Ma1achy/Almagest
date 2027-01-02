@@ -1,3 +1,4 @@
+import { partSpecOf } from '../../kinds';
 import type { LocalPoint2 } from '../../../settlements/units';
 import type { NetLink, NetNode } from '../../types';
 import type { TownBuildContext } from './context';
@@ -7,13 +8,13 @@ export function buildTownPowerHub(
   netId: string,
   nodes: NetNode[],
   links: NetLink[],
-): string {
+): string | undefined {
   const {
     town,
     site,
     causes,
     choice,
-    ageYears,
+    snapshot,
     electricYear,
     industryYear,
     burnsForPower,
@@ -30,25 +31,26 @@ export function buildTownPowerHub(
   } = ctx;
 
   const millWork = town.works.find(w => w.kind === 'water-mill');
-  const millPt = millWork?.at ?? (town.waterChannel.points[1] ?? town.centre);
-  const millZ = millWork?.elevationM ?? town.baseElevationM;
+  const solar = electricYear !== null && snapshot.development.energy.sunW > 0;
+  const station = industryYear !== null && (burnsForPower || solar);
+  if (!millWork && !station) return undefined;
   const millId = `${netId}/source/mill-0`;
-  nodes.push(
+  if (millWork) nodes.push(
     makeNode({
       id: millId,
       netKind: 'power',
       role: 'source',
       subkind: 'water-mill',
-      at: millPt,
-      elevationM: millZ,
-      capacity: 110 + site.suitability.water * 90,
-      builtYear: Math.min(ageYears, 40),
+      at: millWork.at,
+      elevationM: millWork.elevationM,
+      capacity: partSpecOf('power', 'water-mill').baseCapacity,
+      builtYear: millWork.builtYear,
       why: 'waterwheel mill harnessing stream drop through town',
     }),
   );
   let hubNodeId = millId;
 
-  if (industryYear !== null) {
+  if (station) {
     const stationId = `${netId}/change/power-station`;
     const stationPt: LocalPoint2 = [outfallPt[0] - 40, outfallPt[1] + 55];
     const stationZ = elevAt(stationPt);
@@ -56,19 +58,19 @@ export function buildTownPowerHub(
       makeNode({
         id: stationId,
         netKind: 'power',
-        role: 'change',
-        subkind: burnsForPower ? 'power-station' : 'water-mill',
+        role: burnsForPower ? 'change' : 'source',
+        subkind: burnsForPower ? 'power-station' : 'solar-collector',
         at: stationPt,
         elevationM: stationZ,
         capacity: Math.max(3500, site.populationCount * choice.powerPerHeadKW * 3.2),
         builtYear: industryYear,
         coupledFuelNodeId: burnsForPower && choice.activeKinds.includes('fuel') ? stationFuelUserNodeId : undefined,
         why: burnsForPower
-          ? 'generating station converting fuel into town grid power beside older water-mill'
-          : 'generators on water and wind, which burn nothing',
+          ? 'generating station converting fuel into town grid power'
+          : 'solar collectors feeding the town grid',
       }),
     );
-    links.push(
+    if (millWork) links.push(
       makeLink({
         id: `${netId}/link/mill-tie`,
         netKind: 'power',
@@ -76,8 +78,8 @@ export function buildTownPowerHub(
         fromNodeId: stationId,
         toNodeId: millId,
         bidirectional: true,
-        points: [stationPt, millPt],
-        elevationsM: [stationZ, millZ],
+        points: [stationPt, millWork.at],
+        elevationsM: [stationZ, millWork.elevationM],
         widthM: 1.0,
         builtYear: industryYear,
         redundantCorridor: true,
@@ -166,14 +168,14 @@ export function buildTownPowerHub(
         id: pumpPowerUserNodeId,
         netKind: 'power',
         role: 'user',
-        subkind: electricYear === null ? 'water-mill' : 'substation',
+        subkind: electricYear === null ? 'mill-shaft' : 'substation',
         at: town.centre,
         elevationM: town.baseElevationM,
         capacity: 0,
         demandBase: pumpDemandKW,
         priority: 4,
         builtYear: industryYear,
-        why: 'dedicated power feed driving river water pump-house',
+        why: 'dedicated power feed driving water pump-house',
       }),
     );
     links.push(

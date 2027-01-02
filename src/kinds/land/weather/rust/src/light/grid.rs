@@ -39,7 +39,7 @@ pub struct Level {
     pub clear: Vec<Mom>,
     inflow: Vec<B>,
     nu: usize,
-    pub tau: Vec<M3>,
+    pub tau: Vec<Vec<M3>>,
     pub fine: Vec<M3>,
     pub s: V,
     pub zg: Vec<f32>,
@@ -51,7 +51,6 @@ pub struct Level {
     solid: Vec<bool>,
     pub sweeps: usize,
     pub change: f32,
-    pub edge: bool,
     pub goes_on: bool,
     beside: Vec<B>,
     error: bool,
@@ -66,6 +65,14 @@ pub struct Plan {
     pub flat: f32,
 }
 impl Level {
+    #[inline]
+    pub fn nu_count(&self) -> usize {
+        self.nu
+    }
+    #[inline]
+    pub fn solid_flags(&self) -> &[bool] {
+        &self.solid
+    }
     #[inline(always)]
     fn id(&self, i: usize, j: usize, k: usize) -> usize {
         (k * self.n[1] + j) * self.n[0] + i
@@ -111,7 +118,6 @@ impl Level {
             solid: vec![false; nt],
             sweeps: 0,
             change: 1.0,
-            edge: even,
             goes_on: p.goes_on,
             beside: vec![],
             error: false,

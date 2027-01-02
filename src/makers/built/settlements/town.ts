@@ -1,7 +1,12 @@
+import { townBuildings } from './town/neighbours';
+import type { Quay } from './town/quay';
+import type { VehicleCommission } from '../vehicles/gives';
 import { selectArchitectureWay } from './architecture-ways';
 import type { CivilisationSnapshot, WorldPeopleRecord } from './people';
 import type { SettlementSite } from './siting/sites';
+import type { ForagingCamp } from './siting/foraging';
 import type { RegionGrid } from './siting/terrain';
+import type { LotPlanForm } from './town/footprints';
 import { buildTownLayout } from './town/layout';
 import { buildTownPlotsAndBlocks } from './town/plots';
 import type {
@@ -60,14 +65,15 @@ export interface TownWaterChannel {
   readonly widthM: Metres;
 }
 
-export interface TownWork {
+export type TownWork = {
   readonly id: string;
-  readonly kind: 'water-mill' | 'quay' | 'bridge' | 'well-house' | 'station' | 'warehouse';
   readonly at: LocalPoint2;
   readonly elevationM: Metres;
   readonly builtYear: Years;
   readonly why: string;
-}
+} & ({ readonly kind: 'well-house'; readonly wellDepthM: Metres }
+  | Quay
+  | { readonly kind: 'water-mill' | 'bridge' | 'station' | 'warehouse' });
 
 export interface BuildingSlot {
   readonly id: string;
@@ -76,7 +82,11 @@ export interface BuildingSlot {
   readonly planKind: string;
   readonly roofForm: string;
   readonly wallMaterial: string;
+  readonly timber?: Ratio;
+  readonly cart?: boolean;
+  readonly party?: readonly [left: boolean, right: boolean];
   readonly footprint: readonly LocalPoint2[];
+  readonly secondaryFootprints?: readonly (readonly LocalPoint2[])[];
   readonly baseElevationM: Metres;
   readonly heightM: Metres;
   readonly storeys: number;
@@ -86,6 +96,7 @@ export interface BuildingSlot {
 }
 
 export interface TownPlot {
+  readonly commissions?: readonly VehicleCommission[];
   readonly id: string;
   readonly blockId: string;
   readonly ring: readonly LocalPoint2[];
@@ -94,6 +105,8 @@ export interface TownPlot {
   readonly elevationM: Metres;
   readonly frontEdgeIndex: number;
   readonly use: PlotUse;
+  readonly planForm?: LotPlanForm;
+  readonly closed?: boolean;
   readonly wealth: Ratio;
   readonly trade: Ratio;
   readonly storeys: number;
@@ -135,6 +148,8 @@ export interface TownPlan {
   readonly works: readonly TownWork[];
   readonly blocks: readonly TownBlockSummary[];
   readonly plots: readonly TownPlot[];
+  plotsInBlock(id: string): readonly TownPlot[];
+  readonly camp?: ForagingCamp;
   readonly reasons: readonly string[];
 }
 
@@ -145,8 +160,23 @@ export function buildTownAt(
   snapshot: CivilisationSnapshot,
   queryMoment: Moment = snapshot.moment,
 ): TownPlan {
-  const townAgeYears = Math.max(0, snapshot.elapsedYears - site.foundedYear);
-  const layout = buildTownLayout(site, grid, peopleRecord, snapshot, townAgeYears);
+  if (site.camp) {
+    const campAgeYears = Math.max(0, snapshot.elapsedYears - site.foundedYear);
+    const camp: TownPlan = {
+      address: site.address, siteSeed: site.siteSeed, centre: site.centre, baseElevationM: site.elevationM,
+      foundedYear: site.foundedYear, queryMoment, townAgeYears: campAgeYears, targetPopulationCount: site.populationCount,
+      totalResidents: site.populationCount, totalFootprintM2: 0, radiusM: site.camp.radiusM, camp: site.camp,
+      streets: [], squares: [], wall: null, works: [], blocks: [], plots: [], plotsInBlock: () => [],
+      waterChannel: { id: `${site.address}/water-channel`, points: [], elevationsM: [], widthM: 0 },
+      reasons: [site.why, 'shelter and hearth geometry are not in yet'],
+    };
+    return Object.defineProperty(camp, 'plotsInBlock', { enumerable: false });
+  }
+  const settledFrom = peopleRecord.origin === 'native'
+    ? Math.max(site.foundedYear, peopleRecord.plan.steps.farming.firstReachedYears ?? site.foundedYear)
+    : site.foundedYear;
+  const townAgeYears = Math.max(0, snapshot.elapsedYears - settledFrom);
+  const layout = buildTownLayout(site, grid, peopleRecord, snapshot, townAgeYears, site.approaches);
   const craftMean =
     (snapshot.craft.wood + snapshot.craft.stone + snapshot.craft.brick + snapshot.craft.iron + snapshot.craft.steel) / 5;
   const archWay = selectArchitectureWay(
@@ -156,7 +186,7 @@ export function buildTownAt(
     site.isHarbour,
     site.siteSeed,
   );
-  const { plots, blocks, targetPopulationCount, totalResidents, totalFootprintM2 } = buildTownPlotsAndBlocks(
+  const { streets, wall, plots, blocks, plotsByBlock, radiusM, targetPopulationCount, totalResidents, totalFootprintM2 } = buildTownPlotsAndBlocks(
     site,
     grid,
     peopleRecord,
@@ -166,31 +196,34 @@ export function buildTownAt(
     archWay,
   );
 
-  return {
+  const buildings = townBuildings(plots, plotsByBlock, grid, snapshot.movers.includes('cart'));
+  const plan: TownPlan = {
     address: site.address,
     siteSeed: site.siteSeed,
     centre: site.centre,
     baseElevationM: site.elevationM,
-    foundedYear: site.foundedYear,
+    foundedYear: settledFrom,
     queryMoment,
     townAgeYears,
     targetPopulationCount,
     totalResidents,
     totalFootprintM2,
-    radiusM: layout.currentRadiusM,
-    streets: layout.streets,
+    radiusM,
+    streets,
     squares: layout.squares,
-    wall: layout.wall,
+    wall,
     waterChannel: layout.waterChannel,
     works: layout.works,
     blocks,
-    plots,
+    get plots() { return buildings.all(); },
+    plotsInBlock: buildings.plotsInBlock,
     reasons: [
       site.why,
       `town age ${townAgeYears.toFixed(0)} yr across ${layout.activePhases.length} growth phases`,
       `architecture way ${archWay.id} (${archWay.clime}, craft ${archWay.craft.toFixed(2)})`,
     ],
   };
+  return Object.defineProperty(plan, 'plotsInBlock', { enumerable: false });
 }
 
 export function waterChannelRunsDownhill(channel: TownWaterChannel): boolean {

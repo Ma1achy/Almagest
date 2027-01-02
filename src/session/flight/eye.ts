@@ -1,9 +1,10 @@
-import type { CameraState } from '../../engine/render/camera/flight/state';
+import { type CameraState } from '../../engine/render/camera/flight/state';
+import { screenRows } from '../../engine/render/camera/flight/orientation';
 import { attempt, failed, succeeded, type Result } from '../../core/result';
 import type { BareSession } from '../index';
 import { convert, type FramePosition, type Vec3 } from '../../core/physics/frames/coordinates';
 
-const CAMERA = ['mode', 'azDeg', 'inclDeg', 'paDeg', 'orbitDistance', 'zoom', 'panGal', 'flyPos', 'flyQuat', 'fovYDeg', 'flySpeed'] as const;
+const CAMERA = ['mode', 'azDeg', 'inclDeg', 'paDeg', 'orbitDistance', 'zoom', 'panGal', 'flyPos', 'flyQuat', 'fovYDeg', 'flySpeed', 'instrument'] as const;
 type Held = Partial<Pick<CameraState, typeof CAMERA[number]>>;
 export type EyePosition = Omit<FramePosition, 'frame'> & { frame: string };
 export interface Eye {
@@ -18,9 +19,10 @@ export function eyeOf({ camera, travel }: BareSession): Eye {
   const position = place && place.flyPos.every((v, i) => v === camera.flyPos?.[i]) ?
     { frame: place.at.frame.id, cell: [...place.at.cell] as Vec3, offset: [...place.at.offset] as Vec3 } : undefined;
   const eye: Eye = { camera: held, ...position && { position } };
-  const system = travel?.stars.saved;
+  const design = travel?.stars.focus.design;
+  const system = design ? { design: design.scene.frame.id } : travel?.stars.saved;
   if (!travel || !system) return eye;
-  const { at, rows } = travel.place();
+  const { at, rows: seen } = travel.place(), rows = Array.from(screenRows(Float64Array.from(seen)));
   return { ...eye, star: { system, body: travel.target, at, rows } };
 }
 
@@ -34,7 +36,7 @@ export function readEye(text: string | null): Eye | undefined {
   for (const k of CAMERA) {
     const v: unknown = x.camera[k];
     if (k === 'orbitDistance' && !(typeof v === 'number' && v > 0)) continue;
-    if (k === 'mode' ? v === 'orbit' || v === 'fly' : k === 'panGal' || k === 'flyPos' ? numbers(v, 3) : k === 'flyQuat' ? numbers(v, 4) : Number.isFinite(v)) camera[k] = v;
+    if (k === 'instrument' ? typeof v === 'string' && v.length < 64 : k === 'mode' ? v === 'orbit' || v === 'fly' : k === 'panGal' || k === 'flyPos' ? numbers(v, 3) : k === 'flyQuat' ? numbers(v, 4) : Number.isFinite(v)) camera[k] = v;
   }
   const p = x.position;
   const position = p && typeof p.frame === 'string' && numbers(p.cell, 3) &&
@@ -49,7 +51,7 @@ export function readEye(text: string | null): Eye | undefined {
 export function holdEye(session: BareSession, eye: Eye): void {
   if (session.travel && !eye.star) session.leave();
   if (eye.camera.mode === 'orbit' && eye.camera.zoom !== undefined) session.camera.orbitDistance = eye.camera.orbitDistance;
-  Object.assign(session.camera, structuredClone(eye.camera), { place: undefined });
+  Object.assign(session.camera, { instrument: undefined }, structuredClone(eye.camera), { place: undefined });
   session.markDirty();
 }
 
@@ -59,13 +61,15 @@ export async function visitEye(session: BareSession, eye: Eye): Promise<Result<v
   if (eye.star) {
     const travel = await session.visit(), { system, body, at, rows } = eye.star;
     if (!travel.visitSaved(system)) return failed({ kind: 'saved star', message: 'The saved star does not stand at this time' });
+    const dated = await travel.stars.ready;
+    if (dated && !dated.ok) return failed({ kind: 'saved star', message: 'The saved star does not stand at this time' });
     if (body) {
       const choice = travel.choose(body);
       if (!choice.ok) return choice;
     }
     holdEye(session, eye);
     if (!eye.position && at && rows) {
-      travel.put({ at, rows });
+      travel.put({ at, rows: Array.from(screenRows(Float64Array.from(rows))) });
       if (eye.camera.mode === 'orbit') holdEye(session, eye);
       return succeeded(undefined);
     }

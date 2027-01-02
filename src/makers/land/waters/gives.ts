@@ -1,7 +1,18 @@
+import type { ChannelReading } from './channel/reading';
 import type { WaterReading } from './face';
+import type { RiverRunoffReading } from './rivers/runoff';
+import type { BuoyancyReading, FloatingBodyRecord } from './sea/float';
+import type { TileAt } from '../../../universe/address/place-key';
+import type { ShoreMap } from './shore/solve';
 import type { Answer, Spot } from '../../../universe/address/faces';
 
-export interface Waters { at(spot: Spot): Answer<WaterReading> }
+export interface Waters {
+  at(spot: Spot): Answer<WaterReading>;
+  channelAt?(spot: Spot): Answer<ChannelReading>;
+  floatAt?(body: FloatingBodyRecord, spot: Spot): Answer<BuoyancyReading>;
+  shoreAt?(tile: TileAt): Promise<Answer<ShoreMap | undefined>>;
+  runoffAt?(spot: Spot): Answer<RiverRunoffReading>;
+}
 
 declare module '../../../universe/address/faces' {
   interface Faces { readonly waters: Face<Waters> }

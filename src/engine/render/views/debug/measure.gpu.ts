@@ -1,9 +1,10 @@
+import { CAMERA_FRONT_FACE } from '../../camera/flight/orientation';
 import { attempt, succeeded } from '../../../../core/result';
 import { compiled, renderPipeline } from '../../gpu/pipelines.gpu';
 import type { FlatHost } from '../../debug-picture/pass.gpu';
-import type { FlatRows } from '../../debug-picture/rows.gpu';
+import type { FlatRows } from '../../debug-picture/rows';
 import { NEAR_M } from '../../debug-picture/view';
-import flat from '../../debug-picture/pass.wgsl?raw';
+import { flat } from '../../debug-picture/code';
 import readings from './reading.wgsl?raw';
 import code from './shape.wgsl?raw';
 import { shapeViews } from './shape.dev';
@@ -26,7 +27,7 @@ export class ShapeMeasure {
     if (!shader.ok) return shader;
     const module = shader.value;
     const pipe = (name: string, vertex: string, fragment: string, topology: GPUPrimitiveTopology) => renderPipeline(device, name, {
-      label: name, layout: 'auto', primitive: { topology },
+      label: name, layout: 'auto', primitive: { topology, frontFace: CAMERA_FRONT_FACE },
       vertex: { module, entryPoint: vertex, constants: { nearM: NEAR_M } },
       fragment: { module, entryPoint: fragment, targets: [{ format: readingFormat }], ...name === 'triangle' && { constants: { nearM: NEAR_M } } },
       depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: name === 'triangle' ? 'equal' : 'greater-equal' },

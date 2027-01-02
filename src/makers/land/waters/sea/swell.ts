@@ -25,21 +25,32 @@ function awayRad(from: Vector3, dir: Vector3): number {
   return Math.atan2(n, e);
 }
 
+export function swellExposure(waterShare: number, inlandShare: number, airDensityKgM3: number, liquid: LiquidRecord): number {
+  if (waterShare < 0.08 || airDensityKgM3 < 0.02 || liquid.kind === 'lava') return 0;
+  return (1 - smooth(0.35, 0.9, inlandShare)) * smooth(0.05, 0.45, waterShare);
+}
+
 // source: Pierson and Moskowitz 1964: the peak of a full sea turns at 0.877 g / U, so it is 2 pi U^2 / (0.877^2 g) long; a swell that has run far keeps about 0.011 U^2 / g of height.
-export function swellsAt(dir: Vector3, belts: readonly WindBelt[], waterShare: number, inlandShare: number, gravityMS2: number, airDensityKgM3: number, liquid: LiquidRecord): SwellTrain[] {
-  if (waterShare < 0.08 || airDensityKgM3 < 0.02 || liquid.kind === 'lava') return [];
-  const open = (1 - smooth(0.35, 0.9, inlandShare)) * smooth(0.05, 0.45, waterShare);
-  if (open <= 0.02) return [];
+export function swellTrain(
+  dir: Vector3, belt: WindBelt, index: number, open: number,
+  gravityMS2: number, airDensityKgM3: number, liquid: LiquidRecord,
+): SwellTrain {
   const g = Math.max(gravityMS2, 0.2);
   const push = Math.sqrt((airDensityKgM3 / 1.22) * (1025 / Math.max(liquid.baseDensityKgM3, 100)));
-  return belts.map((belt, i) => {
-    const u = belt.windMS * push;
-    return {
-      significantHeightM: open * clamp(0.011 * u * u / g, 0, 7.5),
-      wavelengthM: clamp(2 * Math.PI * u * u / (0.877 ** 2 * g), 25, 480),
-      directionRad: awayRad(belt.from, dir),
-      directionalSpreadRad: 0.24 + 0.04 * i,
-      spectralWidth: 0.16 + 0.02 * i,
-    };
-  }).filter(s => s.significantHeightM > 1e-3);
+  const u = belt.windMS * push;
+  return {
+    sourceId: index,
+    significantHeightM: open * clamp(0.011 * u * u / g, 0, 7.5),
+    wavelengthM: clamp(2 * Math.PI * u * u / (0.877 ** 2 * g), 25, 480),
+    directionRad: awayRad(belt.from, dir),
+    directionalSpreadRad: 0.24 + 0.04 * index,
+    spectralWidth: 0.16 + 0.02 * index,
+  };
+}
+
+export function swellsAt(dir: Vector3, belts: readonly WindBelt[], waterShare: number, inlandShare: number, gravityMS2: number, airDensityKgM3: number, liquid: LiquidRecord): SwellTrain[] {
+  const open = swellExposure(waterShare, inlandShare, airDensityKgM3, liquid);
+  if (open <= 0.02) return [];
+  return belts.map((belt, index) => swellTrain(dir, belt, index, open, gravityMS2, airDensityKgM3, liquid))
+    .filter(s => s.significantHeightM > 1e-3);
 }

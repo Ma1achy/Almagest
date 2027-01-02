@@ -20,7 +20,7 @@ fn kerr_step(p: KerrRay, a: f32, h: f32) -> KerrRay {
   let uc = p.u + h * (p.v + 0.5 * h * f1); let nc = p.n + h * (p.m + 0.5 * h * g1);
   let f2 = uc * (c1 + uc * (k + c3 * uc)); let g2 = -(q + 2.0 * aa * nc.z * nc.z) * nc + zh * nc.z;
   var o = p; o.u = p.u + h * (p.v + h / 6.0 * (f0 + 2.0 * f1)); o.v = p.v + h / 6.0 * (f0 + 4.0 * f1 + f2); o.n = p.n + h * (p.m + h / 6.0 * (g0 + 2.0 * g1)); o.m = p.m + h / 6.0 * (g0 + 4.0 * g1 + g2);
-  if (a != 0.0) { o.psi = p.psi + h / 6.0 * (kerr_rate(p.u, a, p.lam) + 4.0 * kerr_rate(ub, a, p.lam) + kerr_rate(o.u, a, p.lam)); }
+  if (a != 0.0 && o.u < kerr_horizon_u(a)) { o.psi = p.psi + h / 6.0 * (kerr_rate(p.u, a, p.lam) + 4.0 * kerr_rate(ub, a, p.lam) + kerr_rate(o.u, a, p.lam)); }
   return o;
 }
 fn kerr_place(p: KerrRay, a: f32, least: f32) -> KerrOut {
@@ -31,3 +31,8 @@ fn kerr_place(p: KerrRay, a: f32, least: f32) -> KerrOut {
 }
 fn bl_from_iso(rho: f32, a: f32) -> f32 { return rho + 1.0 + (1.0 - a * a) / (4.0 * rho); }
 fn iso_from_bl(r: f32, a: f32) -> f32 { let b = r - 1.0; return 0.5 * (b + sqrt(max(b * b - (1.0 - a * a), 0.0))); }
+
+// source: Kerr outer horizon r+ = M (1 + sqrt(1 - a²)) in Boyer–Lindquist coordinates.
+fn kerr_horizon_u(spin: f32) -> f32 {
+  return 1.0 / (1.0 + sqrt(1.0 - spin * spin));
+}

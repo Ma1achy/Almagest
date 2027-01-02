@@ -17,15 +17,22 @@ pub fn net(
         let a = a0 + (a1 - a0) * j as f64 / na as f64;
         (cx + r * a.cos(), cy + r * a.sin())
     };
-    let mut p = vec![V::default(); (nr + 1) * (na + 1)];
     let w = na + 1;
-    for (c, ch) in p.chunks_mut(w * (nr + 1).div_ceil(4)).enumerate() {
-        let n0 = c * (nr + 1).div_ceil(4);
-        for (m, q) in ch.iter_mut().enumerate() {
-            let (x, y) = at(n0 + m / w, m % w);
-            *q = v(x, y, f(x, y))
-        }
-    }
+    let spot = |q: usize| at(q / w, q % w);
+    let Some(high) = crate::rest::heights((nr + 1) * w, |q| {
+        let (x, y) = spot(q);
+        f(x, y)
+    }) else {
+        return Mesh::new();
+    };
+    let p: Vec<V> = high
+        .iter()
+        .enumerate()
+        .map(|(q, h)| {
+            let (x, y) = spot(q);
+            v(x, y, *h)
+        })
+        .collect();
     let g = |i: usize, j: usize| p[i * w + j];
     let closed = (a1 - a0 - TAU).abs() < 1e-6;
     let nn: Vec<V> = (0..p.len())
@@ -65,11 +72,11 @@ pub fn craters(x: f64, y: f64, big: f64, small: f64, s: u32, much: f64) -> f64 {
                 }
                 let (cx, cy) = ((i + a) as f64 + r.u(), (j + b) as f64 + r.u());
                 let rad = 0.16 + 0.22 * r.u();
-                let old = r.u().powf(0.6);
                 let q = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt() / rad;
                 if q > 2.2 {
                     continue;
                 }
+                let old = r.u().powf(0.6);
                 let dep = 0.40 * rad * d * 1.6 * (1.0 - 0.88 * old);
                 let edge = 1.0 + 0.10 * noise(v(px * 9.0, py * 9.0, 0.5), s);
                 let q = q * edge;

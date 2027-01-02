@@ -3,23 +3,24 @@ import { THIN_HZ_PER_THICK } from '../../catalogue/real-galaxies';
 import { unevenScale } from '../../physics/gas/flow/uneven';
 import type { ProceduralGalaxyParams } from '../../types';
 import type { GalaxyCausesRecord, GalaxyShapeRecord } from '../types';
-import { shapeFromCauses } from './shape';
+import { discKind, shapeFromCauses } from './shape';
 
 export function drawnShape(causes: GalaxyCausesRecord, params: ProceduralGalaxyParams, seed: number): GalaxyShapeRecord {
   const kpcPerUnit = params.kpcPerUnit ?? (2.6 / SCENE_RD);
+  const caused = shapeFromCauses(causes, seed, { unevenOverride: unevenScale(params) }), whole = caused.kind === 'merger' || caused.kind === 'ring' || caused.kind === 'elliptical';
+  const arms = { armCount: params.arms, flocculence: params.flocc, barStrength: params.bar };
   return {
-    ...shapeFromCauses(causes, seed, { unevenOverride: unevenScale(params) }),
+    ...caused,
+    kind: whole ? caused.kind : discKind(caused.kind === 'lenticular', arms),
     discScaleKpc: kpcPerUnit * SCENE_RD,
     discHeightKpc: params.thick * kpcPerUnit * THIN_HZ_PER_THICK,
     bulgeRadiusKpc: params.bulgeSize * kpcPerUnit,
     bulgeAxisRatio: params.bulgeFlat,
     sersicN: params.sersicN,
     winding: (params.winding ?? 1) < 0 ? -1 : 1,
-    armCount: params.arms,
+    ...arms,
     armStrength: params.armStrength,
     pitchDeg: params.pitchDeg,
-    flocculence: params.flocc,
-    barStrength: params.bar,
     barLengthKpc: params.barLen * kpcPerUnit,
     barAngleDeg: params.barAngleDeg ?? 0,
     warpStrength: params.warpStrength ?? 0,

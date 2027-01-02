@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { ENGINE_EVENT } from '../../../src/engine/render/gpu/recovery/state';
+import type { BareSession } from '../../../src/session/index';
 import { SHELF } from '../../../src/ui/universe/shelf';
 
 const page = vi.hoisted(() => ({
@@ -10,9 +11,11 @@ const page = vi.hoisted(() => ({
     saveOf: () => 0,
     clock: { now: 0n },
     camera: {},
+    debug: {} as Pick<BareSession['debug'], 'system'>,
+    control: vi.fn(),
     markDirty: vi.fn(),
     gpu: { connect: async () => {} },
-    flat: undefined as { numbers: { error: string } } | undefined,
+    flat: undefined as Pick<NonNullable<BareSession['flat']>, 'startup' | 'numbers'> | undefined,
     frame: vi.fn(),
   },
 }));
@@ -21,7 +24,7 @@ vi.mock('../../../src/session/index', () => ({ BareSession: class { constructor(
 vi.mock('../../../src/session/flight/frame-loop', () => ({
   runFrameLoop: (_session: unknown, _canvas: unknown, draw: (now: number) => void) => { page.draw = draw; },
 }));
-vi.mock('../../../src/app/work-store', () => ({ workStore: () => ({ ok: true, value: undefined }) }));
+vi.mock('../../../src/app/storage/work', () => ({ workStore: () => ({ ok: true, value: undefined }) }));
 vi.mock('../../../src/app/visit', () => ({ visitControls: () => ({ enter: async () => {}, frame() {}, drawn() {} }) }));
 vi.mock('../../../src/app/title', () => ({ bareTitle: () => ({ digicam: { outside: true }, frame() {}, open: page.openTitle }) }));
 vi.mock('../../../src/app/world', () => ({ openBareWorld: page.world }));
@@ -35,7 +38,10 @@ afterEach(() => {
 
 async function start(search: string) {
   const canvas = { clientWidth: 640, clientHeight: 400 };
-  vi.stubGlobal('document', { querySelector: (name: string) => name === 'canvas' ? canvas : { value: '' } });
+  vi.stubGlobal('document', Object.assign(new EventTarget(), {
+    hidden: false,
+    querySelector: (name: string) => name === 'canvas' ? canvas : { value: '' },
+  }));
   vi.stubGlobal('location', { search });
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => key === SHELF ? JSON.stringify([{ id: 5, name: 'Visit', seed: 1 }]) : null,
@@ -62,7 +68,10 @@ it('uses the saved slot for changes before the full shelf loads', async () => {
 it('opens the title screen when the worker refuses the first picture', async () => {
   await start('');
   expect(page.openTitle).not.toHaveBeenCalled();
-  page.session.flat = { numbers: { error: 'The first stars have not formed yet' } };
+  page.session.flat = {
+    startup: { firstLightMs: undefined } as NonNullable<BareSession['flat']>['startup'],
+    numbers: { error: 'The first stars have not formed yet' } as NonNullable<BareSession['flat']>['numbers'],
+  };
   page.draw!(1);
   await vi.dynamicImportSettled();
   expect(page.openTitle).toHaveBeenCalledOnce();

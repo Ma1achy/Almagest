@@ -1,5 +1,5 @@
 import { it, expect, describe } from 'vitest';
-import { sampleCauses, yearOf, peopleOf, LAND, spaceFor } from '../../simulate/networks/town';
+import { sampleCauses, yearOf, peopleOf, LAND, networkStar, spaceFor } from '../../simulate/networks/town';
 import { momentAtElapsedYears, buildWorldCivilisation } from '../../../../../src/makers/built/settlements';
 import {
   type StarSectorFace,
@@ -34,8 +34,8 @@ describe('civilisation infrastructure', () => {
     const starSector: StarSectorFace = {
       sectorAddress: 'u:101/g:0/sector:core',
       stars: [
-        { starAddress: 'u:101/g:0/s:7', positionPc: [0, 0, 0], luminosityW: 3.828e26, populationCount: 1e10, hasSwarm: true, swarmShare: 0.15, settledYear: 0, alive: true },
-        { starAddress: 'u:101/g:0/s:12', positionPc: [2.2, -0.8, 0.3], luminosityW: 2.1e26, populationCount: 4e8, hasSwarm: false, swarmShare: 0, settledYear: reached - 100, alive: true },
+        { starAddress: networkStar(7), positionPc: [0, 0, 0], luminosityW: 3.828e26, populationCount: 1e10, hasSwarm: true, swarmShare: 0.15, settledYear: 0, alive: true },
+        { starAddress: networkStar(12), positionPc: [2.2, -0.8, 0.3], luminosityW: 2.1e26, populationCount: 4e8, hasSwarm: false, swarmShare: 0, settledYear: reached - 100, alive: true },
       ],
     };
 
@@ -127,7 +127,7 @@ describe('civilisation infrastructure', () => {
 
     const farEye = makeTestEye(bodyFrame, [0, 0, causes.radiusM * 240], targetMoment);
     const { reading: farReading, scene: farScene } = sampleLevels(worldTree, farEye, 500);
-    expect(farReading.chosen['infrastructure-system']).toBe(1);
+    expect(farReading.chosen['infrastructure/system']).toBe(1);
     expect(farScene.lines.count + farScene.marks.count).toBeGreaterThan(0);
 
     const firstReg = jumped.regions[0]!;
@@ -140,7 +140,7 @@ describe('civilisation infrastructure', () => {
     infraLevels.resetCost();
     const { reading: nearReading } = sampleLevels(worldTree, nearEye, 1400);
     expect(nearReading.faults).toEqual([]);
-    expect((nearReading.chosen['infrastructure-street'] ?? 0) + (nearReading.chosen['infrastructure-town'] ?? 0)).toBeGreaterThan(0);
+    expect((nearReading.chosen['infrastructure/street'] ?? 0) + (nearReading.chosen['infrastructure/town'] ?? 0)).toBeGreaterThan(0);
     const cost = infraLevels.costReport();
     expect(cost.totalItems).toBeGreaterThan(0);
     expect(cost.estimatedBytesPerItem).toBeGreaterThan(0);
@@ -153,7 +153,7 @@ describe('civilisation infrastructure', () => {
     }
 
     const fields = newFields().change(makeInfrastructureDamHeightChange(jumped)).seal();
-    expect(Number.isFinite(fields.at('land.height', { body: causes.bodyAddress, dir: firstReg.centreDir, radiusM: causes.radiusM }))).toBe(true);
+    expect(Number.isFinite(fields.at('land.relief', { body: causes.bodyAddress, dir: firstReg.centreDir, radiusM: causes.radiusM }))).toBe(true);
     expect(infrastructureFields.length).toBe(7);
 
     for (const action of ['summary', 'net', 'trace', 'cut', 'years', 'slots', 'why'] as const) {

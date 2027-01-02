@@ -1,4 +1,5 @@
-import { log } from '../../../core/math/det';
+import { len } from '../../../core/math/vec';
+import { erosion } from './shear';
 import { byName } from '../../../core/random/chain';
 import { seconds, steps, window, type Moment } from '../../../universe/time/clock';
 import type { ParticleSourceRecord, Vector3M } from './types';
@@ -11,8 +12,6 @@ export interface SettledMatterReading {
   readonly driftOffsetM: readonly [eastM: number, northM: number];
   readonly windowsEvaluated: number;
 }
-
-const lengthOf = (...parts: readonly number[]): number => Math.sqrt(parts.reduce((sum, part) => sum + part * part, 0));
 
 export function meanParticleMassKg(source: ParticleSourceRecord): number {
   const [dMin, dMax] = source.parts.body.diameterRangeM;
@@ -57,19 +56,10 @@ export function settledMatterAt(
     return { sourceAddress: source.address, massKgPerM2: 0, thicknessM: 0, lastDepositedAgeS: null, driftOffsetM, windowsEvaluated: 0 };
   }
 
-  const areaM2 = Math.max(0.25, 4 * source.parts.emission.halfExtentM[0] * source.parts.emission.halfExtentM[1]);
+  const { areaM2, lossKgM2S: blowLossKgM2PerS } = erosion(source);
   const massPerParticleKg = meanParticleMassKg(source);
   const windowTicks = steps(windowS);
   const currentWin = window(now, windowTicks);
-  const windSpeed = lengthOf(source.wind.referenceWindMps[0], source.wind.referenceWindMps[1]);
-  const windFriction = 0.4 * windSpeed / log(10 / Math.max(0.001, source.wind.roughnessLengthM || 0.02));
-  const threshold = source.parts.body.resuspensionThresholdMps;
-  // source: Bagnold 1941 saltation erosion flux Q_s ~ (rho_air / g) * u_* * (u_*^2 - u_*t^2) divided by cell fetch width
-  const gravMag = Math.max(0.1, lengthOf(...source.gravityMps2));
-  const fetchM = Math.max(1, 2 * source.parts.emission.halfExtentM[0]);
-  const blowLossKgM2PerS = windFriction > threshold
-    ? (source.fluidDensityKgM3 / gravMag) * windFriction * (windFriction * windFriction - threshold * threshold) / fetchM
-    : 0;
   // source: Degree-day melt 4 mm water equiv / (day * K) = 4.63e-5 kg m-2 s-1 K-1 (ground.rs:81)
   const meltPointK = source.parts.body.meltsAboveK;
   const warmExcessK = meltPointK !== null ? Math.max(0, ambientTemperatureK - meltPointK) : 0;
@@ -79,20 +69,22 @@ export function settledMatterAt(
   let lastDepositedMoment: Moment | null = null;
   const startWin = currentWin.number - BigInt(historyWindows);
 
+  const end = source.durationS === null ? now : source.epoch + steps(source.durationS);
   for (let w = startWin; w <= currentWin.number; w++) {
-    const isPartial = w === currentWin.number;
-    const spanS = isPartial ? currentWin.share * windowS : windowS;
-    if (spanS <= 0) continue;
-    const midMoment = w * windowTicks + steps(0.5 * spanS);
-    if (midMoment < source.epoch) continue;
-    if (source.durationS !== null && midMoment > source.epoch + steps(source.durationS)) {
+    const from = w * windowTicks;
+    const to = w === currentWin.number ? now : from + windowTicks;
+    const begin = source.epoch > from ? source.epoch : from;
+    const finish = end < to ? end : to;
+    const spanS = seconds(to - from);
+    if (finish <= begin) {
       massKgPerM2 = Math.max(0, massKgPerM2 - (blowLossKgM2PerS + meltLossKgM2PerS) * spanS);
       continue;
     }
+    const midMoment = begin + (finish - begin) / 2n;
     const memoryTaper = w < startWin + 8n ? Number(w - startWin + 1n) / 8 : 1;
     const share = rateShareAtMoment ? Math.min(1, Math.max(0, rateShareAtMoment(midMoment))) : source.activeRateShare;
     const fluxKgM2PerS = (source.peakRatePerS * share * massPerParticleKg) / areaM2;
-    const added = fluxKgM2PerS * spanS * memoryTaper;
+    const added = fluxKgM2PerS * seconds(finish - begin) * memoryTaper;
     if (added > 1e-9) lastDepositedMoment = midMoment;
     massKgPerM2 = Math.max(0, massKgPerM2 + added - (blowLossKgM2PerS + meltLossKgM2PerS) * spanS);
   }
@@ -115,7 +107,7 @@ export function splashSourceOf(parent: ParticleSourceRecord): ParticleSourceReco
   const surfaceZ = parent.surface.waterLevelM !== null
     ? Math.max(parent.surface.groundHeightAtOriginM, parent.surface.waterLevelM)
     : parent.surface.groundHeightAtOriginM;
-  const impactSpeed = Math.max(1.5, parent.parts.body.terminalSpeedMps || lengthOf(...parent.parts.emission.initialVelocityMps));
+  const impactSpeed = Math.max(1.5, parent.parts.body.terminalSpeedMps || len(parent.parts.emission.initialVelocityMps));
   const crownSpeed = Math.min(4.5, 0.28 * impactSpeed);
   const [minD, maxD] = parent.parts.body.diameterRangeM;
   const originM: Vector3M = [parent.originM[0], parent.originM[1], surfaceZ + 0.015];
@@ -133,7 +125,7 @@ export function splashSourceOf(parent: ParticleSourceRecord): ParticleSourceReco
         halfExtentM: [parent.parts.emission.halfExtentM[0], parent.parts.emission.halfExtentM[1], 0.01],
         initialVelocityMps: [0, 0, crownSpeed],
         velocitySpreadMps: 0.75 * crownSpeed,
-        maxLifeS: Math.max(0.14, (2.2 * crownSpeed) / Math.max(1, lengthOf(...parent.gravityMps2))),
+        maxLifeS: Math.max(0.14, (2.2 * crownSpeed) / Math.max(1, len(parent.gravityMps2))),
         lifeJitter: 0.25,
       },
       body: {
@@ -154,19 +146,11 @@ export function resuspendedSourceOf(
   settled: SettledMatterReading,
 ): ParticleSourceRecord | null {
   if (settled.massKgPerM2 <= 1e-5) return null;
-  const windSpeed = lengthOf(parent.wind.referenceWindMps[0], parent.wind.referenceWindMps[1]);
-  const windFriction = 0.4 * windSpeed / log(10 / Math.max(0.001, parent.wind.roughnessLengthM || 0.02));
-  const threshold = parent.parts.body.resuspensionThresholdMps;
-  if (windFriction <= threshold) return null;
-
-  const gravMag = Math.max(0.1, lengthOf(...parent.gravityMps2));
-  const areaM2 = Math.max(0.25, 4 * parent.parts.emission.halfExtentM[0] * parent.parts.emission.halfExtentM[1]);
-  const fetchM = Math.max(1, 2 * parent.parts.emission.halfExtentM[0]);
-  // source: Bagnold 1941 horizontal saltation flux converted to vertical entrainment rate over cell area
-  const fluxKgPerS = (parent.fluidDensityKgM3 / gravMag) * windFriction * (windFriction * windFriction - threshold * threshold) * fetchM;
+  const { areaM2, lossKgM2S, windFriction } = erosion(parent);
+  if (lossKgM2S <= 0) return null;
   const supplyShare = Math.min(1, settled.massKgPerM2 / 0.25);
   const grainMass = Math.max(1e-12, meanParticleMassKg(parent));
-  const entrainedRate = Math.min(25000, Math.max(1, (fluxKgPerS / grainMass) * 0.15 * areaM2 / (fetchM * fetchM)));
+  const entrainedRate = Math.min(25000, Math.max(1, lossKgM2S * areaM2 * 0.15 / grainMass));
   const surfaceZ = parent.surface.groundHeightAtOriginM + settled.thicknessM;
 
   return {

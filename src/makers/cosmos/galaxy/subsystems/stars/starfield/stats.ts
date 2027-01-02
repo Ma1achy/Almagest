@@ -5,7 +5,7 @@ export interface CameraStarfieldStats {
   cachedCells: number;
   cellHits: number;
   cellMisses: number;
-  splatsChanged?: boolean;
+  pointsChanged?: boolean;
   unchangedPrefix?: number;
   weightsUnchanged?: boolean;
 }

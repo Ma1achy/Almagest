@@ -1,4 +1,5 @@
-import { installIdeal, installLook, library } from '../../../../../../src/engine/render/camera/graph/observe';
+import { library } from '../../../../../../src/engine/render/camera/graph/observe';
+import { installIdeal, installLook } from '../../../../../../src/engine/render/camera/graph/ideal';
 import { LOOKS, type LookId } from '../../../../../../src/engine/render/camera/graph/looks';
 import { SURVEY_PRESETS } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import type { SurveyPresetId } from '../../../../../../src/makers/cosmos/galaxy/types';

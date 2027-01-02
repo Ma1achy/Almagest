@@ -5,6 +5,7 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import kind from '../../../../src/engine/render/shaders/kind.wgsl?raw';
 import * as ball from '../../../../src/engine/simulate/surface/ball.twin';
 import { TWINS, translate, write } from '../../../../tools/build/twin.mjs';
+import { RUST_LAWS, rustFile, rustLaw, scalarLaw } from '../../../../tools/build/twin-scalar.mjs';
 
 const root = join(import.meta.dirname, '../../../..');
 
@@ -21,7 +22,12 @@ it('has no .twin file that the tool does not write', () => {
   expect(there.sort()).toEqual(Object.keys(TWINS).sort());
 });
 
+it('builds the plain matter reference only for the tests that need it', () => {
+  expect(Object.keys(TWINS)).not.toContain('src/core/physics/matter/base.twin.ts');
+});
+
 it.each(Object.keys(TWINS))('%s is what the tool writes now', path => { expect(readFileSync(join(root, path), 'utf8')).toBe(write(root, path)); });
+it.each(Object.keys(RUST_LAWS))('the Rust of %s is what the tool writes now', law => { expect(readFileSync(rustFile(law), 'utf8')).toBe(rustLaw(law)); });
 
 it('gives what the shader gives, corner for corner of the ball', () => {
   const names = ['BALL_A', 'BALL_B', 'BALL_POINTS', 'BALL_FACES', 'ball_corner'];
@@ -43,4 +49,9 @@ it('rounds f32 and wraps u32 as a chip does, and says what it cannot take', () =
   expect(made).toContain('Math.imul');
   expect(made).toContain('Math.fround');
   expect(() => translate('fn g(a: f32) -> f32 { return exp2(a); }', ['g'])).toThrow('exp2');
+});
+
+it('writes the choices of a scalar law, one inside another, as the processor has them', () => {
+  const law = 'fn part(x: f32) -> f32 { return select(sign(x), select(max(x, 2.0), 3.0, x > 1.0), abs(x) < 4.0); }';
+  expect(scalarLaw(law, ['part'])).toBe('export function part(x: number): number { return (Math.abs(x) < 4.0 ? (x > 1.0 ? 3.0 : Math.max(x, 2.0)) : Math.sign(x)); }');
 });

@@ -22,7 +22,7 @@ it('does not reuse a galaxy spectrum after its physical scale changes', () => {
   const original = resolveLightAddress('sample:galaxy:spiral', 0n);
   assert.isTrue(original.ok);
   const galaxy = original.value;
-  assert(galaxy.kind === 'the-web');
+  assert('kind' in galaxy && galaxy.kind === 'the-web');
   const band = TWELVE_BANDS[5]!;
   const read = (kpcPerUnit: number) => {
     const record = { ...galaxy, galaxyParams: { ...galaxy.galaxyParams!, kpcPerUnit } };

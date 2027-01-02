@@ -1,3 +1,4 @@
+import { atOnce } from '../../../../makers/cosmos/galaxy/slices';
 // source: cloud/compact-look-2 star2.py, star2.cpp (crust)
 import { bellDraw, draw } from '../../../../core/random/chain';
 import type { JobSource } from '../../../../engine/run/jobs/queue';
@@ -42,21 +43,22 @@ function spread(x: Float32Array, rows: number, columns: number, s: number): Floa
   for (let i = 0; i < columns; i++) smear(y, i, columns, rows, s * rows / Math.PI, false, line);
   return y;
 }
-export function heatOf(r: CrustAsk): Float32Array<ArrayBuffer> {
+export const heatOf = (r: CrustAsk): Float32Array<ArrayBuffer> => atOnce(heatSteps(r));
+function* heatSteps(r: CrustAsk): Generator<void, Float32Array<ArrayBuffer>> {
   const { rows, buried } = r, columns = 2 * rows, x = new Float32Array(rows * columns), groups = buriedPoles(r.seed, buried.lean, buried.leanAt), up = new Float32Array(rows * columns), b2 = new Float32Array(rows * columns); let mean = 0;
   const n = (j: number, i: number): V => sph(Math.PI * (j + .5) / rows, 2 * Math.PI * (i + .5) / columns), list = groups.map(g => ({ p: Float64Array.from(g.poles), m: g.middle, c: g.reach >= Math.PI ? -2 : Math.cos(g.reach) }));
-  for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) {
+  for (let j = 0; j < rows; j++) { yield; for (let i = 0; i < columns; i++) {
     const [a, b, c] = n(j, i); let u = 0, v = 0, w = 0;
     for (const g of list) { if (a * g.m[0] + b * g.m[1] + c * g.m[2] < g.c) continue; const p = g.p; for (let k = 0; k < p.length; k += 4) { const dx = a - p[k]!, dy = b - p[k + 1]!, dz = c - p[k + 2]!, d = dx * dx + dy * dy + dz * dz, q = p[k + 3]! / (d * Math.sqrt(d)); u += q * dx; v += q * dy; w += q * dz; } }
     const br = u * a + v * b + w * c, all = u * u + v * v + w * w; up[j * columns + i] = br * br / all; b2[j * columns + i] = all; mean += all;
-  }
+  } }
   mean /= rows * columns; const from = sph(...buried.slip[0]), m = unit(cross(from, sph(...buried.slip[1]))), side = cross(m, from), dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) {
     const at = j * columns + i, c2 = up[at]!; x[at] = (c2 + buried.floor ** 4 * (1 - c2)) * Math.min(5, Math.max(.15, Math.sqrt(b2[at]! / mean))) ** .45;
     if (r.fault > 0) { const p = n(j, i), along = Math.atan2(dot(p, side), dot(p, from)), w = dot(p, m) + .018 * Math.sin(9 * along) + .009 * Math.sin(23 * along + 1), e = 1 / (1 + Math.exp(-(along + .1) / .05)) / (1 + Math.exp((along - 1.35) / .07)); x[at]! += r.fault * e * (Math.exp(-((w / .016) ** 2)) + .3 * Math.exp(-((w / .055) ** 2))) * (.55 + .45 * c2); }
   }
-  const near = spread(x, rows, columns, .007), wide = spread(x, rows, columns, .0224); for (let i = 0; i < x.length; i++) x[i] = .75 * near[i]! + .25 * wide[i]!;
+  yield; const near = spread(x, rows, columns, .007); yield; const wide = spread(x, rows, columns, .0224); for (let i = 0; i < x.length; i++) x[i] = .75 * near[i]! + .25 * wide[i]!;
   return x;
 }
 export const makeCrust = (r: CrustAsk): CrustMade => ({ heat: heatOf(r) });
-export const crustJobs: JobSource & { jobs: { heat: { estimateMs: number; keep: string; run(r: CrustAsk): CrustMade } } } = { id: 'crust', jobs: { heat: { estimateMs: 6000, keep: 'crust-1', run: makeCrust } } };
+export const crustJobs: JobSource & { jobs: { heat: { estimateMs: number; keep: string; sliceMs(): number; run(r: CrustAsk): CrustMade; steps(r: CrustAsk): Generator<void, CrustMade> } } } = { id: 'crust', jobs: { heat: { estimateMs: 6000, keep: 'crust-1', sliceMs: () => 8, run: makeCrust, *steps(r) { return { heat: yield* heatSteps(r) }; } } } };

@@ -1,27 +1,14 @@
 import { dipoleGauss, spotShare } from '../../../cosmos/magnetism/star/sun-rows';
 import { share, type Common } from '../../../../universe/common';
-import { EARTH_KG, gravity, luminosity, ownSeed, stars, type Body, type StarSystem } from '../../../../universe/systems/record';
-import { nitrogen as nitrogenShare, seaAir } from '../../../../universe/systems/air/sea';
+import { EARTH_KG, luminosity, ownSeed, stars, type StarSystem } from '../../../../universe/systems/record';
 import { ASTROPHAGE_CELL, PHYSICS, SOLAR, liftRatio } from '../constants';
 import { huntersLive } from './outbreak';
 import { carbon, chooseQuarry, dose, nitrogen, OWNERS, quarry, survive, type Laws, type RuleStar, type RuleWorld } from '../rules';
 import { clampRange, smoothStep } from '../random';
 import type { Vec3 } from '../growth/surface-noise';
 
-export interface QuarryCandidateWorld {
-  readonly id: string;
-  readonly orbitAu: number;
-  readonly massKg: number;
-  readonly radiusM: number;
-  readonly gravityMps2: number;
-  readonly surfacePressurePa: number;
-  readonly co2Share: number;
-  readonly ch4Share: number;
-  readonly n2Share: number;
-  readonly molarMassGPerMol: number;
-  readonly hasLiquidWater: boolean;
-  readonly magneticDipoleTesla?: number;
-}
+import { quarryWorlds, type QuarryCandidateWorld } from './quarry-worlds';
+export type { QuarryCandidateWorld } from './quarry-worlds';
 
 // source: small face for deep-and-field until interior dynamo records join: age, rotation, magnetic dipole, spot activity and flare quietness.
 export interface StarHost {
@@ -39,6 +26,7 @@ export interface StarHost {
   readonly orbitalInclinationRad?: number;
   readonly gasPerCm3?: number;
   readonly worlds: readonly QuarryCandidateWorld[];
+  readonly unrecordedAirWorlds?: readonly string[];
 }
 
 export type HostReason =
@@ -64,6 +52,7 @@ export function estimateStellarFieldAndQuietness(options: {
   readonly massSuns: number;
   readonly temperatureK: number;
   readonly rotationPeriodS?: number;
+  readonly measured?: Pick<StarHost, 'magneticDipoleG' | 'spotCoverShare'>;
 }): {
   readonly rotationPeriodS: number;
   readonly magneticDipoleG: number;
@@ -80,8 +69,8 @@ export function estimateStellarFieldAndQuietness(options: {
   const convective = 1 - smoothStep(0.88 * convectiveEdgeK, 1.04 * convectiveEdgeK, options.temperatureK);
   const turnoverDays = logg < 3.5 ? 60 : 12.3 / Math.sqrt(Math.max(options.luminositySuns, 1e-5));
   const rossby = rotationDays / turnoverDays;
-  const magneticDipoleG = dipoleGauss(rossby, convective);
-  const spotCoverShare = spotShare(logg, rossby, convective);
+  const magneticDipoleG = options.measured?.magneticDipoleG ?? dipoleGauss(rossby, convective);
+  const spotCoverShare = options.measured?.spotCoverShare ?? spotShare(logg, rossby, convective);
   const rossbyQuiet = smoothStep(0.25, 1.2, rossby);
   const ageQuiet = smoothStep(0.4, 1.5, ageGyr);
   const quietness01 = clampRange(rossbyQuiet * ageQuiet, 0, 1);
@@ -93,10 +82,10 @@ export function estimateStellarFieldAndQuietness(options: {
   };
 }
 
-export function starHostFromSystem(system: StarSystem, starBodyId?: string): StarHost | null {
+export function starHostFromSystem(system: StarSystem, starBodyId?: string, measured?: Pick<StarHost, 'magneticDipoleG' | 'spotCoverShare'>): StarHost | null {
   const systemStars = stars(system);
   const primary = starBodyId ? systemStars.find(b => b.id === starBodyId) : systemStars[0];
-  if (!primary || primary.gone || primary.fed || primary.compact) return null;
+  if (!primary || primary.gone || primary.fed || primary.compact || primary.make === 'hole' || primary.temperature <= 0) return null;
   const lumW = luminosity(primary);
   const fieldEst = estimateStellarFieldAndQuietness({
     ageGyr: system.spec.age,
@@ -105,52 +94,10 @@ export function starHostFromSystem(system: StarSystem, starBodyId?: string): Sta
     massSuns: primary.mass / SOLAR.massKg,
     temperatureK: primary.temperature,
     rotationPeriodS: primary.day > 0 ? primary.day : undefined,
+    measured,
   });
 
-  const candidateBodies = system.bodies.filter(
-    (b): b is Body => b.kind === 'planet' && b.about === primary.id && b.orbit !== null,
-  );
-  const worlds: QuarryCandidateWorld[] = candidateBodies.map(planet => {
-    const gMps2 = gravity(planet);
-    const orbitAu = planet.orbit!.a / PHYSICS.astronomicalUnitM;
-    const solarFluxRatio = (lumW / SOLAR.luminosityW) / Math.max(orbitAu * orbitAu, 1e-6);
-    const wetSea = planet.make === 'sea' && planet.warmth >= 245 && planet.warmth <= 340 && planet.air > 5e3;
-    let co2Share = 0;
-    let ch4Share = 0;
-    let n2Share = 0;
-    let molarMassGPerMol = 29;
-    if (wetSea) {
-      const seaGases = seaAir({ world: ownSeed(system, planet), light: solarFluxRatio }, system.spec.age).gases;
-      co2Share = seaGases.co2 ?? 0;
-      ch4Share = seaGases.ch4 ?? 0;
-      n2Share = Math.max(0, nitrogenShare(seaGases));
-      molarMassGPerMol = 44 * co2Share + 16 * ch4Share + 28 * n2Share + 32 * (seaGases.o2 ?? 0);
-    } else if (planet.make === 'cloud' || (planet.make === 'rock' && planet.air > 0)) {
-      const cold = planet.warmth < 150;
-      co2Share = cold ? 0 : 0.96;
-      ch4Share = cold ? 0.05 : 0;
-      n2Share = cold ? 0.94 : 0.035;
-      molarMassGPerMol = cold ? 27.2 : 43.4;
-    } else if (planet.make === 'giant' || planet.make === 'neptune') {
-      co2Share = 0;
-      ch4Share = 0.004;
-      n2Share = 0.001;
-      molarMassGPerMol = 2.3;
-    }
-    return {
-      id: planet.id,
-      orbitAu,
-      massKg: planet.mass,
-      radiusM: planet.radius,
-      gravityMps2: gMps2,
-      surfacePressurePa: planet.air,
-      co2Share,
-      ch4Share,
-      n2Share,
-      molarMassGPerMol: Math.max(2, molarMassGPerMol),
-      hasLiquidWater: wetSea,
-    };
-  });
+  const { worlds, unrecordedAirWorlds } = quarryWorlds(system, primary.id);
 
   return {
     starSeed: ownSeed(system, primary),
@@ -165,12 +112,14 @@ export function starHostFromSystem(system: StarSystem, starBodyId?: string): Sta
     spotCoverShare: fieldEst.spotCoverShare,
     quietness01: fieldEst.quietness01,
     worlds,
+    unrecordedAirWorlds,
   };
 }
 
 const ruleWorldOf = (world: QuarryCandidateWorld): RuleWorld => ({
   au: world.orbitAu, mass: world.massKg / EARTH_KG, p: world.surfacePressurePa / PHYSICS.barPa, co2: world.co2Share, ch4: world.ch4Share, n2: world.n2Share,
-  mu: world.molarMassGPerMol, g: world.gravityMps2, wet: world.hasLiquidWater, R: world.radiusM,
+  g: world.gravityMps2, wet: world.hasLiquidWater, R: world.radiusM,
+  ...world.atmosphericCarbonKg === undefined ? { mu: world.molarMassGPerMol } : { carbonKg: world.atmosphericCarbonKg },
 });
 export const ruleStarOf = (host: StarHost, [x, y, z]: Vec3 = [0, 0, 0]): RuleStar => ({
   id: host.starSeed, x, y, z, L: host.luminosityW / SOLAR.luminosityW, M: host.massKg / SOLAR.massKg, Rs: host.radiusM / SOLAR.radiusM, T: host.temperatureK, worlds: host.worlds.map(ruleWorldOf), ...host.gasPerCm3 !== undefined && { gas: host.gasPerCm3 },

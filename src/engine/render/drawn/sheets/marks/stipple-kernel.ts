@@ -9,14 +9,13 @@ import {
   GalaxyFlag,
   KNOT_POOL,
   SHAPE,
-  STAR_ASTERISK,
   sampleCount,
   type GalaxyDesc,
 } from '../galaxy';
 import { CORE_GAMMA, coreSeries } from '../sky/bulge';
 import { GROUP_STRIDE, GroupKind } from '../sky/clumps';
 import type { StructLayout } from '../../lines/galaxy/instance';
-import { CLASS_COUNT, Cls, SampleFlag, TINT_SHIFT } from '../../lines/classes';
+import { CLASS_COUNT, Cls, SampleFlag, STAR_ASTERISK, TINT_SHIFT } from '../../lines/classes';
 
 const f = Math.fround;
 const PI = f(Math.PI);

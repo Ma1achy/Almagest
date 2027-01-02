@@ -1,25 +1,29 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import distWgsl from '../../../../../src/engine/render/points/dist.wgsl?raw';
 import packedLightWgsl from '../../../../../src/engine/render/volume/light/packed.wgsl?raw';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
-import { drawnSeed, galaxySeed, starSeed, wordOf, type StarPlace } from '../../../../../src/universe/address/index';
-import { vtCellSize } from '../../../../../src/universe/web/lattice';
-import { positionAt, convert, PC_PER_KM, type Vec3 } from '../../../../../src/core/physics/frames/coordinates';
+import { drawnSeed, galaxySeed, starSeed, wordOf } from '../../../../../src/universe/address/index';
+import { positionAt, convert, PC_PER_KM } from '../../../../../src/core/physics/frames/coordinates';
 import { keyOf } from '../../../../../src/universe/sky/index';
 import { systemFrames } from '../../../../../src/engine/simulate/worlds/scene';
 import { LADDERS } from '../../../../../src/makers/shared/small/ladder';
 import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
 import { PopulationWeights } from '../../../../../src/makers/cosmos/galaxy/scene/stellar/partition';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as STRIDE, Word } from '../../../../../src/makers/cosmos/galaxy/types';
 import { sessionFor } from '../frame/session';
 import { BareTravel } from '../../../../../src/session/flight/travel';
+import { galaxyScene } from '../../../../../src/session/galaxy/scene';
+import { catalogueAt } from '../../../../../src/search/distance/addressed';
 import { ensureParamDefaults, makeDefaultObs } from '../../../../../src/engine/render/camera/defaults';
 import { openCatalogue } from '../../../../../src/universe/catalogue/index';
+import { NONE } from '../../../../../src/universe/common';
 import { HOME, Universe, type Host } from '../../../../../src/session/universe';
 import { SECOND, steps, UniverseClock, YEAR_S } from '../../../../../src/universe/time/clock';
+import { TODAY } from '../../../../../src/universe/time/now';
 import type { Call } from '../../../../../src/universe/web/pool';
 import { fake } from '../../../universe/fake';
+import { valueOf } from '../../../names/value';
 
 const PC_M = 1000 / PC_PER_KM;
 const GPC_M = 1e9 * PC_M;
@@ -58,15 +62,17 @@ describe('Time, scale handover, depth and light conservation', () => {
     }
   });
 
-  it('opens a star from its galaxy address and follows a solid world into its ground frame', () => {
-    const galaxyAddr = { level: 10, cell: [1536, 3584, 1536] as [number, number, number], path: [0] };
+  it('opens a star from its galaxy address and follows a solid world into its ground frame', async () => {
+    const galaxyAddr = HOME;
     const gSeed = galaxySeed(1, galaxyAddr);
     const dSeed = drawnSeed(1, galaxyAddr);
     expect(Number.isSafeInteger(gSeed)).toBe(true);
     expect(Number.isSafeInteger(dSeed)).toBe(true);
 
-    const params = ensureParamDefaults(structuredClone(findScenario('spiral').params));
-    params.seed = dSeed;
+    const galaxy = valueOf(openCatalogue({ seed: 1 }).recordNow(galaxyAddr, TODAY.eta)).galaxy;
+    const params = galaxyScene(galaxy, dSeed);
+    const catalogue = valueOf(catalogueAt(1, NONE, TODAY, 0n).open(galaxyAddr));
+    const candidates = catalogue.ring([0, 0, 0], 0).filter(star => star.light > 0 && !star.dead).slice(0, 32);
     const session = sessionFor(1, defaultCamera(800, 500), { params, address: keyOf(galaxyAddr) });
     const { camera } = session;
     const travel = new BareTravel(session, 1);
@@ -75,19 +81,18 @@ describe('Time, scale handover, depth and light conservation', () => {
 
     let landed = 0;
     const seeds = new Set<number>();
-    for (let rank = 0; rank < 32; rank++) {
-      const place: StarPlace = [8, -14, 22, 1, rank];
-      const position = [place[1], place[2], place[3]].map(x => Math.fround((x + 0.5) * vtCellSize(place[0]))) as Vec3;
+    for (const candidate of candidates) {
+      const place = candidate.in!, position = candidate.at;
       camera.mode = 'fly';
       camera.flyQuat = [0, 0, 0, 1];
       camera.flyPos = [position[0], position[1], position[2] + 2];
       delete camera.place;
       const word = wordOf(place);
       expect(word).toBeGreaterThanOrEqual(0);
-      const star = host.ofStar({ word, at: position, age: 4.6, metals: 0, light: 1, distance: 2, pixels: 0 });
+      const star = host.ofStar({ word, at: position, age: candidate.age, metals: candidate.metals, light: candidate.light, distance: 2, pixels: 0 });
       expect(star.seed).toBe(starSeed(gSeed, place));
       seeds.add(star.seed);
-      host.open(star);
+      await expect(host.open(star).ready).resolves.toMatchObject({ ok: true });
       expect(host.scene).not.toBeNull();
       expect(host.inPicture).toBe(false);
       expect(session.gpu.bodies).toBeNull();
@@ -106,7 +111,7 @@ describe('Time, scale handover, depth and light conservation', () => {
       camera.flyPos = convert(here, travel.flightFrames().scene).offset;
       camera.place = { at: here, flyPos: [...camera.flyPos] };
       host.update();
-      expect(host.scene!.spheres.find(s => s.id === planet.id)?.land).toBeDefined();
+      await vi.waitFor(() => { expect(host.scene!.spheres.find(s => s.id === planet.id)?.land).toBeDefined(); }, { timeout: 30_000 });
       expect(session.camera.place!.at.offset).toEqual(here.offset);
       landed++;
     }
@@ -116,7 +121,7 @@ describe('Time, scale handover, depth and light conservation', () => {
     expect(LADDERS.sand.least).toBe(1.7e-14);
     expect(LADDERS.sea.least).toBe(3.4e-15);
 
-  });
+  }, 90_000);
 
   it('keeps strict f32 depth ordering from 1 cm to 14 Gpc in WGSL without a far plane', () => {
     const samples = Array.from({ length: 230 }, (_, i) => 0.01 * 10 ** (i / 8)).filter(x => x < HORIZON_M).concat(HORIZON_M);

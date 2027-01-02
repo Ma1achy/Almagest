@@ -1,0 +1,18 @@
+struct SurfaceVertex {
+  @builtin(position) pos: vec4f,
+  @location(0) @interpolate(flat) triangle: u32,
+  @location(1) offsetM: vec3f,
+  @location(2) toEyeM: vec3f,
+  @location(3) @interpolate(flat) page: u32,
+  @location(4) low: vec4f,
+  @location(5) high: vec4f,
+  @location(6) fields: vec4f,
+  @location(7) bed: vec4f,
+  @location(8) climate: vec4f,
+  @location(9) flow: vec4f,
+  @location(10) shoreM: vec4f,
+  @location(12) pageUV: vec2f,
+  @location(13) @interpolate(flat) uPerM: vec3f,
+  @location(14) @interpolate(flat) vPerM: vec3f,
+  @location(11) @interpolate(flat) frame: u32,
+}

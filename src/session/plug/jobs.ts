@@ -1,24 +1,29 @@
 import { attemptAsync, type Result } from '../../core/result';
 import { slices } from '../../engine/run/memory/slices';
 import { plugs } from './cards';
-import type { JobPlug, Plug } from './contract';
+import type { JobPlug, Plug, TakeFor } from './contract';
+import { facesFor } from './faces';
 
 export type Run = ReturnType<typeof slices>;
 export interface JobFault { readonly kind: 'not-loaded'; readonly system: string; readonly why: string }
 
 const jobPlug = (plug: Plug): JobPlug | undefined => typeof plug.jobs === 'object' ? plug.jobs : undefined;
 
-export function pluggedJobs(list: readonly Plug[] = plugs) {
+export const giverOf = (list: readonly Plug[], source: string) => list.find(p => p.jobs && (source === p.id || source.startsWith(p.id + '/')))
+  ?? list.find(p => jobPlug(p)?.fallback);
+
+export function pluggedJobs(list: readonly Plug[] = plugs, tell?: Parameters<typeof slices>[3]) {
+  const all = list === plugs ? plugs : [...list, ...plugs.filter(p => !list.some(item => item.id === p.id))];
   const held = new Map<string, Promise<Result<Run, JobFault>>>();
   async function open(key: string, plug: Plug, group?: 'eager' | 'rest'): Promise<Result<Run, JobFault>> {
-    const load = () => typeof plug.jobs === 'function' ? plug.jobs() : plug.jobs!.open(group);
-    const run = await attemptAsync(async () => slices(await load()), (why): JobFault => ({ kind: 'not-loaded', system: plug.name, why: String(why) }));
+    const takeFor: TakeFor = (universe, dated) => facesFor(all, universe, dated)(plug);
+    const load = () => typeof plug.jobs === 'function' ? plug.jobs(takeFor) : plug.jobs!.open(group, takeFor);
+    const run = await attemptAsync(async () => slices(await load(), undefined, undefined, tell), (why): JobFault => ({ kind: 'not-loaded', system: plug.name, why: String(why) }));
     if (!run.ok) held.delete(key);
     return run;
   }
   return (source: string, job?: string): Promise<Result<Run, JobFault>> | undefined => {
-    const plug = list.find(p => p.jobs && (source === p.id || source.startsWith(p.id + '/')))
-      ?? list.find(p => jobPlug(p)?.fallback);
+    const plug = giverOf(list, source);
     if (!plug) return;
     const eager = jobPlug(plug)?.eager;
     const group: 'eager' | 'rest' | undefined = eager ? (job !== undefined && eager.includes(job) ? 'eager' : 'rest') : undefined;

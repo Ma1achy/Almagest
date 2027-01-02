@@ -8,20 +8,20 @@ import type {
   SpaceWorkPartsCell,
 } from './cells';
 import type { SpaceWorksCostReport } from '../../run/level/cost';
-import type { WorldLevel, Eye, Extent } from '../level/world';
+import type { Cell, WorldLevel, Eye, Extent } from '../level/world';
 import { eyePosInSystemMetres, metresPerFrameUnit, toFramePoint, drawInclinedCircle, distM, drawAxisBox } from './geometry';
 import { SPACE_WORK_COLOURS, PART_COLOURS } from './colours';
 import { Shape } from '../debug-picture/scene';
 import { places, turnOf } from '../../../universe/systems/orbits/orbit';
 import { bodyOf, type Vector3 } from '../../../universe/systems/record';
-import { liftFootPositionAtMoment, collectorAtSwarmAddress, type EvaluatedStationWork, type WorkPart } from '../../../makers/built/space-works';
+import { standingStations, liftFootPositionAtMoment, collectorAtSwarmAddress, type EvaluatedStationWork, type WorkPart } from '../../../makers/built/space-works';
 
 const BYTES_PER_TRIANGLE = 3 * 8 * 4;
 const BYTES_PER_LINE = 2 * 8 * 4;
 const BYTES_PER_MARK = 12 * 4;
 
 export function makeSpaceWorksLevels(
-  contexts: readonly SpaceWorksLevelContext[],
+  contexts: (parent: Cell, eye: Eye) => readonly SpaceWorksLevelContext[],
 ): SpaceWorksWorldLevels {
   const itemsByLevel: Record<string, number> = {};
   let trianglesEmitted = 0;
@@ -33,8 +33,8 @@ export function makeSpaceWorksLevels(
   };
 
   const systemLevel: WorldLevel<SpaceSystemCell> = {
-    here() {
-      return contexts
+    here(parent, eye) {
+      return contexts(parent, eye)
         .filter(c => c.works.present)
         .map(context => ({
           address: `${context.works.systemAddress}/space-works`,
@@ -58,27 +58,14 @@ export function makeSpaceWorksLevels(
     },
     children({ context }) {
       const out: string[] = [];
-      if (context.works.swarmShells.length > 0) out.push('space-works-swarm-shell');
-      if (context.works.stations.length > 0) out.push('space-works-work-mark');
+      if (context.showSwarm && context.works.swarmShells.some(shell => shell.builtCollectors > 0)) out.push('space-works/swarm-shell');
+      if (context.works.stations.length > 0) out.push('space-works/work-mark');
       return out;
     },
     flat({ context }, _, scene) {
-      countItem('space-works-system');
+      countItem('space-works/system');
       const frameIdx = scene.space(context.systemFrame);
       const scaleM = metresPerFrameUnit(context.systemFrame);
-      scene.mark(
-        frameIdx,
-        0,
-        0,
-        0,
-        SPACE_WORK_COLOURS.systemInfraredMark,
-        6,
-        2,
-        Shape.diamond,
-        0,
-      );
-      marksEmitted++;
-
       const bodyPositions = places(context.system, context.works.moment);
       for (const gw of context.works.greatWorks) {
         if (gw.state.status === 'not-yet-begun') continue;
@@ -138,6 +125,7 @@ export function makeSpaceWorksLevels(
     here(parent) {
       const out: SpaceSwarmShellCell[] = [];
       for (const sh of parent.context.works.swarmShells) {
+        if (sh.builtCollectors === 0) continue;
         const swarm = parent.context.works.greatWorks.find(gw => gw.record.id === sh.swarmId);
         if (swarm) {
           out.push({
@@ -162,7 +150,7 @@ export function makeSpaceWorksLevels(
     },
     children: () => [],
     flat({ context, shellSummary, swarm }, _, scene) {
-      countItem('space-works-swarm-shell');
+      countItem('space-works/swarm-shell');
       const frameIdx = scene.space(context.systemFrame);
       const scaleM = metresPerFrameUnit(context.systemFrame);
       const bodyPositions = places(context.system, context.works.moment);
@@ -218,19 +206,19 @@ export function makeSpaceWorksLevels(
 
   const workMarkLevel: WorldLevel<SpaceWorkMarkCell, SpaceSystemCell> = {
     here(parent) {
-      return parent.context.works.stations
-        .filter(st => st.lifecycle.stage !== 'not-yet-begun' && st.lifecycle.stage !== 'fallen')
+      return standingStations(parent.context.works)
         .map(station => ({
           address: `${station.record.address}/mark`,
+          pictureKey: station.record.address,
           kind: 'work-mark' as const,
           context: parent.context,
           station,
         }));
     },
     size: ({ context, station }, eye) => stationExtent(context, station, eye, 0.5, 4),
-    children: () => ['space-works-work-box'],
+    children: () => ['space-works/work-box'],
     flat({ context, station }, _, scene) {
-      countItem('space-works-work-mark');
+      countItem('space-works/work-mark');
       const frameIdx = scene.space(context.systemFrame);
       const scaleM = metresPerFrameUnit(context.systemFrame);
       const pt = toFramePoint(station.orbitState.systemPositionM, scaleM);
@@ -253,15 +241,16 @@ export function makeSpaceWorksLevels(
     here: parent => [
       {
         address: `${parent.station.record.address}/box`,
+        pictureKey: parent.station.record.address,
         kind: 'work-box',
         context: parent.context,
         station: parent.station,
       },
     ],
     size: ({ context, station }, eye) => stationExtent(context, station, eye, 0.12, 1.5),
-    children: ({ station }) => (station.lifecycle.activeParts.length > 0 ? ['space-works-work-parts'] : []),
+    children: ({ station }) => (station.lifecycle.activeParts.length > 0 ? ['space-works/work-parts'] : []),
     flat({ context, station }, _, scene) {
-      countItem('space-works-work-box');
+      countItem('space-works/work-box');
       const frameIdx = scene.space(context.systemFrame);
       const scaleM = metresPerFrameUnit(context.systemFrame);
       const counts = drawAxisBox(
@@ -283,6 +272,7 @@ export function makeSpaceWorksLevels(
     here: parent => [
       {
         address: `${parent.station.record.address}/parts`,
+        pictureKey: parent.station.record.address,
         kind: 'work-parts',
         context: parent.context,
         station: parent.station,
@@ -291,7 +281,7 @@ export function makeSpaceWorksLevels(
     size: ({ context, station }, eye) => stationExtent(context, station, eye, 0, 0),
     children: () => [],
     flat({ context, station }, _, scene) {
-      countItem('space-works-work-parts');
+      countItem('space-works/work-parts');
       const frameIdx = scene.space(context.systemFrame);
       const scaleM = metresPerFrameUnit(context.systemFrame);
       const originM = station.orbitState.systemPositionM;
@@ -332,11 +322,11 @@ export function makeSpaceWorksLevels(
 
   return {
     levels: {
-      'space-works-system': systemLevel,
-      'space-works-swarm-shell': swarmShellLevel,
-      'space-works-work-mark': workMarkLevel,
-      'space-works-work-box': workBoxLevel,
-      'space-works-work-parts': workPartsLevel,
+      'space-works/system': systemLevel,
+      'space-works/swarm-shell': swarmShellLevel,
+      'space-works/work-mark': workMarkLevel,
+      'space-works/work-box': workBoxLevel,
+      'space-works/work-parts': workPartsLevel,
     },
     costReport(): SpaceWorksCostReport {
       const totalItems = Object.values(itemsByLevel).reduce((acc, n) => acc + n, 0);

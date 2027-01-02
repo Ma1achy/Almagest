@@ -14,7 +14,8 @@ const cosmos = defaultCosmology();
 
 // source: gas cools into a halo from 10^8 Suns on, as in census/galaxy.ts; every halo that falls in did so before today, after this redshift.
 const COOLS_SUNS = 1e8, BEFORE_ALL = momentAt(60);
-export type GalaxyAgeFault = TimeLimitFault | { readonly kind: 'address-not-found'; readonly address: Address; readonly why: string };
+export type GalaxyAgeFault = TimeLimitFault | { readonly kind: 'address-not-found'; readonly address: Address; readonly why: string }
+  | { readonly kind: 'no-reader'; readonly address: Address; readonly message: string };
 export interface Kin { readonly address: Address; readonly name: Name; readonly path: Path; readonly from?: Arrival }
 export interface GalaxyAgeState { readonly cosmicGyr: number; readonly bornGyr: number | null; readonly joinsGyr: number | null; readonly joined: Address | null; readonly record: GalaxyRecord | null }
 

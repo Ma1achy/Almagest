@@ -1,5 +1,12 @@
 use super::*;
 
+// source: OURS, a column holds one sheet of ice: where the anvil of a low storm lies far under the veil, each thins out before the other begins, and no sheet hangs between them
+fn one_sheet(veil: f32, lid: f32, over: f32) -> (f32, f32) {
+    let apart = smooth(0.6, 2.0, (veil - lid).abs());
+    let keep = mix(1.0, smooth(0.2, 0.7, 2.0 * (over - 0.5).abs()), apart);
+    (mix(veil, lid, mix(over, smooth(0.4, 0.6, over), apart)), keep)
+}
+
 impl Sky {
     pub fn column(&self, d: V, tx: f64, f: &[f32; C]) -> Col {
         if self.kind > 0 {
@@ -8,7 +15,10 @@ impl Sky {
         let r = self.r;
         let p = sc(d, r);
         let land = self.land.read(d);
-        let hgt = (land[0] * 1e-3).max(0.0);
+        let hgt = match &self.relief {
+            Some(g) if g.uv(d).is_some() => g.lift(d)[2],
+            _ => (land[0] * 1e-3).max(0.0),
+        };
         let sea = mix(f[ch::SEA].clamp(0.0, 1.0), if land[0] < 0.0 { 1.0f32 } else { 0.0 }, 0.25);
         let mut c = [0f32; K];
         let mut lens = 0f32;
@@ -110,6 +120,17 @@ impl Sky {
         };
         let calm = hc.calm;
         let calm_cu = hc.shallow;
+        let clear = match (&self.fog, &self.relief) {
+            (Some(_), Some(g)) => {
+                let a = dot(d, g.c).clamp(-1.0, 1.0).acos() * r / g.half;
+                1.0 - smooth(1.0, 1.8, a as f32)
+            }
+            (None, Some(g)) if !g.lee.is_empty() => {
+                let a = dot(d, g.c).clamp(-1.0, 1.0).acos() * r / g.half;
+                1.0 - smooth(1.0, 1.5, a as f32)
+            }
+            _ => 0.0,
+        };
         let warm = smooth(283.0, 296.0, ts);
         let sink = smooth(-0.05, 0.05, f[ch::OM]) * (1.0 - smooth(0.50, 0.85, rh1));
         let cold =
@@ -122,7 +143,8 @@ impl Sky {
         let full =
             (2.1 * sheet + 0.55 * front + 0.62 * gl * (0.35 + 0.65 * smooth(0.02, 0.35, sheet + front))
                 - 0.66)
-                * calm;
+                * calm
+                - 2.4 * clear;
         let mut tl = 0f32;
         let mut hl = 0f32;
         let mut heap = 0f32;
@@ -342,6 +364,7 @@ impl Sky {
             + 0.04 * damp * calm_cu
             + 0.10 * rimw * calm_cu)
             .clamp(0.0, 0.5)
+            * (1.0 - clear)
             * (1.55 * gl + 1.35 * gx + 0.42 * gm.clamp(-1.8, 1.8) + 0.09 * vm + 1.35 * call - 1.00 + crowd_)
                 .exp()
                 .min(3.4);
@@ -356,21 +379,11 @@ impl Sky {
             let mut crowd = 0f32;
             let mut shown = 0f32;
             let wn = unit(cross(d, wl));
-            for (o, (sz, share)) in [
-                (23.0f64, 0.035f32 * big_),
-                (11.0, 0.15 * big_),
-                (5.2, 0.30 * (0.4 + 0.6 * big_)),
-                (2.5, 0.30),
-                (1.2, 0.28),
-            ]
-            .into_iter()
-            .enumerate()
-            {
+            for (o, (sz, share, period)) in families::heaps(big_).into_iter().enumerate() {
                 let v = 1.0 - smooth(0.10, 0.24, (tx / sz) as f32);
                 let pr = (cu * share / 0.105 * mix(1.0, 0.42 + 2.3 * crowd, shown)).min(0.95);
                 let mr = sz as f32 * 0.155;
-                let grow = |rad: f32| 3.0 * (1.0 - (-0.36 * rad.powf(0.8)).exp());
-                let tn = 26.0 * 0.62 * grow(mr) * deepn;
+                let tn = 26.0 * 0.62 * families::growth(mr) * deepn;
                 if v < 1.0 {
                     let cov = 0.105 * (cu * share / 0.105).min(0.95) * (1.0 + 0.3 * gm).max(0.1);
                     veil += (1.0 - v) * blend(tn, cov) * KEEP[3]
@@ -384,21 +397,58 @@ impl Sky {
                         let q0 = drift(ul, vl, g.age - 3.0);
                         let q = warp(q0, sz * 0.05, sz * 0.22, 47);
                         spots(q, r, sz, 700 + 13 * o as u32 + ((g.id - 15) * 1013) as u32, 0.62, |dv, h| {
-                            let clock = self.hours / [2.6, 1.7, 1.0, 0.6, 0.35][o]
-                                + (h >> 4 & 0xffff) as f64 / 65536.0;
-                            let id = clock.floor();
-                            let life = (std::f32::consts::PI * (clock - id) as f32).sin().powf(1.2);
                             let key = h;
-                            let h = hash(h as i32, id as i32, 21, 6);
-                            let a = (h & 255) as f32 / 255.0;
-                            let k0 = smooth(0.0, 0.25, pr * 1.12 - a) * g.w;
+                            let (h, age) = families::birth(h, self.hours, period);
+                            let life = (std::f32::consts::PI * age).sin().powf(1.2);
+                            let k0 = families::supply(h, pr) * g.w;
                             let k = k0 * life;
-                            if k0 <= 0.0 || k <= 0.0 {
+                            if k0 <= 0.0 || (k <= 0.0 && self.catch.is_none()) {
                                 return;
                             }
-                            let b = (h >> 8 & 255) as f32 / 255.0;
-                            let b2 = (h >> 16 & 255) as f32 / 255.0;
-                            let rad = sz as f32 * 0.098 * (1.55 * b.powf(1.6)).exp2() * k.sqrt();
+                            let rad = families::width(sz, h) * k.sqrt();
+                            {
+                                let whole = families::width(sz, h) * k0.sqrt();
+                                let at = || crate::grow::spot(d, dv, r);
+                                if let Some(m) = &self.catch {
+                                    if whole * 1.25 > 0.035 {
+                                        let sd = crate::grow::Seed {
+                                            d: at(),
+                                            base: base_cu,
+                                            rad: whole * 1.25,
+                                            top: families::growth(whole)
+                                                * deepn
+                                                * families::height(h)
+                                                * 1.1,
+                                            life: age,
+                                            lean: [
+                                                ((uh - ul) * 0.022).clamp(-0.7, 0.7),
+                                                ((vh - vl) * 0.022).clamp(-0.7, 0.7),
+                                            ],
+                                            wind: [0.0; 2],
+                                            id: h,
+                                            stop: 0.0,
+                                            kind: 0,
+                                            feet: crate::grow::CUMULUS,
+                                        };
+                                        let q = dot(dv, dv);
+                                        let mut m = m.lock().expect("catch mutex holds no poison");
+                                        if m.get(&(key ^ g.id as u32)).is_none_or(|o| q < o.0) {
+                                            m.insert(key ^ g.id as u32, (q, sd));
+                                        }
+                                    }
+                                }
+                                if let Some(hd) = &self.hold {
+                                    if hd.has(at(), false, whole * 1.25) {
+                                        near_ = near_.max(
+                                            k * (1.0 - (dot(dv, dv) as f32).sqrt() / (rad * 3.2)).max(0.0),
+                                        );
+                                        return;
+                                    }
+                                }
+                            }
+                            if k <= 0.0 {
+                                return;
+                            }
                             near_ = near_.max(k * (1.0 - (dot(dv, dv) as f32).sqrt() / (rad * 3.2)).max(0.0));
                             let nh = if o < 2 { 8u32 } else { 5 };
                             let (mut hh, mut mm) = (0f32, 0f32);
@@ -422,7 +472,7 @@ impl Sky {
                                     mm = 1.0 - (1.0 - mm) * (1.0 - z);
                                 }
                             }
-                            cu_top = cu_top.max(v * k * hh * grow(rad) * deepn * (0.70 + 0.75 * b2));
+                            cu_top = cu_top.max(v * k * hh * families::growth(rad) * deepn * families::height(h));
                             core = core.max(v * mm);
                         });
                     }
@@ -449,7 +499,7 @@ impl Sky {
             c[2] = 0.0;
         }
         // source: Morning Glory bore cloud scale (~10 km spacing)
-        if tx < 3.0 && full < -0.2 && cold < 0.02 {
+        if tx < 3.0 && full < -0.2 && cold < 0.02 && clear <= 0.0 {
             let mut best = 0f32;
             spots(p, r, 1100.0, 921, 0.42, |dv, h| {
                 if (h & 255) > 90 {
@@ -540,7 +590,7 @@ impl Sky {
                     0.0
                 }
             };
-            for (o, (sz, act)) in [(170.0f64, 0.50f32), (72.0, 0.75), (30.0, 0.9)].into_iter().enumerate() {
+            for (o, (sz, act, radius, count)) in families::STORMS.into_iter().enumerate() {
                 let pr = (conv * crowd * act).min(0.97);
                 let v = 1.0 - smooth(0.10, 0.25, (tx / sz) as f32);
                 if v < 1.0 {
@@ -582,7 +632,16 @@ impl Sky {
                             }
                         }
                         if q.t > 0.0 {
-                            let t = v * k * q.t * [1.0, 1.0, 0.7][o];
+                            let own = if self
+                                .storms_held
+                                .iter()
+                                .any(|q| q.has(crate::grow::spot(d, dv, r), true, 9.0))
+                            {
+                                mix(0.06, 1.0, smooth(-0.15 * stop, 0.9 * stop, al))
+                            } else {
+                                1.0
+                            };
+                            let t = v * k * q.t * [1.0, 1.0, 0.7][o] * own;
                             let ht_ = zt + q.top;
                             if ht_ > atop {
                                 atop = ht_;
@@ -593,7 +652,7 @@ impl Sky {
                             an += t;
                             acl = acl.max(smooth(-0.05, 0.3, q.e) * k);
                         }
-                        let rc = [9.0f32, 7.2, 4.6][o] * (0.75 + 0.5 * b) * k.sqrt();
+                        let rc = radius * (0.75 + 0.5 * b) * k.sqrt();
                         let vt = v * (1.0 - smooth(0.22, 0.55, tx as f32 / rc));
                         let mut put = |hh: f32, mm: f32, peak: f32| {
                             if hh > 0.0 && vt > 0.0 {
@@ -603,24 +662,66 @@ impl Sky {
                                 tower = tower.max(vt * mm.powf(2.2));
                             }
                         };
-                        if al.abs() < 8.0 * rc && ac.abs() < 6.0 * rc {
+                        let at = || crate::grow::spot(d, dv, r);
+                        let base_cb = base0.max(0.9) + hgt;
+                        if let Some(m) = &self.catch {
+                            if k > 0.12 && dot(dv, dv) < 16.0 {
+                                let q = dot(dv, dv);
+                                let key = h ^ g.id as u32;
+                                let mut m = m.lock().expect("catch mutex holds no poison");
+                                if m.get(&key).is_none_or(|o| q < o.0) {
+                                    let lean = [
+                                        ((uh - ul) * 0.010).clamp(-0.35, 0.35),
+                                        ((vh - vl) * 0.010).clamp(-0.35, 0.35),
+                                    ];
+                                    let c0 = at();
+                                    let mk = |x: f32, y: f32, w: f32, z: f32, id: u32, kind: u8, life: f32| {
+                                        let (px, py) = (x * sx + y * sy, x * sy - y * sx);
+                                        crate::grow::Seed {
+                                            d: unit(add(add(c0, e, px as f64 / r), n, py as f64 / r)),
+                                            base: base_cb,
+                                            rad: w,
+                                            top: z - base_cb,
+                                            life,
+                                            lean,
+                                            wind: [sx, sy],
+                                            id,
+                                            stop,
+                                            kind,
+                                            feet: crate::grow::CUMULUS,
+                                        }
+                                    };
+                                    let peak = (zt + 1.3 * k).min(2.4 + 3.0 * rc);
+                                    m.insert(key, (q, mk(0.0, 0.0, rc * 0.82, peak, h, 1, 0.5)));
+                                    for i in 1..=count {
+                                        let (u, dx, dy, width, peak) = families::follower(h, i, rc, zt);
+                                        m.insert(
+                                            key.wrapping_add(i * 0x9e3779),
+                                            (
+                                                q,
+                                                mk(
+                                                    dx,
+                                                    dy,
+                                                    width * 0.95,
+                                                    peak,
+                                                    u,
+                                                    2,
+                                                    0.35 + 0.2 * (u >> 9 & 255) as f32 / 255.0,
+                                                ),
+                                            ),
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                        let held = self.storms_held.iter().chain(self.hold.as_ref()).any(|q| q.has(at(), true, 9.0));
+                        if !held && al.abs() < 8.0 * rc && ac.abs() < 6.0 * rc {
                             let (hh, mm) = crate::cyclone::clump(h, al, ac, rc, 12, 0.9);
                             put(hh, mm, (zt + 1.3 * smooth(0.80, 0.95, hh) * k).min(1.5 + 2.4 * rc));
-                            for i in 1..=[7u32, 5, 3][o] {
-                                let u = hash(h as i32, i as i32, 8, 5);
-                                let c_ = (u & 255) as f32 / 255.0;
-                                let l = rc * (0.55 + 0.62 * i as f32);
-                                let turn = 0.55 + 0.9 * c_ - 0.4;
-                                let (px, py) = (al + l * turn.cos(), ac - l * turn.sin());
-                                let (hh, mm) =
-                                    crate::cyclone::clump(u, px, py, rc * (0.62 - 0.045 * i as f32), 7, 1.0);
-                                put(
-                                    hh,
-                                    mm,
-                                    zt * (0.86 - 0.115 * i as f32 + 0.10 * c_)
-                                        .max(0.18)
-                                        .min((1.0 + 2.6 * rc * (0.62 - 0.045 * i as f32)) / zt),
-                                );
+                            for i in 1..=count {
+                                let (u, dx, dy, width, peak) = families::follower(h, i, rc, zt);
+                                let (hh, mm) = crate::cyclone::clump(u, al - dx, ac - dy, width, 7, 1.0);
+                                put(hh, mm, peak);
                             }
                         }
                         {
@@ -714,6 +815,36 @@ impl Sky {
             c[13] = z + th;
             c[14] = if ta > 0.004 { (6.5 * ta.powf(1.3)).min(22.0) / th } else { 0.0 };
         }
+        if let Some(g) = &self.relief {
+            let [w, cap, wide] = g.lift(d);
+            if !g.lee.is_empty() {
+                let mo = if g.damp >= 0.0 { g.damp } else { smooth(0.18, 0.45, 0.5 * (rh1 + rh2)) };
+                let bend = 0.10 * gx + 0.02 * gm;
+                let a = w + bend - mix(0.24, 0.045, mo);
+                if a > 0.0 {
+                    let th = (2.6 * a).min(1.5);
+                    let z = 3.4 + 2.4 * warm + 0.5 * gl + 0.35 * w;
+                    let t = 26.0 * a.powf(0.8);
+                    if t > c[14] * (c[13] - c[12]) {
+                        c[12] = z;
+                        c[13] = z + th + 0.02;
+                        c[14] = t / (th + 0.02);
+                        c[10] = c[10].max(0.0);
+                        lens = 1.0;
+                    }
+                }
+                let lcl = wide + 0.75 * base0;
+                let up_ = cap - lcl + 0.16 * gm + 0.05;
+                if up_ > 0.0 && c[2] * (c[1] - c[0]) < 8.0 {
+                    c[0] = lcl - 0.03;
+                    c[1] = lcl + up_.max(0.05) + 0.10;
+                    c[2] = 34.0
+                        * smooth(0.0, 0.10, up_)
+                        * (0.55 + 0.45 * smooth(-0.6, 0.9, gm + 0.5 * lumps(1.1, 371)));
+                    c[10] = 0.35;
+                }
+            }
+        }
         c[23] = lens;
         let st = 1.49
             * day(&|q, s| streak(q, wh, 6.0, 60.0, ch_, 0.38, 71u32.wrapping_add(s)), ch::XH, ch::XH2)
@@ -757,7 +888,9 @@ impl Sky {
         {
             let ta_ = trop - 1.6 + 0.35 * gh;
             let s = smooth(0.0, 0.95, acl);
-            let mut top = mix(ta_, if atop > 0.0 { atop } else { ta_ }, s.max(smooth(0.42, 0.74, halo)));
+            let lid = if atop > 0.0 { atop } else { ta_ };
+            let over = s.max(smooth(0.42, 0.74, halo));
+            let (mut top, keep) = one_sheet(ta_, lid, over);
             if hi_ > 0.0 {
                 top = mix(top, hc.ice_top, hi_ / (hi + 1e-6))
             }
@@ -768,7 +901,7 @@ impl Sky {
             let th = mix(th, hc.ice_thick.max(0.2), hi_ / (hi + 1e-6));
             c[6] = top - th;
             c[7] = top;
-            c[8] = if hi > 0.004 { hi / th } else { 0.0 };
+            c[8] = if hi * keep > 0.004 { hi * keep / th } else { 0.0 };
         }
         {
             let (pe, pn) = (e, n);
@@ -779,5 +912,21 @@ impl Sky {
         c[11] = shaft + hc.rain;
         c[22] = tower * smooth(0.0, 0.3, td / (td + tf + 0.01));
         c
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::one_sheet;
+
+    #[test]
+    fn hangs_no_ice_between_a_high_veil_and_a_low_anvil() {
+        for i in 0..=100 {
+            let (top, keep) = one_sheet(14.0, 9.0, i as f32 / 100.0);
+            assert!(keep < 1e-3 || top > 13.9 || top < 9.1, "{top} km keeps {keep}");
+            let (near, all) = one_sheet(14.0, 13.6, i as f32 / 100.0);
+            assert!((near - (14.0 - 0.4 * i as f32 / 100.0)).abs() < 1e-4 && all == 1.0);
+        }
+        assert_eq!([one_sheet(14.0, 9.0, 0.0), one_sheet(14.0, 9.0, 1.0)], [(14.0, 1.0), (9.0, 1.0)]);
     }
 }

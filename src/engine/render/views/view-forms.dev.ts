@@ -4,15 +4,19 @@ import { materialForm } from './debug/material.dev';
 import { triangle } from './debug/shape.dev';
 import type { ViewCard } from '../../../core/plugs/views';
 import type { ItemValue } from './items.dev';
+import type { GroundPaint } from './ground/painted.dev';
+import type { LightPart } from '../matter/surface/light-parts';
 import { cellColour } from '../debug-picture/cells';
 
 export type Channel = readonly [number, number, number, number];
 export interface LookForm {
-  readonly what: 'distance' | 'tilt' | 'count' | 'tiles' | 'item' | 'seam' | 'shape' | 'matter' | 'surface-level';
+  readonly what: 'distance' | 'tilt' | 'count' | 'tiles' | 'item' | 'seam' | 'shape' | 'matter' | 'surface-level' | 'ground';
   readonly unit: string;
   readonly channel?: Channel;
   readonly item?: ItemValue;
   readonly only?: string;
+  readonly ground?: GroundPaint;
+  readonly over?: boolean;
   readonly logarithmic?: boolean;
   readonly range?: readonly [number, number];
   readonly colours: readonly string[];
@@ -24,6 +28,7 @@ export interface OnBare {
   readonly sentence?: string;
   readonly scale?: string;
   readonly look?: LookForm;
+  readonly part?: LightPart;
   readonly panel?: PanelName;
   readonly field?: string;
   readonly waits?: string;
@@ -69,7 +74,8 @@ export function formOf(owner: string, card: ViewCard, has = provided): OnBare | 
 
 function viewForm(owner: string, card: ViewCard): OnBare | undefined {
   if (card.onBare) return typeof card.onBare === 'function' ? card.onBare(styles) : card.onBare;
-  if (card.channel || card.id === 'bare' || card.id === 'patches') return;
+  if (card.channel || card.marks || card.id === 'patches') return;
+  if (card.id === 'none') return {};
   if (card.id === 'scattering') return material(card.id);
   switch (owner) {
     case 'galaxy-laws': return card.id === 'population' ? waits('the kind of each star among what its mark carries') : gas;

@@ -71,18 +71,18 @@ export function skyOffsetArcsec(g: MeasuredGalaxy, raDeg: number, decDeg: number
 
 export function discOrientation(g: MeasuredGalaxy): { winding: 1 | -1; paDeg: number } {
   const wrap = (a: number) => ((a % 360) + 360) % 360;
-  const plus = Math.abs(wrap(g.nearSidePaDeg - (g.recedingPaDeg - 90))) < 1e-6;
-  if (!plus && Math.abs(wrap(g.nearSidePaDeg - (g.recedingPaDeg + 90))) > 1e-6) {
+  const minorFromRecedingDeg = wrap(g.nearSidePaDeg - g.recedingPaDeg);
+  if (Math.abs(minorFromRecedingDeg - 90) > 1e-6 && Math.abs(minorFromRecedingDeg - 270) > 1e-6) {
     broken(`${g.id}: near side must lie on the minor axis`, RangeError);
   }
-  return plus ? { winding: 1, paDeg: wrap(270 - g.recedingPaDeg) } : { winding: -1, paDeg: wrap(90 - g.recedingPaDeg) };
+  return { winding: minorFromRecedingDeg < 180 ? 1 : -1, paDeg: wrap(g.nearSidePaDeg - 180) };
 }
 
 export function barInPlaneDeg(g: MeasuredGalaxy): number {
   if (!g.bar) return 0;
   const { winding } = discOrientation(g);
   const xPa = winding > 0 ? g.recedingPaDeg : g.recedingPaDeg + 180;
-  const yPa = winding > 0 ? g.recedingPaDeg - 90 : g.recedingPaDeg + 90;
+  const yPa = g.nearSidePaDeg;
   const e = (pa: number, s: number) => [Math.sin(pa * DEG) * s, Math.cos(pa * DEG) * s];
   const ex = e(xPa, 1), ey = e(yPa, Math.cos(g.inclinationDeg * DEG));
   const target = [Math.sin(g.bar.skyPaDeg * DEG), Math.cos(g.bar.skyPaDeg * DEG)];

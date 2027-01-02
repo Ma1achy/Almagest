@@ -47,7 +47,7 @@ function literalPath(arg) {
   }
 }
 
-export function runtimeGraph(files, includeTypes = false, available = files) {
+export function runtimeGraph(files, includeTypes = false, available = files, includeGlobMatch = () => true) {
   const edges = new Map(), valueImporters = new Map(), lines = new Map();
   const shRe = /\/\/\s*#import\s+["']?([^\s"']+)/g;
   for (const [file, text] of files) {
@@ -75,7 +75,7 @@ export function runtimeGraph(files, includeTypes = false, available = files) {
         add(to, n);
       }
       const glob = globFiles(available, file, n);
-      if (glob) for (const path of glob.paths) add(path, n);
+      if (glob) for (const path of glob.paths) if (includeGlobMatch(file, path)) add(path, n);
       if (!ts.isTypeNode(n)) {
         if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteralLike(n.moduleSpecifier) && (includeTypes || !typeOnlyClause(n))) {
           const to = resolveRuntime(available, file, n.moduleSpecifier.text);

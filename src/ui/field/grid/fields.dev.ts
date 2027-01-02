@@ -2,7 +2,10 @@ import { succeeded } from '../../../core/result';
 import { sceneDust, sceneField } from '../../../makers/cosmos/galaxy/physics/gas/birthplace';
 import { listOf } from '../../../makers/land/planet-sites/land/ground/relief';
 import { numberOf } from '../../../names/number';
-import { checkPoint, fieldOf, readField } from '../../../search/fields';
+import type { Field } from '../../../search/field';
+import { openField } from '../../../search/field/open';
+import type { facesFor } from '../../../session/plug/faces';
+import { checkPoint, fieldOf, lookupField, readField } from '../../../search/fields';
 import { fieldSite, type FieldHost, type FieldSite } from '../../../search/field/site';
 import { unusable } from '../../../session/agent-tools/answer';
 import { say } from '../../../session/field/scale';
@@ -12,16 +15,15 @@ import { groundEdge } from '../../place/ground-edge.dev';
 import { gridResult } from './sample.dev';
 import { webEdge } from '../../../search/field/web-edge';
 
-type Column = { unit: string; sample(site: FieldSite): number | undefined };
-function registered(id: string): Column {
-  const field = fieldOf(id);
-  return { unit: field.unit, sample: site => {
+type Column = { unit: string; field?: string; sample(site: FieldSite): number | undefined };
+function registered(id: string, field: Field = fieldOf(id)): Column {
+  return { unit: field.unit, field: id, sample: site => {
     const value = readField(field, site);
     return typeof value === 'number' ? value : undefined;
   } };
 }
 
-export function fieldGrid(host: FieldHost, kind: 'web' | 'galaxy' | 'world', flags: Record<string, string>) {
+export async function fieldGrid(host: FieldHost, kind: 'web' | 'galaxy' | 'world', flags: Record<string, string>, take: ReturnType<typeof facesFor>) {
   const { galaxy, star, body } = host.address;
   const address = galaxy && numberOf({ galaxy, star: star && { in: star }, body });
   const level = Number(flags.level ?? 0);
@@ -72,7 +74,15 @@ export function fieldGrid(host: FieldHost, kind: 'web' | 'galaxy' | 'world', fla
   const names = (flags.fields ?? defaults).split(',').flatMap(name =>
     name === 'materials' && materials ? materials.map((_, i) => 'matter' + i) : [name]);
   if (new Set(names).size !== names.length) return unusable('Give each material once');
-  for (const name of names) if (!columns.has(name)) return unusable(name + ' not in yet. Choose ' + [...columns.keys()].join(', '));
+  for (const name of names) {
+    const known = columns.get(name);
+    if (known && !known.field) continue;
+    const field = lookupField(known?.field ?? name);
+    if (!field.ok) return unusable(name + ' not in yet. Choose ' + [...columns.keys()].join(', '));
+    const opened = await openField(host, field.value.id, take);
+    if (!opened.ok) return unusable(opened.error.message);
+    columns.set(name, registered(field.value.id, opened.value));
+  }
   const units = Object.fromEntries(names.map(name => [name, columns.get(name)!.unit]));
   const result = gridResult({
     radius, coordinateUnit, units, edge, source: kind, ceiling: kind === 'web' ? { density: 1 / minimumWebVolumeRatio } : undefined,

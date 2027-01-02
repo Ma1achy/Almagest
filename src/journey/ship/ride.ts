@@ -66,7 +66,7 @@ function looks(j: Pick<Journey, 'pieces' | 'pace'>, sys: System, from: string | 
   for (let i = 1; i < at.length; i++) if (qdot(at[i]!, at[i - 1]!) < 0) at[i] = at[i]!.map(c => -c) as Quat;
   return { step, at, lens: at.map(() => .7) };
 }
-function made(sys: System, s: StarSystem, start: Moment, list: AnyPiece[], kind: string, seconds: number, from: Place, to: Place, dv: number, down = false): Journey {
+export function made(sys: System, s: StarSystem, start: Moment, list: AnyPiece[], kind: string, seconds: number, from: Place, to: Place, dv: number, down = false): Journey {
   const solid = [...sys.worlds.values()].filter(w => w.kind !== 'middle').map(w => w.id), pace = timing(sys, list, seconds, solid), gaze = looks({ pieces: list, pace }, sys, from.world, to.world, down);
   return { version: 1, system: String(s.spec.seed), start: written(start), from, to, kind, worlds: 'true', dv, budget: null, pieces: list, events: [], pace, gaze };
 }

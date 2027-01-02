@@ -116,9 +116,10 @@ it('keeps the original globe and Saturn weather bytes', async () => {
   const file = Uint8Array.from(readFileSync(new URL('../../../../../src/kinds/land/planet/giants/maps/saturn.map', import.meta.url))).buffer;
   const saturn = valueOf(await layMap({ file, radiusKm: 60268, steep: STEEP }));
   const values = [digest(globe(WORLDS.wet, 6.2e6)), digest(saturn)];
-  // source: Saturn's levels before optimisation; the globe under the solved climate (9470169b3), which changed every map but `inland`; in array order
+  // source: Saturn's levels before optimisation; the globe under the climate with Cox-Munk seas and heat stored in the ground (1e7548866), the albedo of surface and air (be23ae971), the signed day (841c85435), no belt without cells (e2390aeed), winds held to the measured (36e18f6fa) and inflow held by its pressure (13fb5682e); in array order
   expect(values).toEqual([
-    '442ae0e2dbcb92f2038a9738a3aaea5c23fc2cc96b2eca09dcceaaa163b647a7',
+    // source: the globe under winds whose belts are filled and whose inflow is held back, with the heat that a freezing sea stores and the snow of the land booked alone
+    'bdae0af202eb1128e8b60d9d3deb25a34ad7440737d91dff7cdc6b2c3231770f',
     'c971e978d087fef84ffb5d41a3908da18dcb353bd82a04322ece84b5b1680407',
   ]);
 });
@@ -164,7 +165,7 @@ it('keeps the calibrated atmosphere bytes and only locates each band sample once
   const bands = { channels: [[[.01, .1], [.44, .9]], [[.55, 1]], [[.8, .3], [100, .7]]] as [number, number][][], get z() { reads++; return .2; } };
   const table = lightTable(all, bands);
   // source: atmosphere.ts with the shared proton mass and Stefan–Boltzmann constant, four temperatures and five band samples
-  expect(digest({ all, table })).toBe('ac9128846b30aa579a74a5c5ac263db614035e11deeeb2946cca956ea769954a');
+  expect(digest({ all, table })).toBe('5877f63f1e9256f0f85e4979569d4ef20d96c1f947361730487f25d9ac29d6e2');
   expect(reads).toBeLessThanOrEqual(5);
 });
 
@@ -178,7 +179,9 @@ it('reuses weather after a globe crosses a worker boundary and keys each column 
   for (const x of [1, 0]) await askLife(jobs, { planet, radiusM, pages: {
     cells: [{ page: 0, step: 0 }], at: [[0, 0, 1], [x, 1 - x, 0]], side: 256, finest: 1,
   } }, 'screen');
-  expect(run.mock.calls.map(c => c[1])).toEqual(['globe', 'pages']);
+  const jobsRun = run.mock.calls.map(c => c[1]);
+  expect(jobsRun[0]).toBe('charter');
+  expect(jobsRun.filter(job => job === 'globe' || job === 'pages')).toEqual(['globe', 'pages']);
 });
 
 it('uses a finished system job in the synchronous visit path', async () => {

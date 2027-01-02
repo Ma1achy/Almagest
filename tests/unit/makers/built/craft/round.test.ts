@@ -1,11 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { homely, room, roundsLaid, roundsOf } from '../../../../../src/makers/built/craft/round';
+import { homely, room, roundsOf } from '../../../../../src/makers/built/craft/round';
 import { MOST, withLife } from '../../../../../src/universe/common';
-import { placeAt } from '../../../../../src/makers/built/ways/way';
-import { outward, placed, systemFrame } from '../../../../../src/session/star-systems/scene';
+import { craftAt } from '../../../../../src/search/catalogue/craft';
+import { makeSpaceWorksLevels } from '../../../../../src/engine/render/space-works/levels';
+import type { Eye } from '../../../../../src/engine/render/level/world';
+import { positionAt } from '../../../../../src/core/physics/frames/coordinates';
+import { valueOf } from '../../../names/value';
+import { datedHome } from '../space-works/home';
+import { placed, systemFrame } from '../../../../../src/session/star-systems/scene';
+import { outward } from '../../../../../src/universe/systems/orbits/outward';
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
-import { WORLD_KINDS } from '../../../../../src/kinds/shared/registry/world';
 import { steps } from '../../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 import { places } from '../../../../../src/universe/systems/orbits/orbit';
@@ -32,14 +37,33 @@ it('stay where they are, the same to the last digit, when the setting is raised'
   for (const [i, s] of rows[0]!.entries()) for (const n of s.bodies.keys()) { let had = roundsOf(s, s.bodies[n]!); for (const row of rows.slice(1)) { const t = row[i]!, now = roundsOf(t, t.bodies[n]!); for (const r of had) expect(now).toContainEqual(r); more += now.length - had.length; had = now; } }
   expect(more).toBeGreaterThan(20);
 });
-it('come into the scene of the world one is at, and their kinds set them on their way', () => {
-  const { s, b } = met.find(m => roundsOf(m.s, m.b).some(r => r.kind === 'space-station'))!, frame = systemFrame(s, sceneFrame(1), [0, 0, 0]), at = outward(s)(places(s, 0n).get(b.id)!), eye = [at[0] + 5 * b.radius, at[1], at[2]] as [number, number, number];
-  const scene = placed(s, frame, 0n, eye), laid = roundsLaid(s, b, outward(s)); expect(scene.laid!.filter(l => l.kind !== 'made-thing')).toEqual(laid); expect(placed(s, frame, 0n, [at[0] + 5000 * b.radius, at[1], at[2]]).laid?.some(l => l.body === b.id) ?? false).toBe(false);
-  for (const id of ['space-station', 'space-ship']) {
-    const kind = WORLD_KINDS.find(k => k.id === id)!, wants = kind.wanted!(scene), mine = laid.filter(l => l.kind === id); if (!mine.length) { expect(wants).toBeNull(); continue; }
-    const items = [...kind.place!.items({ seed: 1, settings: wants, body: { id: b.id, radiusM: b.radius, gravity: 9 } } as never, { frame: `${frame.id}/${b.id}/ground`, level: 0, at: [0, 0, 0] })]; expect(items).toHaveLength(mine.length);
-    for (const [i, it] of items.entries()) { expect(it.place.frame).toBe(`${frame.id}/${b.id}`); const p = placeAt(it.place, steps(1000), 1), r = roundsOf(s, b).filter(x => x.kind === id)[i]!; expect(Math.hypot(...p.offset) / (b.radius + r.heightM)).toBeCloseTo(1, 9); expect((it.data as { seed: number }).seed).toBe(r.seed); }
-    expect([...kind.place!.items({ seed: 1, settings: wants, body: { id: b.id, radiusM: b.radius, gravity: 9 } } as never, { frame: `${frame.id}/${b.id}/ground`, level: 0, at: [3, 0, 0] })]).toHaveLength(0);
+it('opens the same station orbits through the dated catalogue and the shared world levels', async () => {
+  const { system, home, address, bodyAddress, early, moment, take, missing, works } = await datedHome();
+  const reading = valueOf(await works.of({ address, moment }));
+  const stations = valueOf(await craftAt(take, { address, moment }));
+  expect(stations.length).toBeGreaterThan(0);
+  expect(valueOf(await craftAt(take, { address, moment: early }))).toEqual([]);
+  expect(await craftAt(missing, { address, moment })).toEqual({
+    ok: false, error: { kind: 'not-in-yet', face: 'peoples', asker: 'space-works' },
+  });
+  const frame = systemFrame(system, sceneFrame(1), [0, 0, 0]);
+  const eye = { time: moment, at: positionAt(frame, [0, 0, 0]), frames: { scene: frame } } as Eye;
+  const { levels } = makeSpaceWorksLevels(() => [{ systemFrame: frame, system, works: reading }]);
+  const [root] = levels['space-works/system'].here({ address }, eye);
+  const marks = [...levels['space-works/work-mark'].here(root!, eye)];
+  expect(marks.map(mark => mark.station)).toEqual(stations.map(({ station }) => station));
+
+  const after = moment + steps(1000);
+  const moved = valueOf(await craftAt(take, { address, moment: after }));
+  expect(moved.map(craft => craft.station.record.address)).toEqual(stations.map(craft => craft.station.record.address));
+  expect(moved[0]!.station.orbitState.systemPositionM).not.toEqual(stations[0]!.station.orbitState.systemPositionM);
+  const local = valueOf(await craftAt(take, { address: bodyAddress, moment }));
+  expect(local).toEqual(stations.filter(({ station }) => station.record.placement.hostBodyId === home.id));
+  for (const { station } of stations) {
+    const body = system.bodies.find(b => b.id === station.record.placement.hostBodyId)!;
+    const offsetM = Math.hypot(...station.orbitState.hostOffsetM);
+    expect(offsetM).toBeGreaterThan(body.radius);
+    if (body.ring) expect(offsetM).toBeLessThan(body.ring.inner);
   }
 });
 it('leave the colours of the warmth picture in every link and picture', () => { const text = readFileSync('src/engine/render/frame/export.ts', 'utf8'); for (const k of ['senseCold', 'senseWarm']) expect(text).toContain(`'${k}'`); });

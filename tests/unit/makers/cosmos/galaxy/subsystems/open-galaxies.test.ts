@@ -3,7 +3,7 @@ import { universeFrame, type Vec3 } from '../../../../../../src/core/physics/fra
 import { FlatScene } from '../../../../../../src/engine/render/debug-picture/scene';
 import { galaxyJobs } from '../../../../../../src/engine/render/web/galaxy-work';
 import { WebTree } from '../../../../../../src/engine/render/web/tree';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as stride, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
 import { OpenGalaxies } from '../../../../../../src/session/galaxy/galaxies';
 import { addressRow, keyOf, openCatalogue, webTileOf } from '../../../../../../src/universe/catalogue/index';
 import { HOME } from '../../../../../../src/universe/address/home';

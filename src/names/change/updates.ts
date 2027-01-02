@@ -7,10 +7,12 @@ import { ChangeIndex, cloneItem, slotOf, tileSlot, type StarKeyed } from './inde
 import { ChangeNotices } from './notice';
 import type { ChangeLog, LogEntry, KeyedChange, Snapshot, Step } from './log';
 import { cloneGroundTile, isZeroTile, type GroundTileDiff } from '../place/ground-tile';
+import { mix } from '../../core/random/mix';
 import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { WORLD } from '../place/description/text';
 import type { GalaxyAt } from '../../universe/address/index';
 import type { StarAt } from '../place/where';
+import { holds, placeKey, placeParts } from '../../universe/address/place-key';
 
 export { cloneChange, soundChange } from './record';
 export type { ChangeOp, ChangeRecord, ChangeValue, UnplacedChange } from './record';
@@ -69,6 +71,14 @@ export class UniverseChanges {
   setRecipe(recipe: Settings): void { setCommon(this.recipeSettings, commonIn(recipe)); }
   get universe(): string { return universeKey(this.seed, this.recipeSettings); }
   get version(): number { return this.revision; }
+  private named?: { readonly version: number; readonly state: string };
+  get state(): string {
+    if (this.named?.version === this.revision) return this.named.state;
+    const text = JSON.stringify([this.own, this.over].map(index => [...index.all].sort(([a], [b]) => a < b ? -1 : 1)));
+    const letters = Array.from(text, letter => letter.codePointAt(0)!), state = this.own.size + this.over.size ? [1, 2].map(from => letters.reduce((h, letter) => mix(h, letter), from)).join('/') : 'as made';
+    this.named = { version: this.revision, state };
+    return state;
+  }
   get canUndo(): boolean { return this.undoSteps.length > 0; }
   get canRedo(): boolean { return this.redoSteps.length > 0; }
   get undoId(): string | undefined { return this.undoSteps.at(-1)?.id; }
@@ -107,11 +117,26 @@ export class UniverseChanges {
       if (isTile(item)) tiles.set(groundTileKey(item.address.ground), item);
       else records.push(cloneChange(item));
     }
-    return { records, tile: (ground: GroundTileId) => {
+    return { records, tiles, tile: (ground: GroundTileId) => {
       const tile = tiles.get(groundTileKey(ground));
       return tile && cloneGroundTile(tile);
     } };
   }
+  placementsAt(address: string): readonly ChangeRecord[] {
+    const parts = placeParts(address);
+    if (!parts.ok || !parts.value.star || !parts.value.body) return [];
+    const { galaxy, star } = parts.value;
+    const starAddress = placeKey({ galaxy, star });
+    const keys = new Set(this.own.starKeysAt(starAddress));
+    for (const key of this.over.starKeysAt(starAddress) ?? []) keys.add(key);
+    const records: ChangeRecord[] = [];
+    for (const key of keys) {
+      const item = this.item(key);
+      if (item && !isTile(item) && item.address.thing && holds(address, addressKey(item.address))) records.push(cloneChange(item));
+    }
+    return records;
+  }
+
   galaxyEdits(galaxy: GalaxyAt): Record<string, ChangeValue> | undefined {
     if (!this.own.galaxy(galaxy) && !this.over.galaxy(galaxy)) return undefined;
     const out = this.over.galaxyValues(galaxy, this.own.galaxyValues(galaxy));
@@ -309,9 +334,13 @@ export class UniverseChanges {
   }
 
 
-  folded(): { changes: ChangeRecord[]; tiles: GroundTileDiff[] } {
+  visible() { return this.fold(new Map([...this.own.all, ...this.over.all])); }
+
+  folded() { return this.fold(this.own.all); }
+
+  private fold(items: ReadonlyMap<string, ChangeItem>): { changes: ChangeRecord[]; tiles: GroundTileDiff[] } {
     const changes: ChangeRecord[] = [], tiles: GroundTileDiff[] = [];
-    for (const [, x] of [...this.own.all].sort(([a], [b]) => a < b ? -1 : 1)) if (isTile(x)) tiles.push(cloneGroundTile(x)); else changes.push(cloneChange(x));
+    for (const [, x] of [...items].sort(([a], [b]) => a < b ? -1 : 1)) if (isTile(x)) tiles.push(cloneGroundTile(x)); else changes.push(cloneChange(x));
     return { changes, tiles };
   }
   entries(): { key: string; scope: ChangeScope; record?: ChangeRecord; tile?: GroundTileDiff }[] {

@@ -1,5 +1,5 @@
 import { valueOf } from '../../names/value';
-import { recovery } from '../../../../src/app/recovery';
+import { recovery } from '../../../../src/app/storage/recovery';
 import { expect, it, vi } from 'vitest';
 import { eyeOf, holdEye, readEye } from '../../../../src/app/flight/eye';
 import { BareSteer } from '../../../../src/app/flight/steer';
@@ -9,18 +9,18 @@ import { openAddress } from '../../../../src/session/workers/address';
 import { STILL } from '../../../../src/ui/controls/pilot';
 
 const destination = { at: null, seed: 1 };
-const page = () => new BareSession({} as HTMLCanvasElement, destination, {}, () => {}, recovery(undefined));
+const page = () => new BareSession({} as HTMLCanvasElement, destination, () => {}, recovery(undefined));
 const star = { seed: 101, mass: 1, age: 4.6, metals: 0, at: [.1, .2, .3] as [number, number, number], star: true };
 
-it('opens at a tilted half-picture disc with an ordinary lens that the first wheel step keeps', () => {
+it('opens close enough that the disc fills the picture, with an ordinary lens that the first wheel step keeps', () => {
   const { camera } = page();
   Object.assign(camera, { width: 1512, height: 945 });
   const distance = Math.hypot(...cameraEye(camera)), focal = cameraFocalPx(camera);
-  expect(distance / 4.4).toBeGreaterThan(3);
-  expect(distance / 4.4).toBeLessThan(5);
-  expect(2 * 4.4 * focal / distance).toBeCloseTo(camera.height / 2);
+  expect(distance / 4.4).toBeGreaterThan(1);
+  expect(distance / 4.4).toBeLessThan(1.5);
+  expect(focal / distance).toBeCloseTo(36 * camera.height / 256 * 1.43);
   expect(360 / Math.PI * Math.atan(camera.height / (2 * focal))).toBeCloseTo(50);
-  expect(camera.inclDeg).toBeCloseTo(50);
+  expect(camera.inclDeg).toBeCloseTo(38);
   zoomOrbitAtScreenPoint(camera, 1.01, camera.width / 2, camera.height / 2);
   expect(cameraFocalPx(camera)).toBeCloseTo(focal);
   expect(Math.hypot(...cameraEye(camera))).toBeCloseTo(distance / 1.01);
@@ -88,5 +88,5 @@ it('the Galaxy button flies out even if the visit began inside the saved system'
   expect(session.travel).toBeUndefined();
   expect(steer.mode).toBe('orbit');
   expect(cameraFocalPx(camera)).toBeCloseTo(focal);
-  expect(2 * 4.4 * focal / Math.hypot(...cameraEye(camera))).toBeCloseTo(camera.height / 2);
+  expect(focal / Math.hypot(...cameraEye(camera))).toBeCloseTo(36 * camera.height / 256 * 1.43);
 });

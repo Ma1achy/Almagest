@@ -17,6 +17,8 @@ import { clumps, even } from './causes/points';
 import { wood, type Fallen, type Land, type Recipe } from './causes/stand';
 import { type Borne, breathing, freed, onTrees } from './borne';
 import { BANDS, litter, type Log, type Sprout } from './wood/floor';
+import { patchShare } from './patch';
+import { TALL_GRASSES } from '../herbs/grasses';
 import { CROWNS_M, ownSpot, turnOf, type Grown, type Living } from './places';
 import { type Spot, bell } from './site';
 import { Stems, grownFor } from './wood';
@@ -26,24 +28,25 @@ export const OF_CASTS: readonly string[] = Object.keys(CAST_PLACES).map(k => `l-
 export const CAUSED: Readonly<Record<string, () => Placed>> = { mangrove: OLD.mangrove!, bog: () => { const { open: _, ...r } = OLD.bog!(); return { ...r, seen: { eye: [1.68616, 2.19929, 1.3175], look: [2.09234, 3.11158, 1.26516], fov: 60.3 } }; }, ...Object.fromEntries(Object.entries({ ...OLD, ...CAST_PLACES }).map(([k, f]) => [`l-${k}`, f])) };
 
 const lerp = (a: Vector3, b: Vector3, t: number): Vector3 => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)], U = (id: number, k: number) => (hash4(id, k, 5, 3) & 0xffffff) / 0x1000000;
-const TALL_M: Readonly<Record<string, number>> = { meadow: 1.5, parsley: 1.6, thistle: 1.6, reed: 1.6, cattail: 1.6, loosestrife: 1.2, fireweed: 1.2, sorrel: 1.2, campion: 0.8, feathergrass: 0.7, bracken: 1.0, foxglove: 1.4, knapweed: 0.7, meadowsweet: 1.2, nettle: 1, heliconia: 1.2, ginger: 1.2, philodendron: 0.9, yarrow: 0.6, poppy: 0.6 };
+const EVERYWHERE_M = 100;
+const TALL_M: Readonly<Record<string, number>> = { ...Object.fromEntries(Object.entries(TALL_GRASSES).map(([name, { culmM }]) => [name, culmM[1]])), meadow: 1.5, parsley: 1.6, thistle: 1.6, reed: 1.6, cattail: 1.6, loosestrife: 1.2, fireweed: 1.2, sorrel: 1.2, campion: 0.8, feathergrass: 0.7, bracken: 1.0, foxglove: 1.4, knapweed: 0.7, meadowsweet: 1.2, nettle: 1, heliconia: 1.2, ginger: 1.2, philodendron: 0.9, yarrow: 0.6, poppy: 0.6 };
 const MAT = new Set(['sward', 'fescue', 'meadow', 'lawn', 'moss', 'feather-moss', 'haircap', 'needles', 'reindeer-lichen', 'sphagnum', 'bilberry', 'heather', 'feathergrass', 'tussock', 'sedge', 'lichen', 'reed']);
 const WET: Readonly<Record<string, number>> = { reed: 0.8, cattail: 0.6, 'water-lily': 1.6, iris: 0.12, sedge: 0.12, 'marsh-marigold': 0.08, horsetail: 0.35, samphire: 0.05 };
-function thrive(name: string, W: (typeof WANTS)[string], q: number, L: Land, p: Spot, xM: number, yM: number, light01: number): number {
+function thrive(name: string, W: (typeof WANTS)[string], q: number, L: Land, p: Spot, xM: number, yM: number, light: () => number, least: number): number {
   if (L.water !== undefined) {
     const deep = L.water - p.z;
     if (name === 'water-lily' ? deep < 0.15 : deep > (WET[name] ?? -0.03)) return 0;
   }
   if (L.bank && !(name in WET) && L.bank(xM, yM) < 0.4 + 0.5 * U(Math.round(xM * 97 + yM * 31), 4)) return 0;
-  const k = bell((p.wet - W.wet[0]) / W.wet[1])
+  const most = bell((p.wet - W.wet[0]) / W.wet[1]) * bell((p.T - W.T[0]) / W.T[1]) * smooth(0, 0.2, p.soil) * smooth(1.7, 0.8, Math.hypot(p.gx, p.gy));
+  if (1.000001 * most < Math.max(least, 0.01)) return 0;
+  const light01 = light(), k = bell((p.wet - W.wet[0]) / W.wet[1])
     * bell((light01 - W.light[0]) / W.light[1])
     * bell((p.T - W.T[0]) / W.T[1])
     * smooth(0, 0.2, p.soil)
     * smooth(1.7, 0.8, Math.hypot(p.gx, p.gy));
   if (k < 0.01) return 0;
-  const n = noise(xM / W.patch + q * 7.7, yM / W.patch, q * 1.3, L.seed + 5)
-    + 0.5 * noise(xM / W.patch * 3.1, yM / W.patch * 3.1 + q, q, L.seed + 6);
-  return k * (0.10 + 0.90 * smooth(-0.25, 0.4, n));
+  return k * patchShare(W, q, xM, yM, L.seed);
 }
 
 export class CausedPlace implements Living {
@@ -63,8 +66,14 @@ export class CausedPlace implements Living {
   private bed(x: number, y: number, sample: number): number { return this.land.high(x + this.o.eye[0], y + this.o.eye[1], sample); }
   base(x: number, y: number): number { return Math.max(this.bed(x, y, 0.5), this.land.water ?? -Infinity); }
   deep(x: number, y: number): number { return Math.max(0, (this.land.water ?? -Infinity) - this.bed(x, y, 0.5)); }
+  surface(x: number, y: number, sampleM: number) {
+    const path = this.o.path?.(x + this.o.eye[0], y + this.o.eye[1]) ?? 0;
+    const z = this.bed(x, y, sampleM) - (path && sampleM < 0.5 ? 0.035 * path : 0);
+    return { z, path };
+  }
   ground(x: number, y: number, sample: number): { z: number; sent: Vector3 } {
-    const P = this.o, L = this.land, c = L.cause, X = x + P.eye[0], Y = y + P.eye[1], z0 = L.high(X, Y, sample), path = P.path?.(X, Y) ?? 0, z = z0 - (path && sample < 0.5 ? 0.035 * path : 0);
+    const P = this.o, L = this.land, c = L.cause, X = x + P.eye[0], Y = y + P.eye[1];
+    const { z, path } = this.surface(x, y, sample);
     const n = noise(X / 2.3, Y / 2.3, 1, 9) * (sample < 1.2 ? 1 : 0) + noise(X / 11, Y / 11, 1, 10) * (sample < 6 ? 1 : 0) + noise(X / 75, Y / 75, 1, 11), d = noise(X / 0.33, Y / 0.33, 2, 12) * smooth(0.16, 0.08, sample);
     const e = Math.max(0.4, sample), sl = Math.hypot(L.high(X + e, Y, sample) - L.high(X - e, Y, sample), L.high(X, Y + e, sample) - L.high(X, Y - e, sample)) / (2 * e), under = sat(1.3 - 1.5 * this.stems.light(X, Y)) * this.mass;
     let v = scale(this.soil, 1 + 0.16 * n + 0.10 * d);
@@ -93,11 +102,14 @@ export class CausedPlace implements Living {
   }
   *plants(q: number, band: number, x0: number, y0: number, x1: number, y1: number, amount = 1): Iterable<Sprout> {
     const { eye: [a, b], much, more, clear } = this.o, name = this.herbs[q]!, W = this.o.wants?.[name] ?? WANTS[name]!, wide = (W.s ?? 1) * (this.o.size?.[name] ?? 1), L = this.land, dens = W.n * (more ?? 1) * (much?.[name] ?? 1), few = dens < 1.5, f = BANDS[band]!.thin, fat = few || f === 1 || !MAT.has(name) ? 1 : f === 2 ? 1.42 : 1.9, box = [x0 + a, y0 + b, x1 + a, y1 + b] as const;
-    for (const t of few ? clumps(L.seed + 40, 600 + q * 3, dens * 1.5, 4.5, Math.max(0.25, W.patch * 0.14), ...box) : even(L.seed + 41, 600 + q * 3 + f, dens / (fat * fat) * 1.25, ...box)) {
+    const familyM = Math.max(0.25, W.patch * 0.14), sown = !few ? even(L.seed + 41, 600 + q * 3 + f, dens / (fat * fat) * 1.25, ...box)
+      : familyM > EVERYWHERE_M ? even(L.seed + 41, 600 + q * 3, dens * 1.5, ...box) : clumps(L.seed + 40, 600 + q * 3, dens * 1.5, 4.5, familyM, ...box);
+    for (const t of sown) {
       if (Math.hypot(t.x - a, t.y - b) < (clear ?? 0.5) * (W.n > 15 ? 0.7 : 1) + (TALL_M[name] ?? 0)) continue;
-      const p = L.at(t.x, t.y), k = thrive(name, W, q, L, p, t.x, t.y, this.stems.light(t.x, t.y));
-      if (U(t.id, 1) > k * amount * (1 - 0.93 * (this.o.path?.(t.x, t.y) ?? 0))) continue;
-      yield { x: t.x - a, y: t.y - b, z: (name === 'water-lily' ? L.water! : p.z) - 0.004, up: unit([-p.gx * 0.45, -p.gy * 0.45, 1]), turn: TAU * U(t.id, 5), size: fat * wide * Math.exp(0.28 * (Math.sqrt(-2 * Math.log(1 - U(t.id, 2))) * Math.cos(TAU * U(t.id, 3)))) * (0.62 + 0.38 * smooth(0.05, 0.5, k)), form: t.id & 3, own: U(t.id, 4) };
+      const p = L.at(t.x, t.y), chance = U(t.id, 1), unworn = 1 - 0.93 * (this.o.path?.(t.x, t.y) ?? 0), share = amount * unworn;
+      const k = share > 0 ? thrive(name, W, q, L, p, t.x, t.y, () => this.stems.light(t.x, t.y), chance / share) : 0;
+      if (chance > k * share) continue;
+      yield { x: t.x - a, y: t.y - b, z: (name === 'water-lily' ? L.water! : p.z) - 0.004, up: unit([-p.gx * 0.45, -p.gy * 0.45, 1]), turn: TAU * U(t.id, 5), ...fat > 1 && { wide: fat * fat }, size: wide * Math.exp(0.28 * (Math.sqrt(-2 * Math.log(1 - U(t.id, 2))) * Math.cos(TAU * U(t.id, 3)))) * (0.62 + 0.38 * smooth(0.05, 0.5, k * unworn)), form: t.id & 3, own: U(t.id, 4) };
     }
   }
   *borne(x0: number, y0: number, x1: number, y1: number, fine: boolean): Iterable<Borne> {

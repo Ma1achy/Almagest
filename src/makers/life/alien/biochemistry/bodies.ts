@@ -1,5 +1,5 @@
 // source: cloud/studio-life d31d98f8d other-life/bodies.ts
-import { Mesh, Rand, TAU, type Affine, type Vector3, add, basis, clamp, cross, dot, frame, len, mad, mix, noise, sat, scale, smooth, sub, unit } from '../living-ground/kit.ts';
+import { Mesh, Rand, TAU, type Affine, type Vector3, add, basis, clamp, cross, dot, frame, len, mad, mix, noise, scale, smooth, sub, unit } from '../living-ground/kit.ts';
 import { net } from '../island-ecology/net.ts';
 import { type Bone, type Pose, flesh } from '../genomes/beast.ts';
 import type { Root } from '../genomes/accrete.ts';
@@ -23,4 +23,4 @@ export function stone(sd: number, mat: number, cell = 0.09, worn = 0.06, tall = 
 export const stand = (p: Vector3, yaw = 0, s = 1, tilt: Vector3 = [0, 0, 1]): Affine => { const z = unit(tilt), x0: Vector3 = [Math.cos(yaw), Math.sin(yaw), 0], y = unit(cross(z, x0)), x = cross(y, z); return frame(x, y, z, p, s); };
 export const fbm = (x: number, y: number, z: number, sd: number, n = 5, gain = 0.5): number => { let s = 0, a = 1, f = 1; for (let i = 0; i < n; i++) { s += a * noise(x * f + 3.1 * i, y * f - 1.7 * i, z * f, sd + i); a *= gain; f *= 2.03; } return s; };
 export function cell2(x: number, y: number, sd: number): { e: number; id: number; d: number } { const i = Math.floor(x), j = Math.floor(y); let a = 9, b = 9, id = 0; for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) { const h = (k: number) => 0.5 + 0.48 * noise((i + u) * 3.71 + 0.5, (j + v) * 5.13 + 0.5, k + 0.5, sd), d = Math.hypot(i + u + h(1) - x, j + v + h(7) - y); if (d < a) { b = a; a = d; id = clamp(h(13), 0, 1); } else if (d < b) b = d; } return { e: (b - a) / 2, id: clamp(id, 0, 1), d: a }; }
-export { Mesh, Rand, TAU, type Vector3, type Affine, add, basis, clamp, cross, dot, len, mad, mix, noise, sat, scale, smooth, sub, unit };
+export { Mesh, Rand, TAU, type Vector3, type Affine, add, basis, clamp, cross, dot, len, mad, mix, noise, scale, smooth, sub, unit };

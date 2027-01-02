@@ -21,6 +21,8 @@ import { REAL } from '../../names/saving/real';
 import type { GalaxyAt } from '../../universe/address/index';
 import { galaxyKey, starKey, compareStars, soundStar, starKind, isAddress, worldKind, type StarAt, type Vector3, type Where } from '../../names/place/where';
 import { read, type Order, type Question } from '../ask';
+import { GALAXY_ORDERS } from './galaxy-words';
+import { GALAXY_REACH_MPC, type GalaxyBatch } from '../../universe/catalogue/search';
 export { starKind };
 
 type Parsec = number;
@@ -43,6 +45,7 @@ export interface Told { note: string }
 export interface Count { counts: number[]; of: number }
 export interface SceneEntry { id: string; label: string; seed: number }
 export interface Look {
+  moment?: import('../../universe/time/clock').Moment;
   now?: Now;
   galaxy: GalaxyAt;
   place?: Place;
@@ -68,6 +71,9 @@ export const LIMITS: {
 // source: one turn per page of search results, even if every candidate misses
 export const SEARCH_BATCH = LIMITS.results;
 
+// source: the original nearby name catalogue's halo mass cut
+const NAMED_HALO_SUN = 1e10;
+
 const len = (v: readonly number[]) => Math.hypot(...v), within = (v: number, r?: [number, number]) => !r || (v >= r[0] && v <= r[1]);
 export const specOf = (s: StarAt) => ({ seed: s.seed, mass: 1, light: s.light, age: s.age, metals: s.metals, ...s.elements && { elements: s.elements }, ...(s.dead ? { dead: s.dead } : {}), ...(s.crowd !== undefined ? { crowd: s.crowd } : {}) });
 
@@ -78,7 +84,7 @@ export class Finder {
   look: Look | null = null; private scenes: SceneEntry[] = [];
   private readonly made = new BoundedMap<string, StarSystem>(300);
   private far: { key: string; star: StarAt | null } | null = null;
-  constructor(readonly sky: Pick<Sky, 'hosts' | 'around' | 'recordNow'> | null, readonly seed = 1,
+  constructor(readonly sky: (Pick<Sky, 'hosts' | 'around' | 'recordNow'> & Partial<Pick<Sky, 'searchGalaxies'>>) | null, readonly seed = 1,
     private readonly farther?: Far, private readonly nowMs = profileMs, private readonly changes?: UniverseChanges) {
     this.namer = new Namer(sky, seed);
   }
@@ -144,7 +150,7 @@ export class Finder {
     if (o.signal?.aborted) return;
     let sent = 0, work = 0, late = false;
     const expired = () => o.time !== undefined && this.nowMs() >= end;
-    const workItems = this.run(text);
+    const workItems = this.run(text, max);
     for (;;) {
       if (expired()) { late = true; break; }
       const item = workItems.next();
@@ -168,7 +174,7 @@ export class Finder {
     const rest = async () => { if (n && n % SEARCH_BATCH === 0) await nextTurn(); return !signal?.aborted; };
     if (of === 'galaxy') {
       const from = this.look?.place; if (!this.sky || !from) return null;
-      for (const { address } of this.haloes(from, 4, 1e10)) {
+      for (const { address } of this.haloes(from, 4, NAMED_HALO_SUN)) {
         if (n >= LIMITS.galaxies || !await rest()) break;
         const result = this.sky.recordNow(address, this.now.eta);
         if (!result.ok) { noteFault(result.error.message, JSON.stringify(address)); continue; }
@@ -202,7 +208,7 @@ export class Finder {
         },
       }));
   }
-  private *run(text: string): Generator<Hit | Told | null> {
+  private *run(text: string, most: number): Generator<Hit | Told | null> {
     const t = text.slice(0, 200).trim();
     if (!t) return;
     if (isNumber(t)) { yield* this.byNumber(t); return; }
@@ -212,9 +218,9 @@ export class Finder {
       if (hit && (same || hit.full.toLowerCase() === words)) yield hit;
     }
     const { question, rest } = read(t);
-    if (question && !rest) { yield* question.aim.of === 'galaxy' ? this.galaxies(question) : this.bodies(question); return; }
+    if (question && !rest) { yield* question.aim.of === 'galaxy' ? this.galaxies(question, most) : this.bodies(question); return; }
     yield* this.byName(t);
-    if (question) { yield { note: `Not understood: ${rest}` }; yield* question.aim.of === 'galaxy' ? this.galaxies(question) : this.bodies(question); }
+    if (question) { yield { note: `Not understood: ${rest}` }; yield* question.aim.of === 'galaxy' ? this.galaxies(question, most) : this.bodies(question); }
   }
 
   private atHandAs(g: Address, p: StarPlace): StarAt | undefined { const l = this.look; return l && isAddress(l.galaxy) && numberOf({ galaxy: l.galaxy }) === numberOf({ galaxy: g }) ? this.atHand().find(x => x.in?.every((v, i) => v === p[i])) : undefined; }
@@ -254,35 +260,28 @@ export class Finder {
     const h = g && this.about({ galaxy: g }); if (h) yield h;
   }
 
-  private *galaxies(q: Question): Generator<Hit | Told | null> {
-    const l = this.look, from = l?.place;
-    if (!this.sky || !from) { yield { note: 'This scene has no place among the galaxies. Switch on Real places.' }; return; }
-    const kinds = q.aim.of === 'galaxy' ? q.aim.kinds : undefined, reach = Math.min(LIMITS.reach, (q.range.distance?.[1] ?? Infinity) / 1e6), near = q.order === 'near';
-    const done = new Set<string>(), all: { value: number; hit: Hit }[] = [];
-    let looked = 0;
-    for (let r = Math.min(near ? 2 : 16, reach); ; r = Math.min(2 * r, near ? reach : Math.min(reach, 16))) {
-      const rows = this.haloes(from, r, r <= 4 ? 1e10 : r <= 16 ? 1e11 : 1e12);
-      yield null;
-      for (const { address: a, d } of rows) {
-        const k = JSON.stringify(a);
-        if (done.has(k)) continue;
-        done.add(k);
-        if (++looked > LIMITS.galaxies) { yield* this.ordered(all); yield { note: `Looked at the nearest ${LIMITS.galaxies} galaxies` }; return; }
-        yield null;
-        const result = this.sky.recordNow(a, this.now.eta);
-        if (!result.ok) { noteFault(result.error.message, JSON.stringify(a)); continue; }
-        const g = result.value.galaxy;
-        if (kinds && !kinds.includes(g.kind)) continue;
-        const hit = this.about({ galaxy: a });
-        if (!hit) continue;
-        if (near) { yield hit; continue; }
-        const light = g.seen.r / Math.max(d, 1e-3) ** 2;
-        all.push({ value: q.order === 'bright' ? light : q.order === 'faint' ? -light : q.order === 'small' || q.order === 'light' ? -g.stars : g.stars, hit });
-      }
-      if (r >= reach || !near) break;
+  private *galaxies(q: Question, most: number): Generator<Hit | Told | null> {
+    const from = this.look?.place;
+    if (!from || !this.sky?.searchGalaxies) {
+      yield { note: 'This scene has no place among the galaxies. Switch on Real places.' };
+      return;
     }
-    yield* this.ordered(all);
-    yield { note: near ? `Looked out to ${Math.round(reach)} Mpc; beyond 4 Mpc only larger galaxies` : `Among the larger galaxies within ${Math.round(Math.min(reach, 16))} Mpc` };
+    if (q.aim.of !== 'galaxy') return;
+    const reach = Math.min(GALAXY_REACH_MPC, (q.range.distance?.[1] ?? LIMITS.reach * 1e6) / 1e6);
+    const wish = { kinds: q.aim.kinds, ...q.aim.wish, logHalo: [Math.log10(NAMED_HALO_SUN), Infinity] as [number, number], eta: this.now.eta, reach };
+    let result: GalaxyBatch | undefined;
+    for (const batch of this.sky.searchGalaxies({ wish, order: GALAXY_ORDERS[q.order], most, budget: LIMITS.galaxies }, from)) {
+      if (batch && !batch.ok) { yield { note: batch.error.message }; return; }
+      if (batch?.ok) result = batch.value;
+      yield null;
+    }
+    if (!result) return;
+    for (const { address } of result.matches) {
+      const hit = this.about({ galaxy: address });
+      if (hit) yield hit;
+    }
+    if (result.truncated) yield { note: `Search budget reached after ${result.examined} galaxies` };
+    else yield { note: `Looked out to ${result.coveredMpc} Mpc` };
   }
   private *ordered(all: { value: number; hit: Hit }[]) { for (const x of all.sort((a, b) => b.value - a.value)) yield x.hit; }
 

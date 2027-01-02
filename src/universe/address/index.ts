@@ -1,7 +1,7 @@
 import * as det from '../../core/math/det';
 import { byName, childOf, inSpace, wideChild } from '../../core/random/chain';
 import type { Address } from '../interface';
-import { binaryLevel, binarySeparationCells, binaryVerticalScale, companionRank, hashCellKey, vtCellSize } from '../web/lattice';
+import { binaryDriftCells, binaryVerticalScale, companionRank, hashCellKey, vtCellSize } from '../web/lattice';
 import { CLIPMAP_DEPTH } from '../web/clipmap';
 
 export interface SceneAt { scene: string; seed: number }
@@ -27,7 +27,7 @@ const cellSeed = (galaxy: number, [level, x, y, z]: StarPlace) => inSpace(galaxy
 export const starSeed = (galaxy: number, p: StarPlace): number => wideChild(cellSeed(galaxy, p), 'system', p[4]);
 
 function* cells(at: readonly number[], level: number) {
-  const wide = vtCellSize(level), reach = level >= binaryLevel ? binarySeparationCells(1) : 0;
+  const wide = vtCellSize(level), reach = binaryDriftCells(level);
   const axis = (x: number, extent: number) => {
     const q = x / wide, i = Math.floor(q), slack = Math.abs(q) * 1.2e-7 + 1e-9;
     const near = [{ index: i, outside: 0 }];

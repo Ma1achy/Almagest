@@ -3,7 +3,8 @@ import { stellarBudget } from '../galaxy-model';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
 import { type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { evalDiscWarpZ } from '../../subsystems/disc/warp';
-import { mix, nebulaClass, rnd, PN_MAX_PC, type NebulaKind } from './shape';
+import { mix, rnd, PN_MAX_PC, type NebulaKind } from './shape';
+import { PN_SLOTS, shellAt } from './expansion';
 
 // source: ESTIMATE, 3.4-4.8e-7 per Msun
 export const PN_PER_MSUN = 4.1e-7;
@@ -41,20 +42,22 @@ export interface PnPopulation { count: number; data: Float32Array; ids: Uint32Ar
 
 export function planetaryNebulae(ctx: GalaxyStructureContext): PnPopulation {
   const { stellarMass, bulgeFraction } = stellarBudget(ctx.params), kpc = ctx.gas?.kpcPerUnit ?? ctx.units.kpcPerUnit;
-  const count = Math.min(200000, Math.round(stellarMass * PN_PER_MSUN)), seed = mix((ctx.params.seed >>> 0) ^ 0x504e);
+  const count = Math.min(PN_SLOTS, Math.round(stellarMass * PN_PER_MSUN)), seed = mix((ctx.params.seed >>> 0) ^ 0x504e);
   const data = new Float32Array(count * PN_FLOATS), ids = new Uint32Array(count), bulge = new Uint8Array(count), rank = new Float64Array(count);
   for (let i = 0; i < count; i++) {
-    const id = ids[i] = mix(seed + i), s = mix(id ^ 0x51), u = (k: number) => rnd(s, k), { radiusPc, kind } = nebulaClass(id), o = i * PN_FLOATS;
+    const { id, radiusPc, kind } = shellAt(seed + i, ctx.params.stellarTimeMyr ?? 0);
+    ids[i] = id;
+    const s = mix(id ^ 0x51), u = (k: number) => rnd(s, k), o = i * PN_FLOATS;
     let x: number, y: number, z: number;
     if (u(0) < bulgeFraction) {
       bulge[i] = 1;
       // source: ESTIMATE, 0.7 flattened Hernquist bulge
-      const q = Math.sqrt(u(1) * 0.694), r = 0.2 * SCENE_RD * q / (1 - q), c = 2 * u(2) - 1, f = 2 * Math.PI * u(3), h = r * Math.sqrt(1 - c * c);
+      const q = Math.sqrt(u(1) * 0.694), r = 0.2 * SCENE_RD * q / (1 - q), c = 2 * u(2) - 1, f = ctx.hand * 2 * Math.PI * u(3), h = r * Math.sqrt(1 - c * c);
       x = h * Math.cos(f); y = h * Math.sin(f); z = 0.7 * r * c;
     } else {
       let r = 0;
       for (let k = 0; k < 8; k++) { r = -Math.log(u(10 + 2 * k) * u(11 + 2 * k)); if (r < 5.5) break; r = 1.7; }
-      r *= SCENE_RD; const f = 2 * Math.PI * u(3); x = r * Math.cos(f); y = r * Math.sin(f);
+      r *= SCENE_RD; const f = ctx.hand * 2 * Math.PI * u(3); x = r * Math.cos(f); y = r * Math.sin(f);
       z = evalDiscWarpZ(ctx, r, f) + (u(4) < 0.5 ? -1 : 1) * -Math.log(u(5)) * PN_HEIGHT[kind] / kpc;
     }
     const off = normal(s, 30) * HA_SCATTER, ha = haLum(radiusPc, off), old = radiusPc / PN_MAX_PC;

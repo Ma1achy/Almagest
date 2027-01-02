@@ -8,6 +8,7 @@ export interface SpaceWorksLevelContext {
   readonly systemFrame: Frame;
   readonly system: StarSystem;
   readonly works: SystemSpaceWorks;
+  readonly showSwarm?: boolean;
 }
 
 export interface SpaceSystemCell extends Cell {
@@ -42,11 +43,11 @@ export interface SpaceWorkPartsCell extends Cell {
 
 export interface SpaceWorksWorldLevels {
   readonly levels: {
-    readonly 'space-works-system': WorldLevel<SpaceSystemCell>;
-    readonly 'space-works-swarm-shell': WorldLevel<SpaceSwarmShellCell, SpaceSystemCell>;
-    readonly 'space-works-work-mark': WorldLevel<SpaceWorkMarkCell, SpaceSystemCell>;
-    readonly 'space-works-work-box': WorldLevel<SpaceWorkBoxCell, SpaceWorkMarkCell>;
-    readonly 'space-works-work-parts': WorldLevel<SpaceWorkPartsCell, SpaceWorkBoxCell>;
+    readonly 'space-works/system': WorldLevel<SpaceSystemCell>;
+    readonly 'space-works/swarm-shell': WorldLevel<SpaceSwarmShellCell, SpaceSystemCell>;
+    readonly 'space-works/work-mark': WorldLevel<SpaceWorkMarkCell, SpaceSystemCell>;
+    readonly 'space-works/work-box': WorldLevel<SpaceWorkBoxCell, SpaceWorkMarkCell>;
+    readonly 'space-works/work-parts': WorldLevel<SpaceWorkPartsCell, SpaceWorkBoxCell>;
   };
   costReport(): SpaceWorksCostReport;
   resetCost(): void;

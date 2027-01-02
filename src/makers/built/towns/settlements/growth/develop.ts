@@ -1,4 +1,5 @@
 // source: cloud/settlements d2f53bc62 settlements/towns.ts
+import { quarters } from '../../../settlements/town/quarters';
 import { type Point2, area, box, centre, cut, dist, faces, frame, inset, inside, resample, toLine } from '../land/geo.ts';
 import { hash as H, type Piece } from '../land/fields.ts';
 import { noise, sat, smooth } from '../land/index.ts';
@@ -7,15 +8,19 @@ export interface Era {
   from: number; form: 'row' | 'terrace' | 'villa' | 'semi' | 'slab' | 'court' | 'tower' | 'shed';
   wide: number; deep: number; street: number; alley: number; block: number; storeys: number; house: number; closed: boolean;
 }
+function era(quarter: typeof quarters[keyof typeof quarters], from: number, house: number): Era {
+  const { form, frontWidthM, depthM, streetWidthM, alleyWidthM, blockLengthM, storeys, closed } = quarter;
+  return { form, from, house, storeys, closed, wide: frontWidthM, deep: depthM, street: streetWidthM, alley: alleyWidthM, block: blockLengthM };
+}
 export const ERAS: Record<string, Era> = {
-  terrace: { from: 1840, form: 'terrace', wide: 5.2, deep: 21, street: 11, alley: 2.4, block: 130, storeys: 2, house: 5.2, closed: true },
-  villa: { from: 1820, form: 'villa', wide: 16, deep: 42, street: 13, alley: 0, block: 190, storeys: 3, house: 7, closed: false },
+  terrace: era(quarters.terrace, 1840, 5.2),
+  villa: era(quarters.villa, 1820, 7),
   georgian: { from: 1760, form: 'terrace', wide: 7.5, deep: 34, street: 16, alley: 4, block: 120, storeys: 4, house: 9, closed: true },
   semi: { from: 1920, form: 'semi', wide: 9, deep: 34, street: 13, alley: 0, block: 200, storeys: 2, house: 3.6, closed: false },
   slab: { from: 1955, form: 'slab', wide: 62, deep: 46, street: 15, alley: 0, block: 200, storeys: 12, house: 420, closed: false },
-  court: { from: 1985, form: 'court', wide: 46, deep: 44, street: 18, alley: 0, block: 110, storeys: 8, house: 300, closed: true },
-  tower: { from: 1985, form: 'tower', wide: 48, deep: 44, street: 22, alley: 0, block: 110, storeys: 32, house: 620, closed: false },
-  shed: { from: 1830, form: 'shed', wide: 60, deep: 70, street: 14, alley: 0, block: 260, storeys: 2, house: 0, closed: false },
+  court: era(quarters.court, 1985, 300),
+  tower: era(quarters.tower, 1985, 620),
+  shed: era(quarters.shed, 1830, 0),
 };
 function clip(l: Point2[], r: Point2[]): Point2[][] {
   const a = l[0]!, b = l[1]!, t: number[] = [];

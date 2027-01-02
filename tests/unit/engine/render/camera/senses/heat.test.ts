@@ -7,9 +7,9 @@ import { radiance } from '../../../../../../src/core/physics/light/planck';
 import { GIVES, HEAT_FLOATS, HEAT_NONE, HEAT_UM, heatColour, heatObs, heatRow, heatScale } from '../../../../../../src/engine/render/camera/senses/heat';
 import { channelBands } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
-import { senseOf } from '../../../../../../src/ui/drawing/scene-look';
+import { senseOf } from '../../../../../../src/ui/drawing/scene-sense';
 
-const text = readFileSync('src/engine/render/volume/light/packed.wgsl', 'utf8') + readFileSync('src/engine/render/camera/senses/heat.wgsl', 'utf8');
+const text = readFileSync('src/engine/render/volume/light/packed.wgsl', 'utf8') + readFileSync('src/core/math/numbers.wgsl', 'utf8') + readFileSync('src/engine/render/camera/senses/heat.wgsl', 'utf8');
 describe('warmth', () => {
   it('is read back from the light of a black body', () => {
     const temperaturesK = [200, 255, 285, 326, 512, 1300];

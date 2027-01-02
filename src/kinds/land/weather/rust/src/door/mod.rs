@@ -1,6 +1,7 @@
 use crate::{clouds::*, gcm::*, weather::*};
 #[derive(Default)]
 struct Now {
+    nursery: crate::clouds::thermal::Nursery,
     input: Vec<f32>,
     out: Vec<f32>,
     gcm: Option<Gcm>,
@@ -45,7 +46,7 @@ fn now() -> &'static mut Now {
 #[no_mangle]
 pub extern "C" fn room(n: usize) -> *mut f32 {
     let s = now();
-    s.input = vec![0.0; n];
+    s.input.resize(n, 0.0);
     s.input.as_mut_ptr()
 }
 #[no_mangle]
@@ -114,6 +115,12 @@ fn make_sky(world: usize, cells: usize, w: usize, hours: f64) -> Result<(), Faul
         flow: [0.0; 3],
         plain: false,
         packed: true,
+        relief: None,
+        fog: None,
+        vox: vec![],
+        hold: None,
+        storms_held: vec![],
+        catch: None,
     });
     Ok(())
 }
@@ -126,6 +133,19 @@ fn make_fine() -> Result<(), Fault> {
     let k = s.sky.as_mut().ok_or(Fault::MissingInput)?;
     k.fine = Fine::build(&k.model, k.fine.w, k.hours, None);
     s.out = k.fine.d.clone();
+    Ok(())
+}
+#[no_mangle]
+pub extern "C" fn fine_about(cx: f64, cy: f64, cz: f64, reach_km: f64) -> i32 {
+    make_fine_about(unit([cx, cy, cz]), reach_km).map_or_else(|fault| fault as i32, |()| 0)
+}
+fn make_fine_about(c: V, reach_km: f64) -> Result<(), Fault> {
+    if !(reach_km > 0.0) {
+        return Err(Fault::InvalidRecord);
+    }
+    let k = now().sky.as_mut().ok_or(Fault::MissingInput)?;
+    let share = (reach_km / k.r).min(std::f64::consts::PI);
+    k.fine = Fine::build(&k.model, k.fine.w, k.hours, Some((c, share.cos())));
     Ok(())
 }
 #[no_mangle]
@@ -199,5 +219,7 @@ mod whole;
 
 mod column_request;
 mod light_request;
+mod parcel;
 mod page_request;
 mod storm_request;
+mod volume;

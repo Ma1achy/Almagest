@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { bodyOf, getBaseBodyDesign, listBaseBodyDesigns, MEDIA, moverOfBody, resolveWorldLimits, speciesFromWeb, type BodySpeciesInput, type GrownBody, type IndividualSpec, type Medium, type WebSpecies } from '../../../../../src/makers/life/creatures';
+import { bodyOf, getBaseBodyDesign, listBaseBodyDesigns, MEDIA, moverOfBody, resolveWorldLimits, speciesFromWeb, type BodySpeciesInput, type GrownBody, type IndividualSpec, type Medium } from '../../../../../src/makers/life/creatures';
+import { earthLandFaunaBases } from '../../../../../src/makers/life/biospheres/bases/land-fauna';
+import { alike } from '../../../../../src/makers/life/biospheres/habitat/media';
+import type { PlaceSpecies } from '../../../../../src/makers/life/biospheres/web';
+import { speciesMedia } from '../../../../../src/engine/simulate/creatures/habitat';
 import { CASTS } from '../../../../../src/makers/life/creatures/cast/bodies';
 import { readBones } from '../../../../../src/makers/life/creatures/cast/bones';
 import { limbs } from '../../../../../src/makers/life/fauna/plans/anatomy';
@@ -106,20 +110,25 @@ describe('the bodies that were here', () => {
 });
 
 describe('a species of the web of life', () => {
-  const b = (optLo: number, optHi: number, unit: string) => ({ min: optLo, optLo, optHi, max: optHi, unit });
-  const needs: WebSpecies['needs'] = {
-    warmthC: b(5, 20, 'C'), coldestMonthC: b(0, 10, 'C'), warmestMonthC: b(10, 25, 'C'),
-    rainMmYr: b(300, 900, 'mm/yr'), lightShare: b(0.3, 1, 'share'), soilShare: b(0.2, 0.8, 'share'),
-    saltPpt: b(0, 35, 'ppt'), depthM: b(0, 20, 'm'), gravityMS2: b(9, 11, 'm/s2'),
-    pressurePa: b(9e4, 1.1e5, 'Pa'), oxygenShare: b(0.18, 0.24, 'share'),
-  };
   const q = (value: number, unit: string) => ({ value, unit, range: [value, value] as const });
-  const body: WebSpecies['body'] = {
+  const body = {
     massKg: q(3, 'kg'), heightM: q(0.4, 'm'), lengthM: q(0.6, 'm'), canopyRadiusM: q(0.2, 'm'), generationYr: q(2, 'yr'),
     metabolicW: q(10, 'W'), speedMS: q(1, 'm/s'), groupSize: q(1, 'count'), homeRangeM2: q(100, 'm2'), lai: q(0, 'share'),
   };
-  it.each([['land', 'land'], ['sea', 'water'], ['air', 'air']] as const)('of the %s grows a body for %s', (domain, medium) => {
-    const b = grown(speciesFromWeb({ id: 'web-1', seed: 9, role: 'eater', domain, baseDesign: { originalName: 'none here' }, needs, body, parts: [], ways: { locomotion: 'walk' } }));
-    expect(b.living.ways[medium].share).toBeGreaterThan(0.4); expect(b.totalMassKg).toBeCloseTo(3, 6);
+  it.each(['land', 'water', 'air'] as const)('grows a body for %s from the published media', medium => {
+    const source = earthLandFaunaBases(9, EARTH.gravityMS2)[0]!;
+    const record = { ...source, id: 'web-1', baseDesign: { ...source.baseDesign, originalName: 'none here' },
+      media: alike({ [medium]: 1 }), body };
+    const local = { record, variant: { massScale: 1.5, heightScale: 1.25 } } as PlaceSpecies;
+    const { media, habits } = speciesMedia(record);
+    const built = grown(speciesFromWeb(local, media, habits, { ...EARTH, medium: medium === 'water' ? 'water' : 'air' }));
+    expect(built.living.ways[medium].share).toBeGreaterThan(0.4);
+    expect(built.totalMassKg).toBeCloseTo(4.5, 6);
+  });
+  it('keeps different media for feeding, resting and breeding', () => {
+    const source = earthLandFaunaBases(9, EARTH.gravityMS2)[0]!;
+    const record = { ...source, media: { feeds: alike({ water: 1 }).feeds, rests: alike({ land: 1 }).rests,
+      breeds: alike({ water: 1 }).breeds, young: alike({ water: 1 }).young } };
+    expect(speciesMedia(record)).toMatchObject({ media: { land: 0.3, water: 0.7 }, habits: { feeds: 'water', rests: 'land', breeds: 'water' } });
   });
 });

@@ -1,6 +1,6 @@
 import { draw } from '../../../core/random/chain';
-import { along, aside, cross, dot, len, mul, sub, type Vector3 } from '../../simulate/solid/geometry/vec';
-import { cellRayDirections } from '../room/rays';
+import { add as along, across, cross, dot, len, scale as mul, sub, type Vector3 } from '../../../core/math/vec';
+import { cellRayDirections } from '../room/paths/rays';
 import { BAND_HZ, bandsOf } from '../../../makers/shared/sound/wave/bands';
 import type { Bands, Metres, Seconds, Tail, UnitVec3 as Vec3 } from '../room/faces';
 import { keeps } from '../medium/index';
@@ -31,7 +31,7 @@ const asV3 = (v: Vec3): Vector3 => [v[0], v[1], v[2]];
 function cosineHemisphere(normal: Vector3, u1: number, u2: number): Vector3 {
   const r = Math.sqrt(Math.max(0, Math.min(1, u1))), phi = 2 * Math.PI * u2;
   const x = r * Math.cos(phi), y = r * Math.sin(phi), z = Math.sqrt(Math.max(0, 1 - u1));
-  const t1 = aside(normal), t2 = cross(normal, t1);
+  const t1 = across(normal), t2 = cross(normal, t1);
   return [
     x * t1[0] + y * t2[0] + z * normal[0],
     x * t1[1] + y * t2[1] + z * normal[1],

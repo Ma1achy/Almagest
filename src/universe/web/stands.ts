@@ -4,6 +4,7 @@ import { whole } from '../../core/math/det';
 import { COARSEST, spacing } from '../address/field';
 import { DEEPEST } from '../catalogue/hosts';
 import { hashCell } from '../noise';
+import { coarseBandForLevel, coarseWebField } from './coarse-field';
 
 export const STANDS_FROM = 3;
 // source: catalogue of seed 1, tiles of each level at 60 places within 13 Gpc, errors 1 to 3 % from level 7 on; galaxies and r-band Suns after dust per comoving Mpc^3 of early matter, levels 6 to 12
@@ -18,6 +19,12 @@ const FORMS = [
 
 export interface Stood { number: number; lightSun: number; forms: readonly number[] }
 
+export interface StoodSample extends Stood {
+  readonly displacedMpc: Vec3;
+  readonly delta: number;
+  readonly densityWeight: number;
+}
+
 export function stoodFor(level: number): Stood {
   let number = 0, lightSun = 0;
   const forms = FORMS[0]!.map(() => 0);
@@ -29,17 +36,23 @@ export function stoodFor(level: number): Stood {
   return { number, lightSun, forms: forms.map(light => lightSun ? light / lightSun : 0) };
 }
 
+export function stoodAt(seed: number, level: number, qMpc: Vec3, growth = 1, base = stoodFor(level)): StoodSample {
+  const sample = coarseWebField(seed).sampleAt(qMpc, coarseBandForLevel(level), growth);
+  return {
+    number: base.number * sample.densityWeight,
+    lightSun: base.lightSun * sample.densityWeight,
+    forms: base.forms,
+    displacedMpc: sample.displacedMpc,
+    delta: sample.delta,
+    densityWeight: sample.densityWeight,
+  };
+}
+
 export const standsSide = (level: number) => level >= DEEPEST ? 0 : level === DEEPEST - 1 ? 4 : 6;
 // source: rms of an even draw from an interval over its width, 1 / sqrt(12)
 const EVEN = Math.sqrt(1 / 12);
 export const standsErrorMpc = (level: number) => EVEN * tileMpc(level) / 2 / Math.max(1, standsSide(level));
 export const standsPerOctant = (level: number) => whole(standsSide(level), 3);
-
-export function standNumber(level: number, at: readonly number[]) {
-  const side = standsSide(level), [x, y, z] = at.map(v => Math.max(0, Math.min(2 * side - 1, Math.floor(v * 2 * side)))) as Vec3;
-  const octant = (x >= side ? 4 : 0) + (y >= side ? 2 : 0) + (z >= side ? 1 : 0);
-  return octant * whole(side, 3) + ((x % side) * side + y % side) * side + z % side;
-}
 
 const FAMILY = 300, SPLIT = 65536;
 

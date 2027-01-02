@@ -1,9 +1,15 @@
 import { failed, succeeded, type Result } from '../../../../../core/result';
-import { hubbleOver100 as H, hubbleKmSPerMpc as H0, ordinaryMatterShare as OB, matterShare as OM, meanSolarPerMpc3 as RHO } from '../../../../../core/physics/cosmology/numbers';
-import { expansion as E } from '../../../../../core/physics/cosmology';
+import { defaultCosmology } from '../../../../../core/physics/cosmology';
+import { PC_PER_KPC } from '../../../../../core/physics/frames/coordinates';
 import { atomicMassU, fromMetalsPerH, inventory, type Inventory } from '../../../../../universe/elements';
 import { solarPerH } from '../../../../../universe/time/solar';
+import { spacing, TIDE } from '../../../../../universe/address/field';
+import type { Answer, AnswerFault, Face, PlaceAsked, Take } from '../../../../../universe/address/faces';
+import { WHOLE_UNIVERSE } from '../../../../../universe/address/place-key';
+import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
 import { ALL_ELEMENTS, elementIndex, mixture } from '../../physics/elements';
+import { reading, type GalaxyVerbAsk, type GalaxyVerbFault } from '../../physics/reading';
+import type { BetweenGalaxies } from '../gives';
 import {
   KG_M3_PER_MSUN_PC3,
   M_S2_PER_KMS2_PER_KPC,
@@ -16,6 +22,7 @@ import {
 } from '../types';
 
 export type WebEnvironmentKind = 'void' | 'sheet' | 'filament' | 'knot';
+export type WebCosmology = Pick<ReturnType<typeof defaultCosmology>, 'numbers' | 'baryonShare' | 'hubbleKmSPerMpc' | 'meanSolarPerMpc3' | 'expansion' | 'r200Kpc'>;
 
 export interface WebClusterNeighbour {
   readonly haloMassMsun: SolarMasses;
@@ -29,6 +36,7 @@ export interface WebPlaceInput {
   readonly redshiftZ: number;
   readonly linearGrowth: number;
   readonly firstOrderPullMpc: Vec3Mpc;
+  readonly cosmology?: WebCosmology;
   readonly nearestCluster?: WebClusterNeighbour;
 }
 
@@ -72,7 +80,6 @@ export interface WebPlaceState {
   readonly light: WebLightState;
 }
 
-const BARYON_SHARE = OB / OM;
 const OTHER_ELEMENTS = ALL_ELEMENTS.filter(e => !(e in atomicMassU));
 const OXYGEN_MASS_PER_H_SOLAR = (solarPerH('O') * atomicMassU.O) / atomicMassU.H;
 
@@ -127,19 +134,19 @@ export function webBetweenAt(input: WebPlaceInput): Result<WebPlaceState, Galaxy
   const aInv = 1 + z;
   const overdensity = Math.max(0.02, input.matterOverMean);
   const env = normaliseShape(input.shape, overdensity);
+  const cosmos = input.cosmology ?? defaultCosmology();
+  const { baryonShare, hubbleKmSPerMpc, numbers: { matterShare } } = cosmos;
 
-  // source: Planck 2018 mean comoving matter density RHO * (1 + z)^3 in proper Msun / Mpc^3
-  const meanMatterProperMsunMpc3 = RHO * aInv ** 3;
+  // source: comoving matter density times (1 + z)^3 gives proper density.
+  const meanMatterProperMsunMpc3 = cosmos.meanSolarPerMpc3 * aInv ** 3;
   let totalMatterMsunMpc3 = meanMatterProperMsunMpc3 * overdensity;
   let icmBaryonAddMsunMpc3 = 0;
   let icmTempK = 0;
 
   if (input.nearestCluster && input.nearestCluster.haloMassMsun >= 3e12 && input.nearestCluster.distanceMpc >= 0) {
     const m200 = input.nearestCluster.haloMassMsun;
-    const hz = E(z);
-    // source: r_200c = (3 M_200 / (4 pi * 200 * rho_crit(z)))^(1/3) in proper Mpc
-    const rhoCritProper = (2.77536627e11 * H * H) * hz * hz;
-    const r200Mpc = Math.cbrt((3 * m200) / (800 * Math.PI * rhoCritProper));
+    const hz = cosmos.expansion(z);
+    const r200Mpc = cosmos.r200Kpc(m200, z) / PC_PER_KPC;
     const rCoreMpc = 0.12 * r200Mpc;
     const x = input.nearestCluster.distanceMpc / Math.max(1e-4, rCoreMpc);
     if (input.nearestCluster.distanceMpc < 2.2 * r200Mpc) {
@@ -147,14 +154,14 @@ export function webBetweenAt(input: WebPlaceInput): Result<WebPlaceState, Galaxy
       const fGasIcm = 0.125 * Math.min(1, (m200 / 1e14) ** 0.12);
       const norm = 4 * Math.PI * rCoreMpc ** 3 * 3.85;
       icmBaryonAddMsunMpc3 = ((fGasIcm * m200) / norm) * (1 + x * x) ** -1 * Math.exp(-((input.nearestCluster.distanceMpc / (1.5 * r200Mpc)) ** 3));
-      totalMatterMsunMpc3 += icmBaryonAddMsunMpc3 / BARYON_SHARE;
+      totalMatterMsunMpc3 += icmBaryonAddMsunMpc3 / baryonShare;
       // source: Arnaud, Pointecouteau & Pratt 2005 A&A 441 893 M-T relation kT ~ 4.2 keV (M / 3e14)^(2/3) E(z)^(2/3)
       icmTempK = 4.87e7 * ((m200 * hz) / 3e14) ** (2 / 3) * (1 + (input.nearestCluster.distanceMpc / r200Mpc) ** 2) ** -0.32;
     }
   }
 
-  const darkMatterMsunMpc3 = totalMatterMsunMpc3 * (1 - BARYON_SHARE);
-  const totalGasMsunMpc3 = totalMatterMsunMpc3 * BARYON_SHARE;
+  const darkMatterMsunMpc3 = totalMatterMsunMpc3 * (1 - baryonShare);
+  const totalGasMsunMpc3 = totalMatterMsunMpc3 * baryonShare;
   const totalGasMsunPc3 = totalGasMsunMpc3 * 1e-18;
   const totalKgM3 = totalGasMsunPc3 * KG_M3_PER_MSUN_PC3;
   // source: primordial + slightly enriched IGM hydrogen mass fraction X_H ~ 0.75 -> n_H = rho_gas * X_H / m_p
@@ -216,14 +223,14 @@ export function webBetweenAt(input: WebPlaceInput): Result<WebPlaceState, Galaxy
   const cosmicRayEvCm3 = Math.max(1e-7, thermalEvCm3 * shockEfficiency);
 
   // source: Peebles 1980 §14 linear cosmological Poisson-Zel'dovich relation g_pec = (3/2) Omega_m0 H0^2 (1+z)^2 D(z) Psi^(1)
-  const accelFactorKms2PerKpcPerMpc = 1.5 * OM * ((H0 * H0) / 1000) * aInv * aInv * input.linearGrowth;
+  const accelFactorKms2PerKpcPerMpc = 1.5 * matterShare * ((hubbleKmSPerMpc * hubbleKmSPerMpc) / PC_PER_KPC) * aInv * aInv * input.linearGrowth;
   const accelFactorMPerS2PerMpc = accelFactorKms2PerKpcPerMpc * M_S2_PER_KMS2_PER_KPC;
   const gx = accelFactorMPerS2PerMpc * input.firstOrderPullMpc[0];
   const gy = accelFactorMPerS2PerMpc * input.firstOrderPullMpc[1];
   const gz = accelFactorMPerS2PerMpc * input.firstOrderPullMpc[2];
   const gMag = Math.hypot(gx, gy, gz);
   const dispMagMpc = Math.hypot(...input.firstOrderPullMpc);
-  const peculiarPotentialKm2S2 = -1.5 * OM * H0 * H0 * aInv * input.linearGrowth * dispMagMpc * Math.max(0.5, dispMagMpc);
+  const peculiarPotentialKm2S2 = -1.5 * matterShare * hubbleKmSPerMpc * hubbleKmSPerMpc * aInv * input.linearGrowth * dispMagMpc * Math.max(0.5, dispMagMpc);
 
   // source: Sutherland & Dopita 1993 ApJS 88 253 thermal bremsstrahlung + Fe/O X-ray line cooling above 3e5 K
   const xrayCoolingCoeff = warmthK > 2e5
@@ -264,3 +271,63 @@ export function webBetweenAt(input: WebPlaceInput): Result<WebPlaceState, Galaxy
     },
   });
 }
+
+const pitchMpc = spacing(TIDE);
+
+export function betweenGalaxies(take: Take): Face<BetweenGalaxies> {
+  return { async of(asked): Promise<Answer<BetweenGalaxies>> {
+    const web = await take('web');
+    if (!web.ok) return web;
+    const around = await web.value.of(asked);
+    if (!around.ok) return around;
+    const environment = around.value.environment?.bind(around.value);
+    if (!environment) return failed({ kind: 'part-not-in-yet', what: 'dated conditions between galaxies' });
+    return succeeded({ gas(pointMpc): Answer<WebPlaceState> {
+      if (!pointMpc.every(Number.isFinite)) return reading(failed({ kind: 'bad-coordinates', where: 'web', values: pointMpc }));
+      const input = environment(pointMpc, pitchMpc);
+      return input.ok ? reading(webBetweenAt({ ...input.value, pointMpc })) : input;
+    } });
+  } };
+}
+
+type BetweenSample = (site: { readonly point: { readonly webMpc?: Vec3 } }) => number | string;
+
+export function betweenFields(sayFault: (fault: AnswerFault) => string) {
+  function mapped(family: 'chemistry' | 'physics', key: string, name: string, unit: string, read: (state: WebPlaceState) => number) {
+    return {
+      id: 'universe.' + key, name, unit, family, scale: 'universe', shape: 'web', colour: 'powers of ten',
+      range: 'sample', state: 'used', finest: `${pitchMpc} Mpc`, cost: 'one web sample', source: 'Between galaxies',
+      reads: [], faces: ['between-galaxies'], async from(asked: PlaceAsked, take: Take): Promise<Answer<BetweenSample>> {
+        const face = await take('between-galaxies');
+        if (!face.ok) return face;
+        const place = await face.value.of(asked);
+        if (!place.ok) return place;
+        return succeeded(site => {
+          if (!site.point.webMpc) return 'Choose a point in the cosmic web.';
+          const state = place.value.gas(site.point.webMpc);
+          return state.ok ? read(state.value) : sayFault(state.error);
+        });
+      },
+    } as const;
+  }
+  return [
+    mapped('chemistry', 'gas', 'Gas density', 'kg/m³', state => state.gas.totalKgM3),
+    mapped('physics', 'heat', 'Gas temperature', 'K', state => state.warmthK),
+    mapped('chemistry', 'elements', 'Share of elements heavier than helium', 'mass share', state => state.metalsMassShare),
+  ];
+}
+
+export const betweenVerb = {
+  name: 'between-galaxies', calculates: true, inputs: 'x:number:Mpc y:number:Mpc z:number:Mpc',
+  example: 'between-galaxies 0 0 0', help: 'Read gas, temperature and elements at X Y Z in universe megaparsecs.',
+  async answer({ args, moment, take }: GalaxyVerbAsk): Promise<Result<WebPlaceState, GalaxyVerbFault>> {
+    const [xMpc, yMpc, zMpc] = args.map(Number);
+    if (args.length !== 3 || args.some(word => !word.trim()) || ![xMpc, yMpc, zMpc].every(Number.isFinite)) {
+      return failed({ kind: 'usage', say: 'Give three finite coordinates in megaparsecs.' });
+    }
+    const face = await take('between-galaxies');
+    if (!face.ok) return face;
+    const at = await face.value.of({ address: WHOLE_UNIVERSE, moment });
+    return at.ok ? at.value.gas([xMpc!, yMpc!, zMpc!]) : at;
+  },
+};

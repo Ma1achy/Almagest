@@ -1,3 +1,5 @@
+import { cubic } from '../../surfaces/pages';
+import { BoundedMap } from '../../../../core/memory/cache';
 import { broken } from '../../../../core/result';
 // source: cloud/planet-land-2 (src/makers/land/terrain)
 import { CHANNELS, Patch } from '../../surfaces/relief/height.ts';
@@ -10,12 +12,14 @@ import { CHANNELS as FIRST_CHANNELS, Patch as FirstPatch } from '../../terrain/c
 import { FirstColour } from '../../terrain/cloud-ground/colour.ts';
 import { WORLDS as FIRST, macro as firstMacro, prepare as firstPrepare } from '../../terrain/cloud-ground/worlds.ts';
 import { GEOLOGY, type GeoWorld } from '../../terrain/geology';
+import type { Mixture } from '../../../../core/physics/matter/substances/tables/mixtures';
+import { LAVA_SOILS } from '../../terrain/planet-lava/soils';
 import { LAVA_WORLDS, type WorldKind } from '../../terrain/planet-lava/globe.ts';
 import { CELLS, direction, nodeAt, texelM } from '../../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { Sheet } from '../land/ground/relief';
 import type { Substance } from '../land/spectra';
-import { onOld, type SiteWorld } from '../site-place';
+import { type SiteWorld } from '../site-place';
 
 export type SoilKind = Exclude<Kind, 'earth' | 'ocean'>;
 // source: cloud/planet-surfaces
@@ -25,7 +29,7 @@ export type PaintKind = 'first-earth' | 'earth' | WorldKind;
 export type MadeKind = SoilKind | FirstKind | PaintKind | GeoWorld | SiteWorld | GrownWorld;
 export interface GrownWorld { grown: 'ice' | 'moon' | 'lava' | 'io' | 'magma'; radiusM: number; gravity: number; age: number; star: { T: number; flux: number; radius: number }; axis?: Vector3 }
 interface Piece { focus(d: Vector3, rad: number): void; at(d: Vector3, fields: Float64Array, out: { h: number; c: Float64Array }): void; broad?(d: Vector3, fields: Float64Array, ask?: boolean): number | null; known?: number | null }
-export interface MadeWorld { kind: MadeKind; seed?: number; old: { R: number; kind: Kind; craters?: unknown; age?: number; star?: { T: number; flux: number; radius: number }; axis?: Vector3 }; channels: number; broad: (d: Vector3, out: Float64Array, at?: number) => void; piece: (mid: Vector3, rad: number, texel: number) => Piece;   colour?: Pick<Colour, 'ground'> }
+export interface MadeWorld { kind: MadeKind; seed?: number; old: { R: number; kind: Kind; craters?: unknown; age?: number; star?: { T: number; flux: number; radius: number }; axis?: Vector3 }; channels: number; broad: (d: Vector3, out: Float64Array, at?: number) => void; piece: (mid: Vector3, rad: number, texel: number) => Piece;   colour?: Pick<Colour, 'ground' | 'mats'> }
 const isFirst = (k: MadeKind): k is FirstKind => typeof k === 'string' && k.startsWith('first-') && k !== 'first-earth';
 const isGrown = (k: MadeKind): k is GrownWorld => typeof k === 'object' && 'grown' in k;
 export const sortOf = (k: MadeKind): MadeKind => isGrown(k) ? k.grown : isFirst(k) ? k.slice(6) as SoilKind : k;
@@ -62,9 +66,14 @@ export function lawOf(land: { made?: MadeKind; place?: { maker: string } }): { s
   if (k === 'lava') { const s = isGrown(land.made!) ? land.made.star : WORLDS.lava.star; return { surge: 0, width: -1, hot: 0.985 * s.T * Math.sqrt(s.radius) }; }
   return { ...k === 'mars' ? { surge: 0.9, width: 0.07 } : k === 'ice' ? { surge: 0.5, width: 0.02 } : { surge: 1.6, width: 0.06 }, hot: 0 };
 }
-const worlds = new Map<string, MadeWorld>();
+const worlds = new BoundedMap<string, MadeWorld>(2);
 const isLava = (k: MadeKind): k is WorldKind => typeof k === 'string' && k in LAVA_WORLDS;
+export function molten(made: MadeKind): boolean {
+  const kind = sortOf(made);
+  return isLava(kind) ? LAVA_WORLDS[kind].molten : lawOf({ made }).hot > 0;
+}
 const grownOf = (k: GrownWorld) => { const law = k.grown === 'io' || k.grown === 'magma' ? WORLDS.moon : WORLDS[k.grown]; return { ...law, R: k.radiusM, g: k.gravity, age: k.age, star: k.star, ...law.craters ? { craters: { ...law.craters, g: k.gravity } } : {}, ...k.axis ? { axis: k.axis } : {} }; };
+export const lavaSoils = (m: MadeKind | MadeWorld): readonly Mixture[] | undefined => { const k = kindOf(m), sort = isGrown(k) ? k.grown : k; return typeof sort === 'string' && sort in LAVA_SOILS ? LAVA_SOILS[sort as WorldKind] : undefined; };
 export const oldWorld = (kind: MadeKind) => isGrown(kind) ? grownOf(kind) : kind === 'first-earth' ? FIRST.earth : isFirst(kind) ? FIRST[sortOf(kind) as SoilKind] : isSite(kind) ? { ...WORLDS.earth, R: kind.radiusM, g: kind.gravity, ...(kind.star ? { star: kind.star } : {}) } : isGeo(kind) ? { ...WORLDS.moon, R: GEOLOGY[kind.geology].radiusM, g: GEOLOGY[kind.geology].gravity } : isLava(kind) ? { ...WORLDS.moon, R: LAVA_WORLDS[kind].radiusM, star: LAVA_WORLDS[kind].star } : WORLDS[kind];
 export function madeWorld(kind: MadeKind, radiusM: number, seed = oldWorld(kind).seed): MadeWorld {
   const key = `${typeof kind === 'object' ? JSON.stringify(kind) : kind} ${radiusM} ${seed}`, had = worlds.get(key);
@@ -98,9 +107,8 @@ export function madeWorld(kind: MadeKind, radiusM: number, seed = oldWorld(kind)
 // source: makers/land/surfaces/relief/height.ts (C)
 export interface MadeSheet extends Sheet { c: Float64Array; map: Float32Array }
 const BLOCK = 9, COARSE = 8;
-const cubic = (t: number) => [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
 export function madeSheet(m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number): MadeSheet {
-  const w = m.old, CH = m.channels, n = nx * ny, R = w.R, texel = texelM(R, level), none = new Float32Array(0), at = (x: number, y: number) => onOld(direction(face, nodeAt(level, x), nodeAt(level, y)));
+  const w = m.old, CH = m.channels, n = nx * ny, R = w.R, texel = texelM(R, level), none = new Float32Array(0), at = (x: number, y: number) => direction(face, nodeAt(level, x), nodeAt(level, y));
   const out: MadeSheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: new Float32Array(n), age: none, fresh: none, held: none, wake: none, rubble: none, m: new Float64Array(0), c: new Float64Array(n * CH), map: new Float32Array(n) };
   const mid = at(x0 + (nx - 1) / 2, y0 + (ny - 1) / 2), away = (a: Vector3, b: Vector3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const rad = 1.06 * R * Math.max(...[[0, 0], [nx - 1, 0], [0, ny - 1], [nx - 1, ny - 1]].map(([x, y]) => away(at(x0 + x!, y0 + y!), mid)), texel / R), patch = m.piece(mid, rad, texel);

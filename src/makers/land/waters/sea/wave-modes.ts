@@ -42,6 +42,15 @@ function unitRandom(a: number, b: number, c: number, seed: number): number {
   return hash4(a, b, c, seed) / 4294967296;
 }
 
+const turnsHeld = new Map<number, number>();
+let turnsAt: Moment | undefined;
+function turnsOf(periodS: number, at: Moment): number {
+  if (at !== turnsAt || turnsHeld.size > 4096) { turnsHeld.clear(); turnsAt = at; }
+  let held = turnsHeld.get(periodS);
+  if (held === undefined) turnsHeld.set(periodS, held = phase(at, rate(periodS)));
+  return held;
+}
+
 function evaluateCornerModes(
   cornerSeed: number,
   relX: number,
@@ -72,7 +81,7 @@ function evaluateCornerModes(
     const kx = mode.kPerM * mode.cosDir;
     const ky = mode.kPerM * mode.sinDir;
     const spatialPhase = kx * localEastM + ky * localNorthM + mode.shoalPhaseRad;
-    const timeTurns = phase(at, rate(mode.periodS));
+    const timeTurns = turnsOf(mode.periodS, at);
     const seedPhase = 2 * Math.PI * unitRandom(mode.modeId, 17, 3, cornerSeed);
     const totalPhase = spatialPhase - 2 * Math.PI * timeTurns + seedPhase;
     const cosP = Math.cos(totalPhase);
@@ -176,6 +185,28 @@ export function evaluate3DLatticeModes(
   return { heightM, dispEastM, dispNorthM, slopeEast, slopeNorth, stretchEE, stretchNN, stretchEN };
 }
 
+export const latticeSizeM = (radiusM: number): number => clamp(Math.round(radiusM / 2048), 250, 4096);
+
+export interface LocalMode {
+  readonly eastPerM: number;
+  readonly northPerM: number;
+  readonly ampM: number;
+  readonly phaseRad: number;
+  readonly radPerS: number;
+}
+
+export function modesAt(worldPosM: Vector3, latticeM: number, east: Vector3, north: Vector3, seed: number,
+  modes: readonly WaveMode[], at: Moment): LocalMode[] {
+  return modes.map(mode => {
+    const one = evaluate3DLatticeModes(worldPosM, latticeM, east, north, seed, [mode], at, false);
+    const turned = evaluate3DLatticeModes(worldPosM, latticeM, east, north, seed,
+      [{ ...mode, shoalPhaseRad: mode.shoalPhaseRad - Math.PI / 2 }], at, false);
+    const ampM = Math.hypot(one.heightM, turned.heightM);
+    return { eastPerM: mode.kPerM * mode.cosDir, northPerM: mode.kPerM * mode.sinDir,
+      ampM: ampM * mode.shoalKScale, phaseRad: Math.atan2(turned.heightM, one.heightM), radPerS: mode.omegaRadS };
+  });
+}
+
 export interface BuiltWaveModes {
   readonly modes: readonly WaveMode[];
   readonly resolvedHeightVarianceM2: number;
@@ -184,7 +215,26 @@ export interface BuiltWaveModes {
   readonly unresolvedSlopeVariance: number;
 }
 
+const angleDiffRad = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+
+// source: Snell refraction, waves of a depth less than their length turn toward the shore
+const WIND_TURNS = 0.75, SWELL_TURNS = 0.85;
+export const bentToShore = (directionRad: number, shoreRad: number, share: number) => directionRad + share * angleDiffRad(shoreRad, directionRad);
+
+const swellShoaling = (kd: number) => kd < 2.2
+  ? clamp(1 / Math.sqrt(Math.max(0.2, Math.tanh(kd) * (1 + (2 * kd) / Math.max(Math.sinh(2 * kd), 1e-5)))), 0.95, 1.8)
+  : 1;
+
+export function swellsOverBed(swells: readonly SwellTrain[], iceCoverShare: number, depthBreakingEnvelope: number, depthM: number, shoreRad: number, refractionBlend: number): SwellTrain[] {
+  return swells.map(sw => ({ ...sw,
+    significantHeightM: sw.significantHeightM * (1 - 0.55 * iceCoverShare) * depthBreakingEnvelope * swellShoaling(Math.min(2 * Math.PI / Math.max(sw.wavelengthM, 1) * depthM, 20)),
+    directionRad: bentToShore(sw.directionRad, shoreRad, SWELL_TURNS * refractionBlend) }));
+}
+
+export const windOverBed = (windRad: number, shoreRad: number, refractionBlend: number) => bentToShore(windRad, shoreRad, WIND_TURNS * refractionBlend);
+
 export function buildWaveModes(spec: {
+  readonly seed: number;
   readonly deepState: WaveState;
   readonly localShape: WaveShape;
   readonly swells: readonly SwellTrain[];
@@ -233,8 +283,7 @@ export function buildWaveModes(spec: {
   let resolvedSlopeVariance = 0;
   let unresolvedSlopeVariance = spec.baseUnresolvedSlopeVar;
 
-  const angleDiffRad = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
-  const refractedTargetWindDir = windDirRad + refractionBlend * 0.75 * angleDiffRad(shoreAngleRad, windDirRad);
+  const refractedTargetWindDir = windOverBed(windDirRad, shoreAngleRad, refractionBlend);
 
   let totalStretchVar = 0;
   const addRay = (
@@ -267,10 +316,23 @@ export function buildWaveModes(spec: {
     const bVal = curvatureSpectrumB(localShape, k) * calmSq;
     if (bVal <= 1e-14) continue;
 
+    const kd = Math.min(k * localDepthForSpectrumM, 20);
+    const shoaling = kd < 2.2
+      ? clamp(1 / Math.sqrt(Math.max(0.22, Math.tanh(kd) * (1 + (2 * kd) / Math.max(Math.sinh(2 * kd), 1e-5)))), 0.9, 1.65)
+      : 1;
+    const resWeight = smooth(1.2, 3.2, wavelengthM / footprintM);
+    if (resWeight === 0) {
+      const slopeVariance = bVal * dLnK * envSq;
+      unresolvedSlopeVariance += slopeVariance;
+      unresolvedHeightVarianceM2 += slopeVariance / (k * k) * shoaling * shoaling;
+      continue;
+    }
+
+    const rotation = unitRandom(ik, WAVENUMBER_BINS, ANGLE_BINS, spec.seed);
     let dirNorm = 0;
     const dirSamples: number[] = [];
     for (let ia = 0; ia < ANGLE_BINS; ia++) {
-      const az = ia * dTheta;
+      const az = (ia + rotation) * dTheta;
       const relAngle = angleDiffRad(az, refractedTargetWindDir);
       const sVal = directionalSpread(localShape, k, relAngle) * dTheta;
       dirSamples.push(sVal);
@@ -278,11 +340,6 @@ export function buildWaveModes(spec: {
     }
     const scaleNorm = dirNorm > 1e-9 ? 1 / dirNorm : 0;
 
-    const kd = Math.min(k * localDepthForSpectrumM, 20);
-    const shoaling = kd < 2.2
-      ? clamp(1 / Math.sqrt(Math.max(0.22, Math.tanh(kd) * (1 + (2 * kd) / Math.max(Math.sinh(2 * kd), 1e-5)))), 0.9, 1.65)
-      : 1;
-    const resWeight = smooth(1.2, 3.2, wavelengthM / footprintM);
     const omega0 = dispersionOmegaRadS(deepState, k);
     const periodS0 = omega0 > 1e-6 ? (2 * Math.PI) / omega0 : 1e6;
 
@@ -290,7 +347,7 @@ export function buildWaveModes(spec: {
       const fracAngle = dirSamples[ia]! * scaleNorm;
       const modeSlopeVar = bVal * dLnK * fracAngle * envSq;
       const modeHeightVar = (modeSlopeVar / (k * k)) * shoaling * shoaling;
-      addRay(k, ia * dTheta, modeHeightVar, modeSlopeVar, resWeight, omega0, periodS0, ik * 32 + ia + 1);
+      addRay(k, (ia + rotation) * dTheta, modeHeightVar, modeSlopeVar, resWeight, omega0, periodS0, ik * 32 + ia + 1);
     }
   }
 
@@ -300,17 +357,16 @@ export function buildWaveModes(spec: {
     if (dampedHs <= 1e-4) continue;
     const kSw = (2 * Math.PI) / Math.max(sw.wavelengthM, 1);
     const kd = Math.min(kSw * localDepthForSpectrumM, 20);
-    const shoaling = kd < 2.2
-      ? clamp(1 / Math.sqrt(Math.max(0.2, Math.tanh(kd) * (1 + (2 * kd) / Math.max(Math.sinh(2 * kd), 1e-5)))), 0.95, 1.8)
-      : 1;
+    const shoaling = swellShoaling(kd);
     const resWeight = smooth(1.2, 3.2, sw.wavelengthM / footprintM);
-    const targetSwDir = sw.directionRad + refractionBlend * 0.85 * angleDiffRad(shoreAngleRad, sw.directionRad);
+    const targetSwDir = bentToShore(sw.directionRad, shoreAngleRad, SWELL_TURNS * refractionBlend);
     const spreadWidth = Math.max(sw.directionalSpreadRad, 0.28);
 
+    const rotation = unitRandom(sIdx + WAVENUMBER_BINS, WAVENUMBER_BINS, ANGLE_BINS, spec.seed);
     let swNorm = 0;
     const swWeights: number[] = [];
     for (let ia = 0; ia < ANGLE_BINS; ia++) {
-      const az = ia * dTheta;
+      const az = (ia + rotation) * dTheta;
       const da = angleDiffRad(az, targetSwDir);
       const wAz = Math.exp(-0.5 * (da / spreadWidth) ** 2);
       swWeights.push(wAz);
@@ -324,7 +380,7 @@ export function buildWaveModes(spec: {
       const rayShare = swWeights[ia]! * invSwNorm;
       const modeHeightVar = ((dampedHs * shoaling) ** 2 / 16) * rayShare;
       const modeSlopeVar = modeHeightVar * kSw * kSw;
-      addRay(kSw, ia * dTheta, modeHeightVar, modeSlopeVar, resWeight, omegaSw, periodSw, 800 + sIdx * 32 + ia);
+      addRay(kSw, (ia + rotation) * dTheta, modeHeightVar, modeSlopeVar, resWeight, omegaSw, periodSw, 800 + sIdx * 32 + ia);
     }
   }
 

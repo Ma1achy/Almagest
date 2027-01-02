@@ -34,7 +34,8 @@ export function renderRecord(record: SoundRecord, asked: Asked): Result<Heard, N
     const startSample = sampleAt(start, sampleRateHz), own = drawFour(seed, 'sound.own-phase', 0n)[0];
     record.parts.forEach((part, i) => {
       const numbers = numbersOf(part, causes), out = new Float32Array(count);
-      lawOf(part.law).render({ out, startSample, sampleRateHz, medium, seed: stream(seed, 'sound.part', i), shape: part.shape ?? 'plate',
+      lawOf(part.law).render({ out, startSample, sampleRateHz, medium, seed: stream(seed, 'sound.part', i),
+        pulseSeed: part.pulse ? stream(seed, `sound.${part.pulse}`) : undefined, shape: part.shape ?? 'plate',
         numbers: { gravityMs2, ...numbers, phase: (numbers.phase ?? 0) + own }, events: events && part.on && onlyOf(part.on, events),
         struck: part.struck === undefined ? undefined : stuffs[part.struck], striker: part.striker === undefined ? undefined : stuffs[part.striker] }, part.on ?? 'strike');
       for (let k = 0; k < count; k++) pressurePa[k]! += out[k]!;

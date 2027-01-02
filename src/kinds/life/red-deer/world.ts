@@ -8,6 +8,7 @@ import { substance } from '../../../core/physics/matter/substances/index';
 import { NONE, materialRow, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
 import { inCell } from '../../../engine/run/things/place';
 import { inFrame, standing } from '../../../core/physics/frames/stand';
+import { figureRiseM } from '../../../makers/land/planet-sites/land/ground/datum-radius';
 import type { Fine, Who } from '../../../makers/life/fauna/core';
 import { BUILDER, CLIP_S } from '../../../makers/life/fauna/core';
 import { CORNER, skin, tufts } from '../../../makers/life/fauna/mesh';
@@ -53,7 +54,7 @@ export const redDeer = worldKind({
       const at = (dir: Vector3) => ({ body: body.id, dir, radiusM: body.radiusM }), u0 = 0.15 + 0.7 * ctx.chance(0, 1), v0 = 0.15 + 0.7 * ctx.chance(0, 2), middle = inCell(cell, u0, v0), year = ctx.fields.at('climate', at(middle));
       const mean = year.reduce((a, m) => a + m.kelvin, 0) / year.length - 273.15, rain = year.reduce((a, m) => a + m.rainMm, 0) / year.length * 365;
       if (ctx.chance(0, 0) >= 0.45 * ctx.settings.amount * fits(mean, ctx.fields.at('cover', at(middle)).share) * Math.min(1, rain / 500)) return;
-      const many = 3 + Math.floor(6 * ctx.chance(0, 3)), step = 1 / CELL, height = (dir: Vector3) => body.radiusM + ctx.fields.at('land.height', at(dir));
+      const many = 3 + Math.floor(6 * ctx.chance(0, 3)), step = 1 / CELL, height = (dir: Vector3) => body.radiusM + figureRiseM(body.land?.datum, body.radiusM, [...dir]) + ctx.fields.at('land.relief', at(dir));
       for (let k = 1; k <= many; k++) {
         const a = 2 * Math.PI * (k + 0.5 * ctx.chance(k, 1)) / many, r = (8 + 1.6 * many) * (0.75 + 0.5 * ctx.chance(k, 2)), u = u0 + r * step * Math.cos(a), v = v0 + r * step * Math.sin(a), dir = inCell(cell, u, v);
         if (ctx.fields.at('water.level', at(dir)) !== null) continue;
@@ -85,6 +86,6 @@ export const redDeer = worldKind({
   fixed: (d: Deer) => ({ size: d.size, own: d.own, seen: d.seenM, ...MATTER }),
   time: (d, t) => ({ now: (phase(t, rate(CLIP_S)) + d.ahead) % 1 }),
   piece: { row: { fixed: { number: 'u32' } }, values: (p: Part) => ({ number: p.number }) },
-  fields: { reads: ['land.height', 'water.level', 'climate', 'cover'] },
+  fields: { reads: ['land.relief', 'water.level', 'climate', 'cover'] },
 });
 export const someDeer = (n: number, place: Item<Deer>['place'], id: FormId, ahead = stream(n, 'animal.ahead') / 2 ** 32): Item<Deer, Part> => deerAt(n, place, living(id, false, 9.81), 1, stream(n, 'animal.own') / 2 ** 32, ahead);

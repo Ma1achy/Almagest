@@ -4,6 +4,7 @@ import { renderAirflow } from './airflow';
 import { renderBubbles } from './bubbles';
 import { renderCrackle } from './crackle';
 import { renderCycle } from './cycle';
+import { renderFlexure } from './flexure';
 import { renderFriction } from './friction';
 import { renderJet } from './jet';
 import { renderStrike } from './strike';
@@ -13,6 +14,7 @@ import { renderVoice } from './voice';
 
 interface Law { readonly summary: string; readonly needsSolid?: true; render(m: Making, kind: SoundEventKind): void }
 export const LAWS = {
+  flexure: { summary: 'A fracture travelling through a bending sheet', needsSolid: true, render: renderFlexure },
   strike: { summary: 'A body struck: its swings by stuff, size and shape, the push by both stuffs that meet', needsSolid: true, render: renderStrike },
   rub: { summary: 'Stick and slip of two rough faces', needsSolid: true, render: (m, kind) => renderFriction(m, false, kind) },
   roll: { summary: 'One rough face over another in small knocks', needsSolid: true, render: (m, kind) => renderFriction(m, true, kind) },

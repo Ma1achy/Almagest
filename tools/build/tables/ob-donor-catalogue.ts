@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { SCENARIO_BY_ID } from '../../../src/makers/cosmos/galaxy/presets';
-import { generateProceduralSplats } from '../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { tierBudgets } from '../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import type { ObRootDonor } from '../../../src/makers/cosmos/galaxy/subsystems/stars/star-clusters';
 import type { ProceduralGalaxyParams, QualityTierId } from '../../../src/makers/cosmos/galaxy/types';
@@ -140,7 +140,7 @@ export function buildCanonicalObDonorCatalogue(request: OfflineDonorRequest): Ca
     .update(JSON.stringify([RECIPE_VERSION, GENERATOR_SEMANTICS, preset.id, identityParams]))
     .digest('hex');
   const canonicalSceneKey = RECIPE_VERSION + ':' + digest;
-  const scene = generateProceduralSplats(canonicalParams, { obRootDonorSceneRevision: canonicalSceneKey });
+  const scene = makeGalaxyPopulation(canonicalParams, { obRootDonorSceneRevision: canonicalSceneKey });
   if (!scene.obRootDonors) throw new Error('Canonical OB donor capture is unavailable');
   return { canonicalSceneKey, recipeVersion: RECIPE_VERSION, generatorSemantics: GENERATOR_SEMANTICS,
     canonicalPresetId: preset.id, canonicalParams, donors: scene.obRootDonors };

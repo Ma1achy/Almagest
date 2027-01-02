@@ -106,6 +106,15 @@ export function precipitationKindOf(code: number): PrecipitationKind {
 }
 
 export interface CloudLayer {
+  readonly structure?: {
+    readonly lifted: number; readonly shearPerS: number; readonly depthScale: number; readonly wavelengthM: number;
+    readonly belowEastMS: number; readonly belowNorthMS: number;
+  };
+  readonly wave?: { eastMS: number; northMS: number };
+  readonly grains?: import('./crest').GrainField;
+  readonly radiusUm?: number;
+  readonly flow?: import('./flow').ParcelFlow;
+  readonly condensate?: import('../records').VapourRecord;
   readonly baseM: number;
   readonly topM: number;
   readonly cover: number;
@@ -127,6 +136,7 @@ export interface CloudLayer {
 }
 
 export interface CloudHeaps {
+  readonly flow?: import('./flow').ParcelFlow;
   readonly baseM: number;
   readonly depthM: number;
   readonly cover: number;
@@ -138,6 +148,7 @@ export interface CloudHeaps {
 }
 
 export interface StormCloud {
+  readonly flow?: import('./flow').ParcelFlow;
   readonly intensity: number;
   readonly baseM: number;
   readonly topM: number;
@@ -170,6 +181,9 @@ export interface PrecipitationState {
 }
 
 export interface FogState {
+  readonly flow?: import('./drainage').FogFlow;
+  readonly driftEastMS?: number;
+  readonly driftNorthMS?: number;
   readonly depthM: number;
   readonly extinctionPerKm: number;
   readonly cause: FogCause;
@@ -212,6 +226,7 @@ export interface VerticalColumnArrays {
 }
 
 export interface ColumnProfileInput extends VerticalColumnArrays {
+  readonly hemisphereSinDeclination?: number;
   readonly lift: ParcelLift;
   readonly surfaceTemperatureK: number;
   readonly groundTemperatureK: number;

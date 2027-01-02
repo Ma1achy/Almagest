@@ -1,3 +1,4 @@
+import { hypot } from '../../../core/math/det';
 export { smoothstep01 as smoothStep } from '../../../core/math/smooth';
 import { lightSpeedMS, parsecM } from '../../../core/physics/constants';
 import { broken } from '../../../core/result';
@@ -30,6 +31,10 @@ export function squareMetresToHectares(areaM2: SquareMetres): Hectares {
   return areaM2 / SQUARE_METRES_PER_HA;
 }
 
+export function celsiusToKelvin(temperatureC: number): Kelvin {
+  return temperatureC + ZERO_KELVIN_CELSIUS;
+}
+
 export function kelvinToCelsius(temperatureK: Kelvin): number {
   return temperatureK - ZERO_KELVIN_CELSIUS;
 }
@@ -60,7 +65,7 @@ export function clampUnit(value: number): Ratio {
 
 
 export function distance2M(pointA: LocalPoint2, pointB: LocalPoint2): Metres {
-  return Math.hypot(pointB[0] - pointA[0], pointB[1] - pointA[1]);
+  return hypot(pointB[0] - pointA[0], pointB[1] - pointA[1]);
 }
 
 export function polygonAreaM2(ring: readonly LocalPoint2[]): SquareMetres {
@@ -91,7 +96,7 @@ export const PC_PER_YEAR_AT_C: Parsec = (SPEED_OF_LIGHT_MS * YEAR_S) / METRES_PE
 export const LIGHT_YEARS_PER_PC: LightYears = 1 / PC_PER_YEAR_AT_C;
 
 export function spaceDistance3Pc(a: SpacePoint3Pc, b: SpacePoint3Pc): Parsec {
-  return Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + (b[2] - a[2]) ** 2);
+  return hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
 }
 
 export function lightTravelTicksForPc(distancePc: Parsec): Moment {

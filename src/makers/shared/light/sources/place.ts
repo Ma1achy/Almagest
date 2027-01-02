@@ -1,9 +1,12 @@
+import { sumSources } from './sum';
 import type { LightFault } from '../../../../core/physics/light/spectrum/fault';
-import { succeeded, type Result } from '../../../../core/result';
+import { failed, succeeded, type Result } from '../../../../core/result';
 import { restBandOf } from '../../../../core/physics/light/spectrum/shift';
 import { bandWidthHz } from '../../../../core/physics/light/spectrum/bands';
 import { directionalIntensityWPerSr, gives, takes, type SpectralBand } from '../face';
-import type { AirWindowsRecord, Vec3 } from '../records';
+import { sub } from '../../../../core/math/vec';
+import { throughAir } from './air-path';
+import type { Vec3 } from '../records';
 import { phaseHg } from '../../../../core/physics/light/phase.twin';
 import { diffusePerSr } from '../reading';
 import { pathsTo } from './paths';
@@ -11,7 +14,6 @@ import { type ContactOcclusionAnswer, defaultContactOcclusion } from '../sources
 import {
   type CandidateLightSource, type EchoReflector,
   type ResolvedLightSource,
-  type DirectionalLightSum,
   type PlaceSourcesReading,
   type PlaceSourcesQuery,
 } from './records';
@@ -22,25 +24,14 @@ export function sourcesForPlace(
   query: PlaceSourcesQuery,
 ): Result<PlaceSourcesReading, LightFault> {
   const contact = query.contact ?? defaultContactOcclusion;
-  const maxStrong = Math.max(0, query.maxStrong ?? 8);
-  const minStrongShare = Math.max(0, query.minStrongShare ?? 0);
   const widthHz = bandWidthHz(query.band);
 
-  const direct = pathsTo(query.candidates, query.observerPositionM, query.moment, query.observerVelocityMS, query.observerId);
+  const byId = (a: { id: string }, b: { id: string }) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  const candidates = [...query.candidates].sort(byId);
+  const direct = pathsTo(candidates, query.observerPositionM, query.moment, query.observerVelocityMS, query.observerId);
   if (!direct.ok) return direct;
-  const { legs, occluders } = direct.value;
-
-  const evalAirTransmittance = (
-    incomingDir: Vec3,
-  ): Result<{ readonly trans: number; readonly scatterShare: number }, LightFault> => {
-    if (!query.airAbove) return succeeded({ trans: 1, scatterShare: 0 });
-    const up = query.observerNormal ?? [0, 0, 1];
-    const zenithCosine = Math.max(0.03, dotVec(incomingDir, up));
-    const slantAir: AirWindowsRecord = { ...query.airAbove, zenithCosine };
-    const airRes = takes(slantAir, query.moment, query.band, query);
-    if (!airRes.ok) return airRes;
-    return succeeded({ trans: airRes.value.letThrough, scatterShare: airRes.value.spread });
-  };
+  const { legs } = direct.value;
+  const occluders = [...direct.value.occluders, ...query.occluders ?? []];
 
   const askVisibility = (sourceId: string, sourcePositionM: Vec3, sourceRadiusM: number): ContactOcclusionAnswer =>
     contact.visibility({
@@ -65,14 +56,18 @@ export function sourcesForPlace(
     if (!env || !leg.distanceM) return succeeded(undefined);
     const rest = restBandOf(band, 1 / leg.frequencyRatio);
     if (!rest.ok) return rest;
-    const emitted = gives(cand.address, leg.emittedMoment, rest.value, query);
+    const emitted = cand.emission
+      ? cand.emission(leg.emittedMoment, rest.value, bounce?.via.id ?? query.observerId)
+      : gives(cand.address, leg.emittedMoment, rest.value, query);
     if (!emitted.ok) return emitted;
     const g = emitted.value;
     if (!g.totalWatts) return succeeded(undefined);
     const last = bounce?.outgoing ?? leg;
     const via = bounce?.via;
-    const radiusM = via ? Math.sqrt(via.crossSectionAreaM2 / Math.PI) : cand.radiusM ?? 0;
-    const occ = askVisibility(via?.id ?? cand.id, last.sourcePosM, radiusM);
+    const radiusM = via ? Math.sqrt(via.crossSectionAreaM2 / Math.PI) : cand.emittingRadiusM ?? cand.radiusM ?? 0;
+    const occ = askVisibility(via?.id ?? cand.surroundsId ?? cand.id, last.sourcePosM, radiusM);
+    const incomplete = occ.incomplete ?? bounce?.incident.incomplete;
+    if (incomplete) return failed({ kind: 'unknown-target', address: g.address, missing: 'shadow path ' + incomplete });
     const intensity = directionalIntensityWPerSr(g, leg.direction, cand);
     const incidentWm2 = env * intensity * leg.fluxFactor / leg.distanceM ** 2;
     const unattenuatedWm2 = bounce
@@ -80,9 +75,14 @@ export function sourcesForPlace(
       : incidentWm2;
     let air = { trans: 0, scatterShare: 0 };
     if (occ.visibleShare > 0) {
-      const airRes = evalAirTransmittance(occ.effectiveDirection);
+      const airRes = throughAir(query, query.band, last.sourcePosM, query.observerPositionM, occ.effectiveDirection);
       if (!airRes.ok) return airRes;
       air = airRes.value;
+      if (bounce && query.observerBodyCenterM) {
+        const first = throughAir(query, band, leg.sourcePosM, last.sourcePosM, bounce.incident.effectiveDirection);
+        if (!first.ok) return first;
+        air = { trans: air.trans * first.value.trans, scatterShare: air.scatterShare * first.value.trans };
+      }
     }
     const visibleShare = occ.visibleShare * (bounce?.incident.visibleShare ?? 1);
     const hiddenBehind = bounce?.incident.hiddenBehind ?? occ.hiddenBehind;
@@ -93,7 +93,7 @@ export function sourcesForPlace(
     const entry: ResolvedLightSource = {
       id: via ? `${cand.id}->${via.id}` : cand.id,
       address: g.address, family: g.family, isEcho: !!via,
-      ...via && { echoOf: cand.id, viaReflector: via.id },
+      ...via && { echoOf: cand.id, viaReflector: via.id, viaAddress: typeof via.address === 'string' ? via.id : via.address.address },
       direction: occ.effectiveDirection, distanceM: last.distanceM, angularHalfWidthRad: occ.angularHalfWidthRad,
       emittedMoment: leg.emittedMoment, lightDelayS, extraEchoDelayS: Math.max(0, lightDelayS - direct.delayS),
       frequencyRatio: leg.frequencyRatio * (bounce?.outgoing.frequencyRatio ?? 1),
@@ -109,13 +109,17 @@ export function sourcesForPlace(
     return succeeded(undefined);
   }
 
-  for (const cand of query.candidates) {
-    if (cand.id === query.observerId) continue;
+  const excluded = query.excludeIds?.length ? new Set(query.excludeIds) : undefined;
+  const wanted = query.onlyAddresses?.length ? new Set(query.onlyAddresses) : undefined;
+  const addressOf = (cand: CandidateLightSource) => typeof cand.address === 'string' ? cand.address.trim() : cand.address.address;
+  for (const cand of candidates) {
+    if (cand.id === query.observerId || excluded?.has(cand.id)) continue;
+    if (wanted && !wanted.has(addressOf(cand))) continue;
     const retarded = legs.get(cand.id)!;
     const received = receive(cand, retarded, retarded, query.band);
     if (!received.ok) return received;
   }
-  for (const via of query.reflectors ?? []) {
+  if (query.includeEchoes !== false) for (const via of [...query.reflectors ?? []].sort(byId)) {
     const leg = solveRetardedDirect(query.observerPositionM, query.moment, via.positionAt, query.observerVelocityMS);
     if (!leg.ok) return leg;
     const outgoing = leg.value;
@@ -128,14 +132,17 @@ export function sourcesForPlace(
     const spread = via.mode === 'reflect' ? 0 : partition.value.spread;
     const share = reflected + spread;
     if (!share) continue;
-    const paths = pathsTo(query.candidates, outgoing.sourcePosM, outgoing.emittedMoment, outgoing.velocityMS, via.id);
+    const paths = pathsTo(candidates, outgoing.sourcePosM, outgoing.emittedMoment, outgoing.velocityMS, via.id);
     if (!paths.ok) return paths;
-    for (const cand of query.candidates) {
+    const covers = [...paths.value.occluders, ...query.occluders ?? []];
+    for (const cand of candidates) {
       if (cand.id === via.id) continue;
+      if (wanted && !wanted.has(addressOf(cand))) continue;
       const incoming = paths.value.legs.get(cand.id)!;
       const incident = contact.visibility({
-        observerPositionM: outgoing.sourcePosM, moment: outgoing.emittedMoment, sourceId: cand.id,
-        sourcePositionM: incoming.sourcePosM, sourceRadiusM: cand.radiusM ?? 0, occluders: paths.value.occluders,
+        offsetFromEyeM: sub(outgoing.sourcePosM, query.observerPositionM),
+        observerPositionM: outgoing.sourcePosM, moment: outgoing.emittedMoment, sourceId: cand.surroundsId ?? cand.id,
+        sourcePositionM: incoming.sourcePosM, sourceRadiusM: cand.emittingRadiusM ?? cand.radiusM ?? 0, occluders: covers,
       });
       const cosine = dotVec(incoming.direction, outgoing.direction);
       const normal = via.surfaceNormal ?? incident.effectiveDirection;
@@ -146,61 +153,5 @@ export function sourcesForPlace(
     }
   }
 
-  visibleList.sort((a, b) => b.irradianceWm2 - a.irradianceWm2 || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-
-  const sumVisibleWm2 = visibleList.reduce((s, x) => s + x.irradianceWm2, 0) + skyScatteredFromAirWm2;
-  const strong: ResolvedLightSource[] = [];
-  const mergedRest: ResolvedLightSource[] = [];
-
-  for (const src of visibleList) {
-    const share = sumVisibleWm2 > 0 ? src.irradianceWm2 / sumVisibleWm2 : 0;
-    if (strong.length < maxStrong && share >= minStrongShare) {
-      strong.push(src);
-    } else {
-      mergedRest.push(src);
-    }
-  }
-
-  let restScalarWm2 = skyScatteredFromAirWm2;
-  let fx = 0;
-  let fy = 0;
-  let fz = 0;
-  for (const m of mergedRest) {
-    restScalarWm2 += m.irradianceWm2;
-    fx += m.irradianceWm2 * m.direction[0];
-    fy += m.irradianceWm2 * m.direction[1];
-    fz += m.irradianceWm2 * m.direction[2];
-  }
-  if (skyScatteredFromAirWm2 > 0 && query.observerNormal) {
-    // source: Isotropic overhead sky hemisphere has mean normal cosine <cos theta> = 1/2.
-    fx += 0.5 * skyScatteredFromAirWm2 * query.observerNormal[0];
-    fy += 0.5 * skyScatteredFromAirWm2 * query.observerNormal[1];
-    fz += 0.5 * skyScatteredFromAirWm2 * query.observerNormal[2];
-  }
-
-  const netMag = Math.hypot(fx, fy, fz);
-  const meanDirection: Vec3 | null = netMag > 0 ? [fx / netMag, fy / netMag, fz / netMag] : null;
-  const anisotropy = restScalarWm2 > 0 ? Math.min(1, netMag / restScalarWm2) : 0;
-
-  const background: DirectionalLightSum = {
-    countMerged: mergedRest.length,
-    totalIrradianceWm2: restScalarWm2,
-    spectralFluxWm2Hz: widthHz > 0 ? restScalarWm2 / widthHz : 0,
-    netFluxVectorWm2: [fx, fy, fz],
-    meanDirection,
-    anisotropy,
-    skyDiffuseWm2: skyScatteredFromAirWm2,
-  };
-
-  const strongSumWm2 = strong.reduce((s, x) => s + x.irradianceWm2, 0);
-
-  return succeeded({
-    observerPositionM: query.observerPositionM,
-    moment: query.moment,
-    band: query.band,
-    strong,
-    hidden: hiddenList,
-    background,
-    totalIrradianceWm2: strongSumWm2 + background.totalIrradianceWm2,
-  });
+  return sumSources(query, visibleList, hiddenList, skyScatteredFromAirWm2);
 }

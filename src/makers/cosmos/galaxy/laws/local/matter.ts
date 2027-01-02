@@ -1,3 +1,4 @@
+import { stellarPlace } from './stellar-place';
 import { succeeded, type Result } from '../../../../../core/result';
 import { type Moment } from '../../../../../universe/time/clock';
 import { type Inventory } from '../../../../../universe/elements';
@@ -45,7 +46,7 @@ export function starTreePopulationAt(
   pointKpc: Vec3Kpc,
   moment: Moment = laws.record.referenceMoment,
 ): Result<StarTreePlaceSample, GalaxyLawsError> {
-  const res = galaxyAt(laws, pointKpc, moment);
+  const res = stellarPlace(laws, pointKpc, moment);
   if (!res.ok) return res;
   const s = res.value;
   return succeeded({
@@ -55,7 +56,7 @@ export function starTreePopulationAt(
     meanAgeGyr: s.stars.meanAgeGyr,
     meanIronDex: s.stars.meanIronDex,
     meanAlphaDex: s.stars.meanAlphaDex,
-    elements: s.elements.inventory,
+    elements: s.chem.inventory,
     bands: [
       s.stars.under10Myr,
       s.stars.from10To100Myr,

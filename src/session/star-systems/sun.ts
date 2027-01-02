@@ -3,9 +3,10 @@ import { holeSphere, type Sphere } from '../../engine/simulate/worlds/scene';
 import { EJECTION } from '../../kinds/cosmos/star/corona/white';
 import { gassyOf } from '../../universe/systems/air/gassy';
 import { orbitAxes, turnOf } from '../../universe/systems/orbits/orbit';
-import { faceSeed, gravity, ownSeed, periodOf, SUN_KG, type Body, type StarSystem, type Vector3 } from '../../universe/systems/record';
-import { feedsOf } from '../../universe/systems/stars/feeding';
-import { discOf } from '../../universe/systems/stars/hole-disc';
+import { faceSeed, gravity, ownSeed, periodOf, type Body, type StarSystem, type Vector3 } from '../../universe/systems/record';
+import { feedsOf } from '../../universe/systems/stars/feeding/record';
+import { stellarDisc, stellarHole } from '../../makers/cosmos/holes/stellar';
+import { gravityRadius, SHADOW_RG } from '../../universe/systems/stars/hole';
 import { novaShell, shellPower } from '../../universe/systems/stars/nova';
 import { beat } from '../../universe/systems/stars/pulse';
 import { phase, rate, seconds } from '../../universe/time/clock';
@@ -14,16 +15,17 @@ import type { SceneOrbits } from './placement';
 
 export function sunParts(s: StarSystem, suns: readonly Body[], orbit: SceneOrbits): Sphere[] {
   const { positionM: pos, moment: time, flip, where, basisInScene } = orbit;
-  const spheres: Sphere[] = suns.filter(b => b.fed || b.gone?.kind !== 'black hole' || suns.some(x => x.feeds?.to === b.id)).map(b => {
+  const spheres: Sphere[] = suns.map(b => {
     const [x, y, z] = basisInScene(turnOf(s, b, time));
-    if (b.fed) return holeSphere(b.id, pos(b.id), discOf(b.fed.disc ?? 'thin', b.mass / SUN_KG, b.fed.eddington, s.spec.seed % 65536), [...x, ...y, ...z]);
+    const feeding = stellarDisc(s, b);
+    if (feeding) return holeSphere(b.id, pos(b.id), feeding, [...x, ...y, ...z]);
     const disc = discPart(s, b, orbit);
     if (disc.birth) return { id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature, ...disc };
     if (b.compact) {
       const still = basisInScene(turnOf(s, { ...b, day: Infinity, turn: 0 }, time)).flat();
       return { id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature, compact: { star: b.compact, seed: ownSeed(s, b), day: Math.abs(b.day), mass: b.mass, axes: [...x, ...y, ...z], still, since: s.spec.since ? BigInt(s.spec.since) : 0n }, ...(b.shell ? { shell: { ...b.shell, power: shellPower(b.shell.years), axes: still } } : {}) };
     }
-    if (b.make === 'hole') return { id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature };
+    if (stellarHole(b)) return { id: b.id, position: pos(b.id), radiusM: SHADOW_RG * gravityRadius(b.mass), temperatureK: b.temperature };
     if (b.gone) return { id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature };
     const own = ownSeed(s, b), gas = b.gas ?? gassyOf(b, own);
     if (gas) return { id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature, gassy: { gas, seed: b.pattern?.seed ?? own, axes: [...x, ...y, ...z], mass: b.mass, day: Math.abs(b.day), t: b.pattern?.t ?? 0, since: s.spec.since ? BigInt(s.spec.since) : 0n } };

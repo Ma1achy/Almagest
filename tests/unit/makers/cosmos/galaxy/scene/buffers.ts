@@ -1,3 +1,4 @@
+import { galaxyLightPlan } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/places';
 import { stellarView } from '../../../../../../src/engine/render/camera/flight/stellar';
 import { describe, expect, it } from 'vitest';
 import {
@@ -15,7 +16,7 @@ import { pcg4d, randF32 } from '../../../../../../src/core/random/rng';
 import { PhotoStream, RESERVED_STREAM_LIMIT } from '../../../../../../src/universe/stream/names';
 import { decodeStateFromHash, encodeStateToHash } from '../../../../../../src/engine/render/frame/export';
 import { compileLensAndSkyUniforms } from '../../../../../../src/engine/render/light/lens/lensing';
-import { defaultParams, fromVotesPhotometric, generateProceduralSplats, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { defaultParams, fromVotesPhotometric, makeGalaxyPopulation, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { CameraStarfieldRefiner } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
 import {
   attenuationKLambda,
@@ -26,17 +27,15 @@ import {
   displaySupplements,
   SURVEY_PRESETS,
 } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
-import { PROJECTED_SPLAT_2D_FLOATS, RADIATIVE_SPLAT_3D_FLOATS, SPLAT_RESIDUAL_FLOATS } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS, GalacticComponent, Word, metaComponent } from '../../../../../../src/makers/cosmos/galaxy/types';
 import type { ObsState } from '../../../../../../src/makers/cosmos/galaxy/obs';
 import type { PersistentGalaxyState } from '../../../../../../src/engine/render/camera/persistent';
 import { makeTestObs } from './observation';
 
 export function checkBuffers() {
   describe('Core & canonical binary contract', () => {
-    it('matches measured WGSL struct byte sizes (64 B / 64 B / 64 B)', () => {
-      expect(RADIATIVE_SPLAT_3D_FLOATS * 4).toBe(64);
-      expect(SPLAT_RESIDUAL_FLOATS * 4).toBe(64);
-      expect(PROJECTED_SPLAT_2D_FLOATS * 4).toBe(64);
+    it('keeps the 64-byte stellar point layout', () => {
+      expect(STELLAR_POINT_FLOATS * 4).toBe(64);
     });
 
     it('keeps Rosse ink RNG streams 0..63 strictly reserved', () => {
@@ -113,7 +112,7 @@ export function checkBuffers() {
         fromVotesPhotometric({ t01_smooth_or_features_a01_smooth_debiased: 0.5 }),
       ).toThrow(/Disqualified GZ2 vote variant/);
 
-      const gen = generateProceduralSplats(
+      const gen = makeGalaxyPopulation(
         defaultParams({
           nStellar: 256,
           nDustEmit: 48,
@@ -124,9 +123,16 @@ export function checkBuffers() {
           unrestricted: true,
         }),
       );
-      expect(gen.count).toBe(256 + 48 + 5);
-      expect(gen.splats.length).toBe(gen.count * 16);
-      expect(gen.residuals.every((v) => v === 0)).toBe(true);
+      const points = gen.foreground!;
+      const words = new Uint32Array(points.buffer, points.byteOffset, points.length);
+      const foreground = Array.from({ length: points.length / STELLAR_POINT_FLOATS }, (_, i) => words[i * STELLAR_POINT_FLOATS + Word.meta]!)
+        .filter(meta => metaComponent(meta) === GalacticComponent.FOREGROUND_STAR);
+      expect(foreground).toHaveLength(5);
+      expect(gen.structureCtx.armsEff).toBe(12);
+      expect(galaxyLightPlan(gen.structureCtx).totalStellarLum1e6LsunR).toBeGreaterThan(0);
+      expect(gen.dustColumnBudget).toBeGreaterThan(0);
+      expect(points.length).toBe(5 * STELLAR_POINT_FLOATS);
+      expect(gen).not.toHaveProperty('residuals');
     });
   });
 
@@ -205,12 +211,17 @@ export function checkBuffers() {
       expect(lensUni.extraUniformF32[2]).toBe(1.0);
 
       for (const preset of Object.values(PRESETS)) {
-        const g = generateProceduralSplats({ ...preset, nStellar: 120, nDustEmit: preset.nDustEmit > 0 ? 32 : 0 });
-        expect(g.count).toBeGreaterThan(0);
-        expect(g.splats.every((v) => Number.isFinite(v))).toBe(true);
+        const g = makeGalaxyPopulation({ ...preset, nStellar: 120, nDustEmit: preset.nDustEmit > 0 ? 32 : 0 });
+        const contexts = g.galaxies?.map(galaxy => galaxy.ctx) ?? [g.structureCtx];
+        for (const ctx of contexts) {
+          const diffuse = galaxyLightPlan(ctx).totalStellarLum1e6LsunR;
+          expect(diffuse).toBeGreaterThan(0);
+          expect(Number.isFinite(diffuse)).toBe(true);
+        }
+        expect(g.foreground?.every(Number.isFinite) ?? true).toBe(true);
       }
 
-      const spiralGen = generateProceduralSplats({
+      const spiralGen = makeGalaxyPopulation({
         ...PRESETS.spiral,
         qualityTier: 'laptop_32k',
         nStellar: 1200,
@@ -222,7 +233,7 @@ export function checkBuffers() {
 
       cam.zoom = 12.0;
       cam.panGal = [1.1, 0.3, 0.0];
-      const dynBuf = new Float32Array(4096 * RADIATIVE_SPLAT_3D_FLOATS);
+      const dynBuf = new Float32Array(4096 * STELLAR_POINT_FLOATS);
       const lodW = new Float32Array(8192);
       const s1 = refiner.updateDynamicOctree(stellarView(cam), dynBuf, lodW, 100, 4096, true);
       expect(s1.dynamicPrimCount).toBeGreaterThan(0);

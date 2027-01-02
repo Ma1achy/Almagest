@@ -1,3 +1,4 @@
+import { broken } from '../../../../../core/result';
 import type { Atom, Inventory } from '../../../../../universe/elements';
 import { elementsProvideAtoms } from '../materials';
 import {
@@ -26,6 +27,9 @@ export type DriveKind =
   | 'rule-bent';
 
 export interface DriveSpec {
+  readonly preferBelowMps?: number;
+  readonly film?: { readonly reflectedShare: number; readonly kgM2: number; readonly accelerationAtSunMS2: number };
+  readonly beamAccelerationMS2?: number;
   readonly id: DriveKind;
   readonly name: string;
   readonly seaExhaustMs: MetersPerSecond;
@@ -38,6 +42,7 @@ export interface DriveSpec {
   readonly tankMassPerPropKg: Ratio;
   readonly minTechLevel: Ratio;
   readonly requiredAtoms: readonly Atom[];
+  readonly energySource: 'propellant' | 'reactor' | 'electricity' | 'light' | 'imagined';
   readonly surfaceCapable: boolean;
   readonly propellantless: boolean;
   readonly imagined: boolean;
@@ -48,6 +53,7 @@ export interface DriveSpec {
 export const DRIVE_SPECS: readonly DriveSpec[] = [
   {
     id: 'alcohol-lox',
+    energySource: 'propellant',
     name: 'alcohol and liquid oxygen',
     seaExhaustMs: 225 * STANDARD_GRAVITY_MS2,
     vacExhaustMs: 262 * STANDARD_GRAVITY_MS2,
@@ -65,6 +71,7 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
   },
   {
     id: 'solid-grain',
+    energySource: 'propellant',
     name: 'aluminium-rubber solid grain',
     seaExhaustMs: 242 * STANDARD_GRAVITY_MS2,
     vacExhaustMs: 268 * STANDARD_GRAVITY_MS2,
@@ -82,6 +89,7 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
   },
   {
     id: 'storable-hypergolic',
+    energySource: 'propellant',
     name: 'hydrazine and nitrogen tetroxide',
     seaExhaustMs: 278 * STANDARD_GRAVITY_MS2,
     vacExhaustMs: 316 * STANDARD_GRAVITY_MS2,
@@ -99,6 +107,7 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
   },
   {
     id: 'kerosene-lox',
+    energySource: 'propellant',
     name: 'kerosene and liquid oxygen',
     seaExhaustMs: 282 * STANDARD_GRAVITY_MS2,
     vacExhaustMs: 315 * STANDARD_GRAVITY_MS2,
@@ -116,6 +125,7 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
   },
   {
     id: 'methane-lox',
+    energySource: 'propellant',
     name: 'liquid methane and liquid oxygen',
     seaExhaustMs: 330 * STANDARD_GRAVITY_MS2,
     vacExhaustMs: 372 * STANDARD_GRAVITY_MS2,
@@ -133,6 +143,7 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
   },
   {
     id: 'hydrogen-lox',
+    energySource: 'propellant',
     name: 'liquid hydrogen and liquid oxygen',
     seaExhaustMs: 366 * STANDARD_GRAVITY_MS2,
     vacExhaustMs: 450 * STANDARD_GRAVITY_MS2,
@@ -150,6 +161,7 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
   },
   {
     id: 'solar-electric',
+    energySource: 'electricity',
     name: 'noble-gas Hall / ion thruster',
     seaExhaustMs: 0,
     vacExhaustMs: 32000,
@@ -167,6 +179,7 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
   },
   {
     id: 'nuclear-thermal',
+    energySource: 'reactor',
     name: 'solid-core nuclear thermal hydrogen',
     seaExhaustMs: 700 * STANDARD_GRAVITY_MS2,
     vacExhaustMs: 8900,
@@ -184,7 +197,8 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
   },
   // source: src/makers/built/made/rust/src/craft/ships/ship.rs solar sail film 0.004 kg/m2 under 1 AU sunlight (~2.2e-3 m/s2 unloaded)
   {
-    id: 'solar-sail',
+    id: 'solar-sail', film: { reflectedShare: 0.9, kgM2: 0.004, accelerationAtSunMS2: 3e-4 },
+    energySource: 'light',
     name: 'reflective photon solar sail',
     seaExhaustMs: 0,
     vacExhaustMs: LIGHT_SPEED_MS,
@@ -202,6 +216,7 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
   },
   {
     id: 'nuclear-pulse',
+    energySource: 'reactor',
     name: 'pulsed nuclear pusher-plate drive',
     seaExhaustMs: 25000,
     vacExhaustMs: 42000,
@@ -218,7 +233,8 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
     imagined: false,
   },
   {
-    id: 'fusion-torch',
+    id: 'fusion-torch', preferBelowMps: 1e6,
+    energySource: 'reactor',
     name: 'magnetic-nozzle deuterium-helium fusion torch',
     seaExhaustMs: 0,
     vacExhaustMs: 3.5e5,
@@ -237,6 +253,7 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
   // source: src/makers/built/made/rust/src/craft/ships/ship.rs late-era inertial-confinement fusion torch (y > 2180: ve=1e7, alpha=6e7, hot=0.0006, rho=190)
   {
     id: 'interstellar-fusion',
+    energySource: 'reactor',
     name: 'inertial-confinement deuterium-helium-3 star drive',
     seaExhaustMs: 0,
     vacExhaustMs: 1.0e7,
@@ -254,7 +271,8 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
   },
   // source: src/makers/built/made/rust/src/craft/ships/ship.rs home-beamed dielectric light sail (take=1e-5, push up to 20 m/s2)
   {
-    id: 'laser-beam-sail',
+    id: 'laser-beam-sail', beamAccelerationMS2: 25,
+    energySource: 'light',
     name: 'home-beamed light sail with magnetic brake',
     seaExhaustMs: 0,
     vacExhaustMs: LIGHT_SPEED_MS,
@@ -273,6 +291,7 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
   // source: src/makers/built/made/rust/src/craft/ships/ship.rs antimatter drive (ve=1e8, alpha=2e8, hot=0.0016, rho=71)
   {
     id: 'antimatter-pion',
+    energySource: 'imagined',
     name: 'magnetic-nozzle matter-antimatter torch',
     seaExhaustMs: 0,
     vacExhaustMs: 1.0e8,
@@ -290,6 +309,7 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
   },
   {
     id: 'rule-bent',
+    energySource: 'imagined',
     name: 'reactionless field shell drive',
     seaExhaustMs: LIGHT_SPEED_MS,
     vacExhaustMs: LIGHT_SPEED_MS,
@@ -312,7 +332,7 @@ export const DRIVE_SPECS: readonly DriveSpec[] = [
 const MOST_MASS_LOG = 1.9;
 
 export function findDriveSpec(id: DriveKind): DriveSpec {
-  return DRIVE_SPECS.find(d => d.id === id) ?? DRIVE_SPECS[5]!;
+  return DRIVE_SPECS.find(d => d.id === id) ?? broken('Missing drive record ' + id);
 }
 
 export function driveForSpeed(drives: readonly DriveSpec[], deltaVMs: MetersPerSecond): DriveSpec | undefined {
@@ -326,13 +346,11 @@ export function availableDrivesFor(
   allowImagined: boolean,
   surfaceLaunch: boolean,
 ): readonly DriveSpec[] {
-  const list = DRIVE_SPECS.filter(
+  return DRIVE_SPECS.filter(
     d =>
       d.minTechLevel <= techLevel &&
       (!d.imagined || allowImagined) &&
       (!surfaceLaunch || d.surfaceCapable) &&
       elementsProvideAtoms(elements, d.requiredAtoms),
   );
-  if (list.length > 0) return list;
-  return [DRIVE_SPECS[0]!];
 }

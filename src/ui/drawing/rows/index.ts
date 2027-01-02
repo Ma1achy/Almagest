@@ -17,6 +17,7 @@ export interface Form {
 export interface Sign { kind: 'rock' | 'cloud' | 'sea' | 'ice' | 'neptune' | 'giant' | 'soot' | 'lava' | 'moon' | 'comet' | 'hole' | 'star' | 'galaxy' | 'nebula' | 'picture'; ring?: boolean; heat?: string;   form?: Form; sun?: [number, number, number]; image?: CanvasImageSource }
 export interface Row {
   id: string; name: string; text?: string;
+  over?: (x: number | null) => void;
   share?: number;
   lit?: boolean;
   held?: boolean;

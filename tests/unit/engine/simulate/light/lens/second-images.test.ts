@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { behind, LEAST, withSecond } from '../../../../../../src/engine/simulate/light/lens/second-images';
-import { paths } from '../../../../../../src/engine/simulate/light/lens/path/paths';
+import { paths } from '../../../../../../src/core/physics/light/lens/bent-paths';
 import { RayTable } from '../../../../../../src/engine/simulate/light/lens/mass/table';
 
 const r = 61, rays = new RayTable(Float32Array.from(paths(r, 256, 128).all), r), hole = [0, 0, r], ring = Math.sqrt(4 / r), star = (angle: number, far = 1e7) => [far * Math.sin(angle), 0, far * Math.cos(angle)];

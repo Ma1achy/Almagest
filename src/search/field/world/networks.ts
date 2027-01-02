@@ -1,103 +1,41 @@
-import { faceOf } from '../../../core/math/geometry/cube';
-import { groundOfCell } from '../../../engine/run/fields/near';
-import { causesOfBody } from '../../../engine/simulate/settlements/system-causes';
-import { surfaceOfWorld } from '../../../engine/simulate/settlements/world-ground';
-import { causeLevel } from '../../../makers/land/planet-sites/living/ground/causes';
-import {
-  buildWorldInfrastructure,
-  type WorldInfrastructure,
-} from '../../../makers/built/networks';
-import {
-  buildWorldCivilisation,
-} from '../../../makers/built/settlements';
-import { evaluateSystemSpaceWorks } from '../../../makers/built/space-works';
-import { broken } from '../../../core/result';
-import { hasPlants } from '../../../makers/land/planet-sites/living/of-body';
-import { entries, log, share, type Field } from '../../field.ts';
-import type { FieldHost, FieldSite } from '../site';
+import { failed, succeeded } from '../../../core/result';
+import type { WorldInfrastructure } from '../../../makers/built/networks/grow/world';
+import type { Answer, Take } from '../../../universe/address/faces';
+import { entries, log, share, type Field, type Family, type Limits } from '../../field.ts';
 
-const cachedByHost = new WeakMap<FieldHost, WorldInfrastructure | null>();
-
-function infrastructureForSite(site: FieldSite): WorldInfrastructure | null {
-  const body = site.body();
-  const system = site.system();
-  if (!body || !system) return null;
-
-  const rarity = site.source.how.peoples;
-  if (rarity <= 0) return null;
-
-  const cached = cachedByHost.get(site.host);
-  if (cached !== undefined) return cached;
-
-  const land = site.land();
-  const planet = site.planet();
-  const living = site.living();
-  if (!land || !planet || planet.giant || !living) {
-    cachedByHost.set(site.host, null);
-    return null;
-  }
-
-  const rain = living.globe.rain;
-  const causes = causesOfBody(system, body, body.id, site.source.seed, {
-    waterShare: planet.water,
-    oxygenFraction: planet.gases.o2 ?? 0,
-    rainMYr: rain.reduce((sum, metres) => sum + Math.max(metres, 0), 0) / rain.length,
-    plants: hasPlants(planet),
-    woods: hasPlants(planet),
-  });
-  if (!causes) {
-    cachedByHost.set(site.host, null);
-    return null;
-  }
-
-  const level = causeLevel(body.radius);
-  const worldCiv = buildWorldCivilisation(
-    causes,
-    { peoplesRarity: rarity, includeOtherSocieties: site.source.how.imagined > 0 },
-    site.time,
-    undefined,
-    {
-      regionCount: 3,
-      gridSize: 32,
-      halfExtentM: 6400,
-      maxSitesPerRegion: 6,
-      surfaceFactory: (_seed, centreDir) => {
-        const { face, u, v } = faceOf([centreDir[0], centreDir[1], centreDir[2]]);
-        const side = 2 ** level;
-        const cell = (x: number) => Math.min(side - 1, Math.max(0, Math.floor(((x + 1) * side) / 2)));
-        const ground = groundOfCell(land, body.radius, { frame: body.id, level, at: [face, cell(u), cell(v)] });
-        const { climate, water } = ground;
-        if (!climate || !water) return broken(`ground of the living world ${body.id} tells no climate or water`);
-        return surfaceOfWorld({ ...ground, climate, water }, centreDir, body.radius);
-      },
-    },
-  );
-
-  const home = site.where()?.get(body.id);
-  const built = buildWorldInfrastructure(worldCiv, rarity, worldCiv && home ? {
-    space: { works: evaluateSystemSpaceWorks(system, body.id.split('/').slice(0, -1).join('/') || body.id, site.time, [{ body, record: worldCiv.record }], site.source.how.imagined > 0), homeBodyId: body.id, homeAtM: home },
-  } : {});
-  if (!built.ok && built.error.kind !== 'absent-on-world') return broken(`infrastructure of ${body.id}: ${built.error.kind}`);
-  const infra = built.ok ? built.value : null;
-  cachedByHost.set(site.host, infra);
-  return infra;
+const faces = ['networks'] as const;
+function networkEntries(...scope: Parameters<typeof entries>) {
+  const entry = entries(...scope);
+  return (family: Family, key: string, name: string, unit: string, sample: (reading: WorldInfrastructure) => number,
+    reads: string[], range?: Limits | typeof log | null, part: 'ground' | 'orbit' = 'ground'): Field => {
+    const { sample: _, ...field } = entry(family, key, name, unit, () => null, reads, range);
+    return { ...field, faces, async from(asked, take: Take) {
+      const networks = await take('networks');
+      if (!networks.ok) return networks;
+      const reading = await networks.value.of(asked);
+      if (!reading.ok) return reading;
+      const world: Answer<WorldInfrastructure> = reading.value.infrastructure?.(part)
+        ?? failed({ kind: 'part-not-in-yet', what: 'dated infrastructure' });
+      return world.ok ? succeeded(() => sample(world.value)) : world;
+    } };
+  };
 }
 
-const planetInfra = entries(
+const planetInfra = networkEntries(
   'planet',
   'body',
   'one settled world',
   'three regional grids',
   'buildWorldInfrastructure → conserved nets',
 );
-const systemInfra = entries(
+const systemInfra = networkEntries(
   'system',
   'orbit',
   'one settled world and its works',
   'nets between space works',
-  'evaluateSystemSpaceWorks → buildSystemInfrastructure',
+  'networks → orbital infrastructure',
 );
-const groundInfra = entries(
+const groundInfra = networkEntries(
   'ground',
   'ground',
   'nearest settled region',
@@ -111,10 +49,7 @@ export const infrastructureFields: readonly Field[] = [
     'infraPowerW',
     'Delivered power grid output',
     'W',
-    s => {
-      const inf = infrastructureForSite(s);
-      return inf ? (inf.totalTownDeliveredByKind.power ?? 0) * 1000 : null;
-    },
+    inf => (inf.totalTownDeliveredByKind.power ?? 0) * 1000,
     ['planet.mean', 'planet.iron'],
     log,
   ),
@@ -123,7 +58,7 @@ export const infrastructureFields: readonly Field[] = [
     'infraWaterM3S',
     'Withdrawn fresh water',
     'm³/s',
-    s => infrastructureForSite(s)?.environment.riverWithdrawalM3S ?? null,
+    s => s.environment.riverWithdrawalM3S,
     ['planet.ocean', 'planet.rain'],
     log,
   ),
@@ -132,7 +67,7 @@ export const infrastructureFields: readonly Field[] = [
     'infraNightLightW',
     'Civilisation night lights',
     'W',
-    s => infrastructureForSite(s)?.environment.nightLightPowerW ?? null,
+    s => s.environment.nightLightPowerW,
     ['planet.infraPowerW'],
     log,
   ),
@@ -141,7 +76,7 @@ export const infrastructureFields: readonly Field[] = [
     'infraSmokeKgS',
     'Combustion smoke flux',
     'kg/s',
-    s => infrastructureForSite(s)?.environment.smokeFluxKgS ?? null,
+    s => s.environment.smokeFluxKgS,
     ['planet.o2'],
     log,
   ),
@@ -150,7 +85,7 @@ export const infrastructureFields: readonly Field[] = [
     'infraWaterQuality',
     'River water cleanliness after drains',
     'share',
-    s => infrastructureForSite(s)?.environment.waterQualityShare ?? null,
+    s => s.environment.waterQualityShare,
     ['planet.infraWaterM3S'],
     share,
   ),
@@ -159,15 +94,17 @@ export const infrastructureFields: readonly Field[] = [
     'infraDeadRelays',
     'Dead orbital relays still turning',
     'count',
-    s => infrastructureForSite(s)?.system.deadRelaysStillTurning ?? null,
+    s => s.system.deadRelaysStillTurning,
     ['system.age'],
+    null,
+    'orbit',
   ),
   groundInfra(
     'generation',
     'infraFragmentation',
     'Habitat fragmentation by ways and walls',
     'share',
-    s => infrastructureForSite(s)?.environment.habitatFragmentationShare ?? null,
+    s => s.environment.habitatFragmentationShare,
     ['ground.height'],
     share,
   ),

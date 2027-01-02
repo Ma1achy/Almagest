@@ -2,11 +2,13 @@ import type { FlightFrames } from '../../core/physics/frames/flight';
 import type { Reframed } from '../../core/physics/frames/reframe';
 import { recordSystem } from '../../engine/run/worlds/records';
 import { systemFrames } from '../../engine/simulate/worlds/scene';
+import type { Design } from '../worlds/design';
+import { systemAddress } from '../star-systems/births/address';
 import { StarSystemHost, type SavedSystem, type Visit } from '../star-systems/system';
 
 export class FlightSystems {
-  private readonly hosts = new Map<number, StarSystemHost>();
-  private target?: number;
+  private readonly hosts = new Map<string | number, StarSystemHost>();
+  private target?: string | number;
   private readonly search: StarSystemHost;
 
   constructor(private readonly visit: Visit) {
@@ -14,11 +16,25 @@ export class FlightSystems {
   }
 
   open(saved: SavedSystem) {
-    const host = new StarSystemHost(this.visit);
-    this.target = saved.seed;
-    this.hosts.set(saved.seed, host);
+    const place = saved.star ? this.search.addressOf(saved).star.in : undefined;
+    const key = systemAddress(this.visit.activeScenario.id, place) ?? saved.seed;
+    const host = this.hosts.get(key) ?? new StarSystemHost(this.visit);
+    this.target = key;
+    this.hosts.set(key, host);
     host.open(saved);
+    return host;
   }
+
+  openDesign(design: Design) {
+    const key = design.scene.frame.id;
+    const host = this.hosts.get(key) ?? new StarSystemHost(this.visit);
+    this.target = key;
+    this.hosts.set(key, host);
+    host.openDesign(design);
+    return host;
+  }
+
+  unselect() { this.target = undefined; this.visit.setBodies(null); }
 
   get size() { return this.hosts.size; }
   get focus() { return this.target === undefined ? this.search : this.hosts.get(this.target)!; }
@@ -31,6 +47,8 @@ export class FlightSystems {
   get inPicture() { return this.focus.inPicture; }
   get address() { return this.focus.address; }
   get star() { return this.focus.star; }
+  get ready() { return this.focus.ready; }
+  get late() { return this.focus.late; }
 
   asSeeded(...args: Parameters<StarSystemHost['asSeeded']>) { return this.focus.asSeeded(...args); }
   edit(...args: Parameters<StarSystemHost['edit']>) { return this.focus.edit(...args); }
@@ -43,29 +61,35 @@ export class FlightSystems {
   withElements(...args: Parameters<StarSystemHost['withElements']>) { return this.focus.withElements(...args); }
 
   frames(outside: FlightFrames): FlightFrames {
-    const all = [...this.hosts.keys()].sort((a, b) => a - b).flatMap(seed => {
-      const { scene } = this.hosts.get(seed)!;
-      return scene ? [systemFrames(scene)] : [];
-    });
-    return { scene: outside.scene, known: [...outside.known, ...all.flatMap(local => local.known)],
+    const all = [...this.hosts.values()].filter(host => host.frame)
+      .sort((a, b) => a.frame!.id < b.frame!.id ? -1 : a.frame!.id > b.frame!.id ? 1 : 0)
+      .map(({ scene, frame, design }) => {
+        const local = scene ? systemFrames(scene) : { known: [frame!], solid: [], near: [] };
+        return design ? { ...local, known: [frame!.parent!, ...local.known] } : local;
+      });
+    return { scene: outside.scene, known: [...new Map([...outside.known, ...all.flatMap(local => local.known)].map(frame => [frame.id, frame])).values()],
       solid: all.flatMap(local => local.solid), near: all.flatMap(local => local.near ?? []) };
   }
 
   follow(moved: Reframed) {
     for (const host of this.hosts.values()) {
-      if (host.frame && host.system) host.frame = recordSystem(moved.frame(host.frame), host.system);
+      if (host.frame) {
+        host.frame = moved.frame(host.frame);
+        if (host.system) recordSystem(host.frame, host.system);
+      }
       if (host.scene) host.scene = { ...host.scene, frame: moved.frame(host.scene.frame) };
     }
   }
 
+  get piecesOwed(): boolean { return [...this.hosts.values()].some(({ scene }) => !!scene?.piecesOwed); }
   update() { this.focus.update(); }
   advance() { for (const host of this.hosts.values()) host.update(); }
   refresh() { for (const host of this.hosts.values()) host.refresh(); }
 
   close() {
-    const focus = this.focus;
+    const hosts = [...this.hosts.values()];
     this.hosts.clear();
     this.target = undefined;
-    focus.close();
+    for (const host of hosts) host.close();
   }
 }

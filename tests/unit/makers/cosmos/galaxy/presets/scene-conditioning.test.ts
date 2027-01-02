@@ -1,22 +1,29 @@
 import { valueOf } from '../../../../names/value';
 import { describe, expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { parseSceneConditioning } from '../../../../../../src/makers/cosmos/galaxy/presets/scene-conditioning';
 
 describe('versioned scene conditioning', () => {
   it('preserves a seeded scene for a no-op and replays a mock model edit deterministically', () => {
     const base = { ...PRESETS.spiral, nStellar: 800, nDustEmit: 200 };
-    const original = generateProceduralSplats(base).splats;
+    const populations = (params: typeof base) => {
+      const { structureCtx, dustColumnBudget } = makeGalaxyPopulation(params);
+      return { young: structureCtx.young!, dustColumnBudget };
+    };
+    const original = populations(base);
+    expect(original.young.length).toBeGreaterThan(0);
+    expect(original.dustColumnBudget).toBeGreaterThan(0);
     const unchanged = valueOf(parseSceneConditioning({ version: 1, intrinsic: {} }));
-    expect(generateProceduralSplats({ ...base, ...unchanged }).splats).toEqual(original);
+    expect(populations({ ...base, ...unchanged })).toEqual(original);
 
     const patch = valueOf(parseSceneConditioning(JSON.parse('{"version":1,"intrinsic":{"arms":4,"dust":0.6}}')));
     const params = { ...base, ...patch };
     expect(params.seed).toBe(base.seed);
     expect(params.arms).toBe(4);
-    const modified = generateProceduralSplats(params).splats;
-    expect(modified).not.toEqual(original);
-    expect(generateProceduralSplats(params).splats).toEqual(modified);
+    const modified = populations(params);
+    expect(modified.young).not.toEqual(original.young);
+    expect(modified.dustColumnBudget).not.toBe(original.dustColumnBudget);
+    expect(populations(params)).toEqual(modified);
   });
 
   it.each([

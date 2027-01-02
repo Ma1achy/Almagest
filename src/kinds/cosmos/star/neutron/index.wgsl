@@ -114,12 +114,12 @@ fn ns_ray(off: vec3f, way: vec3f, back: f32, away: f32, pix: f32, id: vec2u, ray
     let sv = length(v);
     if (ns.fire > 0.0 && min(r, rn) < ns.reach) {
       let x = mix(p, n, ns_rnd(id, ray, 20u + k)); let rx = max(length(x), 1.0001); let kk = -v / sv; let ds = h * part * sv; let f = ns_line(x, rx); let gs = sqrt(max(1.0 - 2.0 * ns.m / rx, 0.01));
-      var AO = vec3f(0.0); var AX = vec3f(0.0); var SO = vec3f(0.0); var SX = vec3f(0.0); let cb = sn_sq(dot(kk, f.b));
+      var AO = vec3f(0.0); var AX = vec3f(0.0); var o3 = vec3f(0.0); var x3 = vec3f(0.0); var LP = vec3f(0.0); var alH = vec3f(0.0); var LH = vec3f(0.0); let cb = sn_sq(dot(kk, f.b));
       if (f.s < 3.2 && rx < 2.2 * ns.size) {
         let P = ns_plasma(f, rx);
         if (P.x > 1e-3) {
-          let L = ns_glow(P.y * gs) * 0.5; let ec = ns_turning(rx, f.mu); let x3 = P.x * vec3f(ns_weak(ns.keV.x, ec), ns_weak(ns.keV.y, ec), ns_weak(ns.keV.z, ec)); let o3 = vec3f(P.x * (0.01 + 0.99 * (1.0 - cb))) + x3;
-          AO = o3; SO = o3 * L; AX = x3; SX = x3 * L;
+          LP = ns_glow(P.y * gs) * 0.5; let ec = ns_turning(rx, f.mu); x3 = P.x * vec3f(ns_weak(ns.keV.x, ec), ns_weak(ns.keV.y, ec), ns_weak(ns.keV.z, ec)); o3 = vec3f(P.x * (0.01 + 0.99 * (1.0 - cb))) + x3;
+          AO = o3; AX = x3;
         }
       }
       if (ns.halo > 0.0 && rx > 1.3) {
@@ -129,11 +129,13 @@ fn ns_ray(off: vec3f, way: vec3f, back: f32, away: f32, pix: f32, id: vec2u, ray
         J0 /= max(nn, 1.0);
         let str = exp(sn_fbm(vec3f(f.ph * 5.0, log(f.L) * 7.0, f.mu * 0.8 + ns.drift), 911u, 6u, 0.66) - 0.35);
         let at = ns.ring * sh; let g = log(vec3f(rx) / at) / (ns.wide * select(vec3f(0.9), vec3f(1.5), vec3f(rx) < at));
-        let al = ns.halo * exp(-0.5 * g * g) / (2.5 * ns.wide * at) * (open * str * beside); let j = al * (0.75 * (1.0 + cb)) * ns_glow(ns.core * 0.36 * gs) * (J0 * 0.30);
-        AO += al; SO += 0.5 * j; AX += al; SX += 0.5 * j;
+        alH = ns.halo * exp(-0.5 * g * g) / (2.5 * ns.wide * at) * (open * str * beside); LH = 0.5 * (0.75 * (1.0 + cb)) * ns_glow(ns.core * 0.36 * gs) * (J0 * 0.30);
+        AO += alH; AX += alH;
       }
       let eO = exp(-min(AO * ds, vec3f(60.0))); let eX = exp(-min(AX * ds, vec3f(60.0)));
-      c += tO * SO * (1.0 - eO) / max(AO, vec3f(1e-20)) + tX * SX * (1.0 - eX) / max(AX, vec3f(1e-20)); tO *= eO; tX *= eX;
+      let invAO = vec3f(1.0) / max(AO, vec3f(1e-20)); let invAX = vec3f(1.0) / max(AX, vec3f(1e-20));
+      let sO = (o3 * invAO) * LP + (alH * invAO) * LH; let sX = (x3 * invAX) * LP + (alH * invAX) * LH;
+      c += tO * sO * (1.0 - eO) + tX * sX * (1.0 - eX); tO *= eO; tX *= eX;
       if (seen_at == 0.0 && tO.y + tX.y < 1.96) { seen_at = gone; }
       let left = tO + tX; if (left.x + left.y + left.z < 0.008) { hit = false; break; }
     }

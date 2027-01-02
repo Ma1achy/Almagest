@@ -1,7 +1,7 @@
 import { broken } from '../../../../core/result';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { Moment } from '../../../../universe/time/clock';
-import { cutThroughSea, type SeaCut } from '../../../../makers/land/waters/debug';
+import { cutThroughSea, type SeaCut } from '../../../../makers/land/waters/debug/cut';
 import type { DepthZone } from '../../../../makers/land/waters/depth';
 import { EARTH_HEAT_WM2, openWaters, type WatersFace, type WatersWorld } from '../../../../makers/land/waters/face';
 import { chooseWorldLiquid } from '../../../../makers/land/waters/liquids';

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { PopulationWeights, populationWeights } from '../../../../../../../src/makers/cosmos/galaxy/scene/stellar/partition';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../../../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as stride, Word } from '../../../../../../../src/makers/cosmos/galaxy/types';
 
 it('debits measured stars once without rescaling their catalogue flux', () => {
   const base = new Float32Array(2 * stride);

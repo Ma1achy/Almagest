@@ -3,7 +3,8 @@ import { addJolt, contactS, joltPa, pushAt } from '../contact';
 import { highestHz, type Making } from '../making';
 import { FRICTION_SOUND_SHARE, joulesPerPa2S, powerInW } from '../wave/power';
 import { comesAndGoes } from '../schedule';
-import { drawFour, floorDiv, samplesIn, TWO_PI, wandering, WANDER_SQUARE } from '../time';
+import { drawFour, floorDiv, samplesIn, wandering, WANDER_SQUARE } from '../time';
+import { addRing } from '../wave/ring';
 import { modesOf, tunedTo } from './modes';
 
 const MOST_SLIPS_HZ = 450, LEAST_DECAY = 20, RING_S = 0.35, LEAST_SAMPLES = 3;
@@ -13,13 +14,13 @@ const MEAN_STRENGTH_SQUARE = (1 + 1.3 ** 2 / 12) * (0.65 ** 2 + 0.35 ** 2 * WAND
 // source: Akay 2002, Acoustics of friction, JASA 111, 1525; van den Doel, Kry and Pai 2001, FoleyAutomatic: small knocks at the rate the bumps go by.
 export function renderFriction(m: Making, rolls: boolean, kind: SoundEventKind): void {
   const { struck, striker, numbers, sampleRateHz, seed, startSample } = m;
-  if (!struck) return;
+  if (!struck || numbers.speedMs === 0) return;
   const { sizeM = 0.2, thicknessM = 0.03, beddingLoss = 0, speedMs = 0.3, soundShare = FRICTION_SOUND_SHARE, touchM2 = 0.01, pitchHz, bodyK, heldNsM } = numbers;
   const bumpM = Math.hypot(struck.asperityM, striker?.asperityM ?? 0), passesHz = speedMs / bumpM, slipsHz = Math.min(MOST_SLIPS_HZ, passesHz);
-  const loudness = comesAndGoes(m, kind);
-  const body = { solid: struck, shape: m.shape === 'ground' ? 'sphere' as const : m.shape, sizeM, thicknessM, tensionNm: 0, beddingLoss, warmthK: bodyK, heldNsM }, modes = modesOf(pitchHz ? tunedTo(pitchHz, body) : body, m.medium, 4).filter(x => x.freqHz < highestHz(sampleRateHz));
+  const loudness = comesAndGoes(m, kind, RING_S);
+  const body = { solid: struck, shape: m.shape === 'ground' ? 'sphere' as const : m.shape, sizeM, thicknessM, tensionNm: numbers.tensionNm ?? 0, beddingLoss, warmthK: bodyK, heldNsM }, modes = modesOf(pitchHz ? tunedTo(pitchHz, body) : body, m.medium, 4).filter(x => x.freqHz < highestHz(sampleRateHz));
   // source: the grains under the touching face knock on each other at the speed of the slide, as many as it covers, and keep no step: their powers add.
-  const grainKg = struck.densityKgM3 * Math.PI / 6 * bumpM ** 3, knockS = contactS({ struck, striker: struck, strikerKg: grainKg, radiusM: bumpM / 2, speedMs }), grains = Math.max(1, touchM2 / bumpM ** 2) * passesHz / slipsHz;
+  const grainKg = struck.densityKgM3 * Math.PI / 6 * bumpM ** 3, knockS = contactS({ struck, striker: striker ?? struck, strikerKg: grainKg, radiusM: bumpM / 2, speedMs }), grains = Math.max(1, touchM2 / bumpM ** 2) * passesHz / slipsHz;
   const jolt = joltPa(m.medium, bumpM / 2, speedMs, knockS), loosePa = jolt * Math.sqrt(struck.looseShare * grains);
   // source: a turn of a sine sampled at its start and half way is nothing at both, so a push of fewer than three samples is not held by them: its sound lies above the clock.
   const hissPa = knockS * sampleRateHz < LEAST_SAMPLES ? 0 : jolt * Math.sqrt(grains);
@@ -37,9 +38,9 @@ export function renderFriction(m: Making, rolls: boolean, kind: SoundEventKind):
     addJolt(m.out, startsAt, knockS * sampleRateHz, loosePa * strength + hissPa * knock);
     if (knock === 0) continue;
     modes.forEach((mode, k) => {
-      const turns = TWO_PI * mode.freqHz * (1 + (pitch - 0.5) * (rolls ? 0.14 : 0.05)) / sampleRateHz, fade = Math.max(mode.decayPerS, LEAST_DECAY) / sampleRateHz;
-      const from = Math.max(0, startsAt), to = Math.min(m.out.length, startsAt + Number(rings));
-      for (let i = from; i < to; i++) m.out[i]! += knock * ringsPa[k]! * Math.exp(-fade * (i - startsAt)) * Math.sin(turns * (i - startsAt));
+      const freqHz = mode.freqHz * (1 + (pitch - 0.5) * (rolls ? 0.14 : 0.05));
+      if (freqHz >= highestHz(sampleRateHz)) return;
+      addRing(m.out, startsAt, sampleRateHz, freqHz, Math.max(mode.decayPerS, LEAST_DECAY), knock * ringsPa[k]!, RING_S);
     });
   }
 }

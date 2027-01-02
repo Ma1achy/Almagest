@@ -1,6 +1,5 @@
 import { commonIn, KINDS, LAWS, LAW_KEYS, onStep, type Common, type Kind, type LawKey } from '../../universe/common';
-import type { AnswerFault, FaceName } from '../../universe/address/faces';
-import { unhandled } from '../../core/result';
+import { sayFault, type FaceName } from '../../universe/address/faces';
 import { plugs, type ToolPlug } from './cards';
 import type { Cause, Plug } from './contract';
 
@@ -26,26 +25,22 @@ export const isOn = (plug: Plug, how: Common) => !plug.onlyWith || valueOf(plug,
 
 const givings = (plug: Plug): Readonly<Record<string, { from?: readonly FaceName[] }>> => plug.gives ?? {};
 export const giverOf = (list: readonly Plug[], face: FaceName) => list.find(plug => plug.gives?.[face]);
-export function circleFrom(list: readonly Plug[], face: FaceName, path: readonly FaceName[] = []): readonly FaceName[] | undefined {
-  if (path.includes(face)) return [...path, face];
-  if (!giverOf(list, face)) return;
-  for (const next of givings(giverOf(list, face)!)[face]?.from ?? []) {
-    const circle = circleFrom(list, next, [...path, face]);
-    if (circle) return circle;
+export function circleFrom(list: readonly Plug[], face: FaceName): readonly FaceName[] | undefined {
+  const clear = new Set<FaceName>(), path: FaceName[] = [];
+  function visit(next: FaceName): readonly FaceName[] | undefined {
+    if (path.includes(next)) return [...path, next];
+    if (clear.has(next)) return;
+    path.push(next);
+    for (const child of giverOf(list, next)?.gives?.[next]?.from ?? []) {
+      const circle = visit(child);
+      if (circle) return circle;
+    }
+    path.pop();
+    clear.add(next);
   }
+  return visit(face);
 }
-export function sayFault(fault: AnswerFault): string {
-  switch (fault.kind) {
-    case 'not-in-yet': return `Not in yet: ${fault.face}, which ${fault.asker} reads`;
-    case 'off': return `${fault.giver} is off in this universe, so there is no ${fault.face}`;
-    case 'circle': return 'These read each other: ' + fault.path.join(', ');
-    case 'not-loaded': return `${fault.face} did not load: ${fault.why}`;
-    case 'part-not-in-yet': return `Not in yet: ${fault.what}`;
-    case 'nothing-there': return `There is no ${fault.what} at ${fault.address}`;
-    case 'outside-law': return `${fault.law}: ${fault.says}`;
-    default: return unhandled(fault);
-  }
-}
+export { sayFault };
 
 const names = (record: object | undefined) => Object.keys(record ?? {});
 function twice(what: string, all: readonly string[]) {
@@ -60,6 +55,7 @@ export function plugFaults(list: readonly Plug[]): string[] {
     if (onlyWith && causes?.[onlyWith]?.usual) says.push(`${onlyWith} is not 0 at first`);
     for (const [key, { usual, least, most, step }] of [...Object.entries(laws ?? {}), ...Object.entries(causes ?? {})])
       if (!(least < most && step > 0 && usual >= least && usual <= most)) says.push(`the range of ${key} does not hold its usual value`);
+    for (const view of plug.views ?? []) if (view.id.startsWith(id + '/')) says.push(`its view ${view.id} begins with its own id, which is put before it anyway`);
     for (const giving of Object.values(givings(plug)))
       for (const face of giving.from ?? []) if (!reads.includes(face)) says.push(`it gives from ${String(face)} and does not say that it reads it`);
     return says.map(say => `${id}: ${say}`);
@@ -79,7 +75,7 @@ export const viewsIn = (list: readonly Plug[]) => list.flatMap(plug => (plug.vie
 export const viewsOn = (settings: Parameters<typeof commonIn>[0]) => viewsIn(plugs.filter(plug => isOn(plug, commonIn(settings))));
 export function viewNamed(name: string, list: readonly Plug[] = plugs) {
   const low = name.toLowerCase();
-  return viewsIn(list).find(v => v.id === low || v.label.toLowerCase() === low);
+  return viewsIn(list).find(v => v.id === low || v.label.toLowerCase() === low || v.aliases?.includes(low));
 }
 export function verbNamed(name: string, list: readonly Plug[] = plugs) {
   for (const plug of list) for (const card of plug.verbs ?? []) if (card.name === name) return { plug, card };
@@ -91,6 +87,6 @@ export function listPlugs(how: Common, list: readonly ToolPlug[] = plugs) {
     has: (['world', 'jobs', 'fields', 'views', 'verbs', 'gives', 'doctor'] as const).filter(part => plug[part]),
     causes: causesIn([plug]).filter(c => c.system).map(c => ({ ...c, value: valueOf(plug, c.id.slice(plug.id.length + 1), how) })),
     reads: (plug.reads ?? []).map(face => ({ face, from: giverOf(list, face)?.id ?? 'not in yet' })),
-    changes: Object.entries(plug.changes ?? {}).map(([key, change]) => ({ key, ...change, state: 'not in yet: the store of changes' })),
+    changes: typeof plug.changes === 'function' ? 'asked when changed' : Object.entries(plug.changes ?? {}).map(([key, change]) => ({ key, ...change })),
   }));
 }

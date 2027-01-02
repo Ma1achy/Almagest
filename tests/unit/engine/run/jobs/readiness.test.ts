@@ -98,3 +98,50 @@ it.each(['starting', 'running'])('enforces a %s worker deadline without animatio
   expect(await settled).toContain(state === 'running' ? 'no answer' : 'did not start');
   expect(terminated).toBe(1);
 });
+
+it('sends an immutable map once per hand and keeps the right input when the next map arrives', async () => {
+  const { sharedInput } = await import('../../../../../src/engine/run/jobs/crew');
+  type Port = import('../../../../../src/engine/run/jobs/crew').CrewPort;
+  const calls: import('../../../../../src/engine/run/jobs/crew').CrewCall[] = [];
+  let sent = 0;
+  const receive = sharedInput();
+  const port: Port = { terminate() {}, postMessage(message) {
+    if (!('job' in message)) return;
+    const call = structuredClone(message);
+    if ('preview' in (call.data as object)) sent++;
+    receive(call);
+    calls.push(call);
+    port.onmessage!({ data: { id: call.id, made: {} } } as MessageEvent);
+  } };
+  const crew = workerCrew(() => port, 1);
+  const first = { seed: 1 }, next = { seed: 2 };
+  for (const preview of [first, first, next, next, first]) {
+    await crew.run('planet', 'preview', { preview }, 2, undefined, undefined, undefined, undefined, undefined, 'preview');
+  }
+  expect(sent).toBe(3);
+  expect(calls.map(call => call.data)).toEqual([first, first, next, next, first].map(preview => ({ preview })));
+  crew.stop();
+});
+
+it('gives a worker that fetches the code of its job the time of one that starts, and the time of the work after that', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  let expiry = new AbortController(), waitMs = 0;
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => { waitMs = ms; expiry = new AbortController(); return expiry.signal; });
+  const hands: import('../../../../../src/engine/run/jobs/crew').CrewPort[] = [], says = (data: unknown) => hands[0]!.onmessage!({ data } as MessageEvent);
+  let now = 0;
+  const crew = workerCrew(() => { const worker = { postMessage() {}, terminate: vi.fn() }; hands.push(worker); return worker; }, 1, () => now);
+  crew.run('planet', 'form', null, 45).catch(() => {});
+  const starting = waitMs;
+  says({ id: 0, ready: true });
+  const working = waitMs;
+  expect(working).toBeLessThan(starting);
+  says({ id: 1, fetching: true });
+  expect(waitMs).toBe(starting);
+  says({ id: 1, fetching: false });
+  expect(waitMs).toBe(working);
+  now = working;
+  expiry.abort();
+  expect(hands[0]!.terminate).toHaveBeenCalledOnce();
+  expect(hands).toHaveLength(2);
+  crew.stop();
+});

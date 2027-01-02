@@ -1,5 +1,5 @@
 import type { Result } from '../../../core/result';
-import type { RecordFault } from '../../../universe/interface';
+import type { Place, RecordFault } from '../../../universe/interface';
 import type { DarkTime } from '../../../universe/time/now';
 import type { Moment } from '../../../universe/time/clock';
 import type { StarSystem } from '../../../universe/systems/record';
@@ -12,14 +12,19 @@ import type { CameraStarfieldStats } from '../../../makers/cosmos/galaxy/subsyst
 import type { GalaxyStructureContext } from '../../../makers/cosmos/galaxy/subsystems/galaxy-field';
 import type { DebugOverlayConfig, ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types';
 import type { BodyScene } from '../../simulate/worlds/scene';
-import type { FlatEdits } from '../debug-picture/rows.gpu';
-import type { BitmapFont, FlatSpace } from '../debug-picture/scene';
+import type { VolumeNews } from '../picture/volume-shelf';
+import type { FlatEdits } from '../debug-picture/rows/upload.gpu';
+import type { FlatSpace } from '../debug-picture/scene';
+import type { SolidEdit } from '../things/scene';
 import type { Cell } from '../../run/things/kind';
+import type { Passing } from '../../run/level/passing';
 import type { Item } from '../../../makers/shared/records/things';
 import type { AskedJob } from '../../run/jobs/queue';
 import type { Chosen } from '../../run/things';
 import type { TreePicture } from '../volume/scene/look';
 import type { Span } from '../../run/profile/span-log.dev';
+import type { WebLightUpdate } from '../picture/contract';
+import type { StructurePiece } from './structure-pieces';
 
 export interface ChangeMark {
   frame: string;
@@ -37,12 +42,24 @@ export interface FlatItems {
 export const TURN_ROOM = 1 / 8;
 export interface EyeThen {   inS: number; camera: CameraState; frames: FlightFrames; bodies?: BodyScene | null }
 export interface GalaxyAxes { frame: Frame; params: ProceduralGalaxyParams }
-export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, number] } | { readonly of: 'late' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
+export interface HeldPart { readonly tile?: string; readonly place?: string; readonly body?: string }
+export type Inquiry = { readonly of: 'pixel'; readonly at: readonly [number, number] } | { readonly of: 'survey' } | { readonly of: 'held'; readonly parts: readonly HeldPart[]; readonly name?: string } | { readonly of: 'late'; readonly restart?: true; readonly spans?: true } | { readonly of: 'asks' } | { readonly of: 'what'; readonly at?: readonly [number, number]; readonly name?: string }
   | { readonly of: 'galaxy'; readonly at?: readonly [number, number] }
-  | { readonly of: 'galaxy-address'; readonly address: string };
+  | { readonly of: 'galaxy-address'; readonly address: string }
+  | { readonly of: 'nebula'; readonly address: string; readonly galaxy: string; readonly moment: Moment }
+  | { readonly of: 'galaxy-near'; readonly start: string; readonly fromMpc: readonly [number, number, number] };
+
+// source: session/inquiry/index.ts, what is told from the state of the worker and needs no frame made anew
+export const ASKED_ALONE: ReadonlySet<Inquiry['of']> = new Set(['late', 'galaxy-address', 'galaxy-near', 'nebula', 'asks']);
+export interface HeldQuestion { readonly question: Inquiry; readonly inquiryId: number }
 
 export interface BareRequest {
+  litStars?: boolean;
+  picture?: boolean;
+  pictureBands?: import('../../../core/physics/light/emission/bands').Bands;
+  volumeBytes?: number;
   inquire?: Inquiry;
+  inquiryId?: number;
   profile?: boolean;
     address: string;
   time: Moment;
@@ -51,7 +68,10 @@ export interface BareRequest {
     look?: boolean;
   viewChanged: boolean;
   nowS?: number;
-  font?: BitmapFont;
+  passing?: Passing;
+  frameMs?: number;
+  othersBytes?: number;
+  afresh?: boolean;
   camera: CameraState;
     room?: number;
   frames: FlightFrames;
@@ -72,6 +92,7 @@ export interface BareAnswer {
   epoch?: number;
   timeFault?: DarkTime;
   told?: unknown;
+  inquiryId?: number;
     coarse: boolean;
   reading: FrameReading;
   memory?: Record<string, number>;
@@ -80,6 +101,9 @@ export interface BareAnswer {
   asked?: readonly AskedJob[];
   spaces: FlatSpace[];
   edits: (FlatEdits | undefined)[];
+  rowsBytes?: number;
+  volumes?: VolumeNews;
+  solids?: SolidEdit;
   stars?: CameraStarfieldStats;
   tree?: TreePicture & { rootLevel: number };
   structure?: GalaxyStructureContext;
@@ -89,6 +113,7 @@ export interface BareAnswer {
   galaxies: number;
   standsFor?: number;
   web?: WebDraw;
+  webLight?: WebLightUpdate | null;
   catalogue?: Map<number, { level: string; address: string }>;
   patches: number;
     groundLevels?: Record<number, number>;
@@ -104,6 +129,10 @@ export interface Opening {
   frames: FlightFrames;
   catalogueMs: { record: number };
 }
-export type BareMessage = BareAnswer | { refused: string } | { opened: Opening } | { wake: true; news?: unknown; behind?: boolean };
-export interface BareParts { pictures?: import('./guests').PictureParts; font: BitmapFont; worker(): Worker; learn(news: unknown): void;
+export interface WebOpening {
+  centre: Place;
+  frames: FlightFrames;
+}
+export type BareMessage = BareAnswer | { structurePiece: StructurePiece } | { refused: string } | { opened: Opening } | { webOpened: WebOpening } | { openingFault: string } | { inquiryId: number; told: unknown } | { aside: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
+export interface BareParts { pictures?: import('./guests').PictureParts; worker(): Worker; learn(news: unknown): void;
     buffers?(): Record<string, unknown> }

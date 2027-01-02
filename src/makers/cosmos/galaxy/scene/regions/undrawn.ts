@@ -1,5 +1,5 @@
-import { clusterQ } from '../../physics/nebular/front';
-import { leakedPhotons, regionPhotons } from '../../physics/nebular/leaks';
+import { clusterQ } from '../../physics/nebular/regions/front';
+import { leakedPhotons, regionPhotons } from '../../physics/nebular/regions/leaks';
 import { CLUSTER_MAX, CLUSTER_MIN, HII_MIN_Q } from './birth';
 
 export const undrawnShares = (() => {

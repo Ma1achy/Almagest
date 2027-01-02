@@ -3,7 +3,7 @@ import { animalsOf } from '../../../makers/life/alien/species/animals';
 import { drop } from '../../../makers/life/alien/habitats/land.ts';
 import { placedScene } from '../../../makers/life/alien/sites/placement';
 import { bodyWarmth } from '../../../makers/life/alien/species/warm';
-import { madeCell } from '../../../engine/run/things/made-land';
+import { madeCell } from '../../../engine/run/things/ground/made';
 import { placedCasts } from '../../../engine/simulate/life/fauna/cast-placed';
 import { after, animalKind, sizeTurn } from '../../../engine/simulate/life/fauna/kind';
 

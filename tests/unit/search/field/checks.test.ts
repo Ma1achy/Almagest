@@ -1,19 +1,19 @@
 import { woodland } from './woodland';
 import { expect, it } from 'vitest';
-import { CELLS, direction, nodeAt } from '../../../../src/core/math/geometry/cube';
+import { CELLS, direction, nodeAt, texelM } from '../../../../src/core/math/geometry/cube';
 import type { Vec3 } from '../../../../src/core/physics/frames/coordinates';
-import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/causes';
+import { causeLevel } from '../../../../src/makers/land/planet-sites/living/ground/slope-warmth';
 import type { Field, FieldValue } from '../../../../src/search/field';
 import { fields, readField } from '../../../../src/search/fields';
 import { fieldSite, type FieldPoint } from '../../../../src/search/field/site';
 import { mpcOf } from '../../../../src/universe/catalogue/index';
 
-const KNOWN: string[] = [
-  'ground.slope: face edge',
-];
+const KNOWN: string[] = [];
 
 // source: a step across a border far below the finest texel of ground
 const HAIR = 1e-9;
+// source: ESTIMATE, the next level adds the waves shorter than its texel, not a tenth as high as a texel is wide
+const DETAIL = 0.1;
 const BOUNDED = new Set(['share', 'surface share', 'cover', 'index', 'weight']);
 const LEAST: Record<string, number> = { K: 0, '°C': -273.15, kg: 0, 'kg/m³': 0, Pa: 0 };
 const EITHER_WAY = new Set(['planet.flows', 'planet.weatherPressureAnomaly']);
@@ -26,14 +26,14 @@ function points(host: ReturnType<typeof woodland>) {
   const v = nodeAt(level, (side - cell) * CELLS + CELLS / 4);
   const node = direction(face, nodeAt(level, cell * CELLS + CELLS / 2), v);
   const border = 2 * cell / side - 1;
-  const across = (dir: (off: number) => Vec3) => [dir(-HAIR), dir(HAIR)] as const;
-  const seams = { 'patch border': across(off => direction(face, border + off, v)), 'face edge': across(off => direction(0, 1 + off, .31)) };
+  const seams = { 'patch border': (off: number) => direction(face, border + off, v), 'face edge': (off: number) => direction(0, 1 + off, .31) };
+  const edges = Object.values(seams).flatMap(direction => [direction(-HAIR), direction(HAIR)]);
   const by: Partial<Record<Field['shape'], FieldPoint[]>> = {
     web: [0, 1, 2].map(i => ({ webMpc: [mpc[0] + i * 1.7, mpc[1] - i, mpc[2] + .3 * i] })),
     disc: [1, 2, 3].map(i => ({ discKpc: [radiusKpc * i, .4 * i, .02 * i] })),
     space: [.5, 1, 2].map(k => ({ systemM: at.map(x => x * k) as Vec3 })),
-    globe: [node, ...Object.values(seams).flat()].map(dir => ({ dir })),
-    ground: [node, ...Object.values(seams).flat()].map(dir => ({ dir, groundLevel: level })),
+    globe: [node, ...edges].map(dir => ({ dir })),
+    ground: [node, ...edges].map(dir => ({ dir, groundLevel: level })),
   };
   return { by, seams, node, level };
 }
@@ -80,9 +80,14 @@ it('reads every field finite, inside its range, the same in any order and withou
     const at = (dir: Vec3, groundLevel = level) => read(first, field, { dir, ...field.shape === 'ground' && { groundLevel } });
     const values = forward.get(field.id)!.filter((v): v is number => typeof v === 'number');
     const slack = 1e-4 * Math.max(1e-12, ...values.map(Math.abs));
-    const differ = (a: FieldValue | null, b: FieldValue | null) => typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) > slack : a !== b;
-    for (const [name, [a, b]] of Object.entries(seams)) if (differ(at(a), at(b))) failed.add(`${field.id}: ${name}`);
-    if (field.shape === 'ground' && differ(at(node), at(node, level + 1))) failed.add(`${field.id}: level join`);
+    const differ = (a: FieldValue | null, b: FieldValue | null, detail = 0) => typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) > slack + detail : a !== b;
+    for (const [name, dir] of Object.entries(seams)) {
+      const [a, insideA, insideB, b] = [-HAIR, -HAIR / 2, HAIR / 2, HAIR].map(off => at(dir(off)));
+      // source: linear extrapolation of each side to the shared direction, for a steep place is no jump
+      const [left, right] = [[a, insideA], [b, insideB]].map(([far, near]) => typeof far === 'number' && typeof near === 'number' ? 2 * near - far : near!);
+      if (differ(left!, right!)) failed.add(`${field.id}: ${name}`);
+    }
+    if (field.shape === 'ground' && differ(at(node), at(node, level + 1), field.unit === 'm' ? DETAIL * texelM(first.body()!.radius, level) : 0)) failed.add(`${field.id}: level join`);
   }
   console.log(`${sampled.length} fields sampled, ${valued} with a value at these points\n` + [...failed].sort().join('\n'));
   expect(valued).toBeGreaterThan(300);

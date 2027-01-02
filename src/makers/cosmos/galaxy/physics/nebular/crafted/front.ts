@@ -1,6 +1,6 @@
 // source: Henney+2005 [R], photoevaporating skin thickness 0.12 of the piece radius.
-import { octDecode, octEncode, octWrap } from '../octa';
-import { C_II, MYR_S, shellVolume, type FrontMap } from '../front';
+import { octDecode, octEncode, octWrap } from '../regions/octa';
+import { C_II, MYR_S, shellVolume, type FrontMap } from '../regions/front';
 import { PC_CM } from '../../gas/light/ionisation';
 import { craftDensity, type CraftedGas, type CraftSample, type TileRead } from './index';
 

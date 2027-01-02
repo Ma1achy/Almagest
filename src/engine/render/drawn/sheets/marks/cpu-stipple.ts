@@ -26,7 +26,8 @@ import { classCapacity, compact } from './scan';
 import { runStipple } from './stipple-kernel';
 import { runVectors, vectorInputs, type VectorOut } from './vector-kernel';
 import { warpCaps, warpInstances, warpRibbons, type TideData } from './tide-kernel';
-import { hatchRows, vectorView, type VectorView } from './vectors';
+import { hatchRows } from './hatch-rows';
+import { vectorView, type VectorView } from './vectors';
 import { usedDrawings } from '../used';
 import { CpuLens, type CpuLensView } from '../lens/cpu';
 

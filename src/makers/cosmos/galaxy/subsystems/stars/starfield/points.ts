@@ -1,8 +1,11 @@
 import { type TreeCell } from '../../../../../../universe/web/octree';
 import { starCells } from '../star-cells';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word, packHalf2x16AsU32 } from '../../../types';
+import { STELLAR_POINT_FLOATS, Word, packHalf2x16AsU32 } from '../../../types';
 import { smoothstep01 } from '../../galaxy-field';
-import { invSoftplusF32, SplatBufferWriter } from '../../writer';
+import { invSoftplusF32, StellarPointWriter } from '../../writer';
+
+export const pointLum1e6LsunR = (logAmp: number) => logAmp > 20 ? logAmp : Math.log1p(Math.exp(logAmp));
+export const lightOf = (logAmp: number) => logAmp <= -22 ? 0 : pointLum1e6LsunR(logAmp);
 
 export const EMPTY_CELL_F32 = new Float32Array(0);
 
@@ -12,9 +15,9 @@ export function stellarAgeLogYears(ageLogYears: number, elapsedMyr: number): num
   return years > 0 ? Math.log10(years) : undefined;
 }
 
-export function writePoint(writer: SplatBufferWriter, x: number, y: number, z: number,
+export function writePoint(writer: StellarPointWriter, x: number, y: number, z: number,
   lum: number, age: number, logZ: number, scale: number, meta: number, seed: number) {
-  const j = writer.count++ * RADIATIVE_SPLAT_3D_FLOATS;
+  const j = writer.count++ * STELLAR_POINT_FLOATS;
   writer.buf[j + Word.pos] = x;
   writer.buf[j + Word.pos + 1] = y;
   writer.buf[j + Word.pos + 2] = z;
@@ -28,24 +31,23 @@ export function writePoint(writer: SplatBufferWriter, x: number, y: number, z: n
 
 export function compactStars(
   records: Float32Array, weights: Float32Array, owners: Int32Array | undefined,
-  outSplats: Float32Array, outWeights: Float32Array, outSourceAnchors: Int32Array | undefined,
+  outPoints: Float32Array, outWeights: Float32Array, outSourceAnchors: Int32Array | undefined,
   weightStartIdx: number, written: number, maxDynamicSlots: number, view: ReturnType<typeof starCells>,
   spans: { end: number; cell: TreeCell }[],
 ) {
-  const stride = RADIATIVE_SPLAT_3D_FLOATS;
+  const stride = STELLAR_POINT_FLOATS;
   const { eye: [eyeX, eyeY, eyeZ], nearClip } = view;
   const scores = new Float64Array(written);
   for (let i = 0; i < written; i++) {
     const o = i * stride;
-    const a = records[o + Word.log_amp]!;
-    if (a <= -22) continue;
+    const lum = lightOf(records[o + Word.log_amp]!);
+    if (!lum) continue;
     const dx = records[o]! - eyeX, dy = records[o+1]! - eyeY, dz = records[o+2]! - eyeZ;
-    const lum = a > 20 ? a : Math.log1p(Math.exp(a));
     scores[i] = weights[weightStartIdx+i]! * lum / Math.max(nearClip*nearClip, dx*dx + dy*dy + dz*dz);
   }
   const floor = scores.slice().sort()[written - maxDynamicSlots - 1]!;
   const src = new Uint32Array(records.buffer, records.byteOffset, records.length);
-  const dst = new Uint32Array(outSplats.buffer, outSplats.byteOffset, outSplats.length);
+  const dst = new Uint32Array(outPoints.buffer, outPoints.byteOffset, outPoints.length);
   let n = 0;
   let span = 0;
   for (let i = 0; i < written; i++) {

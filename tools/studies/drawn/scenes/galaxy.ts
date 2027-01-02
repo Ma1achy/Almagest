@@ -1,4 +1,4 @@
-import { defaultParams, generateProceduralSplats, PRESETS } from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { defaultParams, makeGalaxyPopulation, PRESETS } from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { barTipRadius, evalSpiralKinematics, evalSpiralPotentialResponse, evalYoungMidplaneZ, spiralArmAngleAtR } from '../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { youngGroups } from '../../../../src/makers/cosmos/galaxy/physics/stars/young';
 import { Word, metaArchetype, metaComponent } from '../../../../src/makers/cosmos/galaxy/types';
@@ -18,7 +18,7 @@ export type { Anchors };
 export interface Galaxy { anchors: Anchors; sky: Points; chi: number; rTip: number; bar: number; barTurn: number; dustPhase(r: number): number; tau(x: number, y: number): number; dustZ(x: number, y: number): number; arm(k: number, r: number): number; arms: number; rEnd: number[] }
 
 export function galaxy(preset: string, seed: number, n: number, order: 'woven' | 'even' | 'chance' = 'even', over: object = {}): Galaxy {
-  const p = defaultParams({ ...(PRESETS as any)[preset], seed, ...over }), g = generateProceduralSplats(p), ctx = g.structureCtx, gas = ctx.gas, P = points(p, g, n, seed), rank = order === 'chance' ? Float32Array.from(P.id, i => unit(i, 77)) : order === 'woven' ? wovenOrder(P.x, P.y, 5, seed) : new Float32Array(P.n);
+  const p = defaultParams({ ...(PRESETS as any)[preset], seed, ...over }), g = makeGalaxyPopulation(p), ctx = g.structureCtx, gas = ctx.gas, P = points(p, g, n, seed), rank = order === 'chance' ? Float32Array.from(P.id, i => unit(i, 77)) : order === 'woven' ? wovenOrder(P.x, P.y, 5, seed) : new Float32Array(P.n);
   if (order === 'even') rank.set(evenOrder(P.x, P.y, reachOf(P.x, P.y, 5, 400), seed));
   return { anchors: { ...P, rank }, sky: points(p, g, 3 * n, seed + 1000), arms: p.arms, chi: ctx.winding, rTip: p.bar > .3 ? barTipRadius(ctx) : .22, rEnd: ctx.arms.map(a => a.rMax), bar: p.bar > .3 ? p.barLen : 0, barTurn: p.barAngleDeg * Math.PI / 180, dustPhase: (r: number) => evalSpiralKinematics(ctx, r).dustPhaseRad,
     tau: (x, y) => gas ? gas.tauFaceOn(Math.max(Math.hypot(x, y), .05), Math.atan2(y, x)) : 0,

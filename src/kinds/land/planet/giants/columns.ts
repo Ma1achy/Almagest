@@ -1,12 +1,16 @@
 // source: cloud/ringed-giants columns.py, globe.py (light)
+import { readHead } from '../../../../core/memory/headed';
+import { broken } from '../../../../core/result';
 import { LAM } from '../../../../engine/simulate/light/visible-bands';
 
 export const PHASES = [0, 6, 16, 30, 48, 66, 84, 102, 120, 135, 150, 162, 171, 177, 180] as const, ACROSS = 80, DOWN = 32, PLACES = ACROSS * DOWN;
 interface Part { rank: number; depths: number; dyes: number; at: number; left: number[]; right: number[] }
 export type Columns = Record<string, { rank: number; depths: number; dyes: number;   left: Float32Array;   right: Float32Array }>;
 export function readColumns(file: ArrayBuffer): Columns {
-  const n = new Uint32Array(file, 0, 1)[0]!, head = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, n))) as Record<string, Part>, data = new Int16Array(file, 4 + n);
-  return Object.fromEntries(Object.entries(head).map(([k, p]) => {
+  const headed = readHead(file);
+  if (!headed.ok) broken('The weather columns of a giant begin with their table');
+  const { head, dataAt } = headed.value, data = new Int16Array(file, dataAt);
+  return Object.fromEntries(Object.entries(head as Record<string, Part>).map(([k, p]) => {
     const rows = LAM.length * p.depths * p.dyes, r = p.rank, A = PHASES.length, left = new Float32Array(A * rows * r), right = new Float32Array(A * r * PLACES); let at = p.at;
     for (let a = 0; a < A; a++) {
       for (let i = 0; i < rows * r; i++) left[a * rows * r + i] = data[at++]! / 32767 * p.left[a * r + i % r]!;
@@ -54,4 +58,3 @@ export function seen(tiles: (phase: number, column: number) => Float32Array, c: 
   return o;
 }
 
-export const TILES = 24, LIGHT = [TILES * ACROSS, PHASES.length * DOWN] as const;

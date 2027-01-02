@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { findScenario } from '../../../../../helpers/presets';
-import { generateProceduralSplats } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { PRESETS } from '../../../../../helpers/presets';
 import { evalYoungMidplaneZ } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/disc/warp';
 import { verticalAt } from '../../../../../../../src/makers/cosmos/galaxy/physics/gas/flow/vertical';
 import { gasMaps } from '../dust/gas/grid/maps';
 import { starLayers, starLayerFace, layerReach, youngHeight, LAYER_MAP } from '../../../../../../../src/makers/cosmos/galaxy/physics/stellar/layers';
 
-const mw = generateProceduralSplats(findScenario('milky_way')!.params as never).structureCtx;
-const spiral = generateProceduralSplats(PRESETS.spiral as never).structureCtx;
+const mw = makeGalaxyPopulation(findScenario('milky_way')!.params as never).structureCtx;
+const spiral = makeGalaxyPopulation(PRESETS.spiral as never).structureCtx;
 
 describe('stars under 1 Gyr stand in the gas they were born from', () => {
   it('has the molecular layer\'s height at every radius', () => {

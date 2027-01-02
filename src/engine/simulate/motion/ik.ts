@@ -230,7 +230,7 @@ export function solveChainIk(
       const polePerp = vSub(poleWorldDir, vScale(chordDir, vDot(poleWorldDir, chordDir)));
       const poleUnit = vLen(polePerp) > 1e-6 ? vUnit(polePerp) : ([1, 0, 0] as Vec3);
       const slackShare = 1 - smoothStep(0.68 * (maxTwoM + l3), 0.94 * (maxTwoM + l3), chordLen);
-      const hockTilt = (0.24 + 0.22 * restBiasRad) * slackShare;
+      const hockTilt = (0.14 + 0.18 * restBiasRad) * slackShare;
       let footDirWorld = vUnit(vAdd(chordDir, vScale(poleUnit, hockTilt)), chordDir);
       let ankleTargetM = vSub(targetWorldPosM, vScale(footDirWorld, l3));
       if (vLen(vSub(ankleTargetM, rootWorldPosM)) > 0.996 * maxTwoM) {
@@ -319,6 +319,7 @@ export function solveLookChain(
   parentWorldRot: Quat,
   targetWorldPosM: Vec3 | undefined,
   idleAnglesRad: readonly [yawRad: number, pitchRad: number],
+  baseShare = 0,
 ): LookSolution {
   let [yawRad, pitchRad] = idleAnglesRad;
   if (targetWorldPosM) {
@@ -327,16 +328,39 @@ export function solveLookChain(
     pitchRad = -datan2(towards[2], vLen([towards[0], towards[1], 0]));
   }
   const count = jointIndices.length;
-  const weights = jointIndices.map((_, i) => 0.6 + (0.8 * (i + 1)) / count);
-  const whole = weights.reduce((s, w) => s + w, 0);
-  let turnedYaw = 0, turnedPitch = 0;
-  const localRotations = jointIndices.map((joint, i) => {
-    const { min, max } = body.joints[joint]!.record.limitsRad;
-    const yaw = clamp((yawRad * weights[i]!) / whole, min[2], max[2]);
-    const pitch = clamp((pitchRad * weights[i]!) / whole, min[1], max[1]);
-    turnedYaw += yaw;
-    turnedPitch += pitch;
-    return clampRotationToLimits(qEulerZyx(yaw, pitch, 0), body.joints[joint]!.record.limitsRad);
+  const weights = jointIndices.map((_, i) => {
+    const tipHeavy = 0.6 + (0.8 * (i + 1)) / count;
+    const baseHeavy = 1.4 - (0.8 * i) / Math.max(1, count - 1);
+    return tipHeavy + (baseHeavy - tipHeavy) * clamp(baseShare, 0, 1);
   });
+  const whole = weights.reduce((s, w) => s + w, 0);
+  const yaws = jointIndices.map((joint, i) => {
+    const { min, max } = body.joints[joint]!.record.limitsRad;
+    return clamp((yawRad * weights[i]!) / whole, min[2], max[2]);
+  });
+  const pitches = jointIndices.map((joint, i) => {
+    const { min, max } = body.joints[joint]!.record.limitsRad;
+    return clamp((pitchRad * weights[i]!) / whole, min[1], max[1]);
+  });
+  let remYaw = yawRad - yaws.reduce((s, v) => s + v, 0);
+  let remPitch = pitchRad - pitches.reduce((s, v) => s + v, 0);
+  for (let i = 0; i < count; i++) {
+    const { min, max } = body.joints[jointIndices[i]!]!.record.limitsRad;
+    if (Math.abs(remYaw) > 1e-5) {
+      const nextY = clamp(yaws[i]! + remYaw, min[2], max[2]);
+      remYaw -= nextY - yaws[i]!;
+      yaws[i] = nextY;
+    }
+    if (Math.abs(remPitch) > 1e-5) {
+      const nextP = clamp(pitches[i]! + remPitch, min[1], max[1]);
+      remPitch -= nextP - pitches[i]!;
+      pitches[i] = nextP;
+    }
+  }
+  const turnedYaw = yaws.reduce((s, v) => s + v, 0);
+  const turnedPitch = pitches.reduce((s, v) => s + v, 0);
+  const localRotations = jointIndices.map((joint, i) =>
+    clampRotationToLimits(qEulerZyx(yaws[i]!, pitches[i]!, 0), body.joints[joint]!.record.limitsRad),
+  );
   return { localRotations, offRad: vLen([yawRad - turnedYaw, pitchRad - turnedPitch, 0]) };
 }

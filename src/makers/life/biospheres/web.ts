@@ -6,7 +6,7 @@ import type { EraList, RegionKind } from './era-list';
 import { bodyOfOneGram, buriedShare, isTall, NO_MATTER, plus, uptakeOf, type Matter } from './habitat/matter';
 import { inRealm, livesIn, MEDIA, skillOf, uses, type Realm } from './habitat/media';
 import { evaluateNeeds, homeRealm, localVariation, wetFaceOf, type LocalVariant, type NeedEvaluation } from './habitat/niche';
-import type { LifeStage, Role, SpeciesRecord } from './record';
+import { withinTolerance, type LifeStage, type Role, type SpeciesRecord } from './record';
 import { dayPhaseAt, seasonAt, worldLeafColour, type LifeWorld } from './habitat/world';
 
 const J_PER_GC = 40_000;
@@ -38,6 +38,7 @@ export interface MatterYear {
   readonly fixed: Matter;
   readonly given: Matter;
   readonly buried: Matter;
+  readonly buriedByRealm: Readonly<Record<Realm, Matter>>;
   readonly left: Matter;
   readonly carriedToLand: Matter;
   readonly carriedToWater: Matter;
@@ -64,7 +65,7 @@ export interface PlaceWeb {
 // source: PRIOR, most that each age of life makes of what light and rain allow
 const STAGE_SHARE: Readonly<Record<LifeStage, number>> = { lifeless: 0, slime: 0.16, reef: 0.45, forest: 0.85, complex: 1 };
 
-function productionGM2Yr(face: PlaceConditions, stage: LifeStage): number {
+export function productionGM2Yr(face: PlaceConditions, stage: LifeStage): number {
   if (face.depthM > 0) {
     // source: Field and others 1998, some 140 g C a year on each m2 of open sea and 300 to 500 over shelves
     const lit = 1.15 * face.lightShare * (0.35 + 0.85 * Math.exp(-face.depthM / 150)) * smooth(-4, 8, face.meanWarmthC);
@@ -125,7 +126,7 @@ const fieldW = (node: Node): number => {
 
 interface WebAsk { readonly world: LifeWorld; readonly list: EraList; readonly barriers: BarrierGraph; readonly place: Place; readonly without?: ReadonlySet<string>; readonly with?: ReadonlySet<string>; readonly cleared?: boolean }
 
-function nodesHere({ world, list, place, without, with: brought, cleared }: WebAsk, region: RegionInfo | undefined, sea: RegionInfo | undefined) {
+function crownNodes({ world, list, place, without, with: brought, cleared }: WebAsk, region: RegionInfo | undefined, sea: RegionInfo | undefined) {
   const kinds: RegionKind[] = [...region ? list.ofRegion(region) : [], ...sea ? list.ofRegion(sea) : []], here = new Set(kinds.map(k => k.species.id));
   for (const id of brought ?? []) { const species = here.has(id) ? undefined : list.find(id); if (species) kinds.push({ species, reachScore: 1, reason: 'Brought here' }); }
   const nodeOf = ({ species, reachScore }: RegionKind, light?: number): Node[] => {
@@ -138,8 +139,29 @@ function nodesHere({ world, list, place, without, with: brought, cleared }: WebA
   const top = crowns.reduce((most, n) => Math.max(most, n.needs.fit), 0), crownShare = dry ? sat(0.94 * top * smooth(0.05, 0.35, dry.wetness) * smooth(0.03, 0.25, dry.soilShare)) : 0;
   const heightM = crowns.reduce((most, n) => Math.max(most, n.record.body.heightM.value * n.variant.heightScale), 0) * (0.55 + 0.45 * crownShare);
   const lai = crowns.length ? crowns.reduce((a, n) => a + n.record.body.lai.value, 0) / crowns.length * crownShare : 0, understoryLight = (dry?.lightShare ?? 0) * Math.exp(-0.48 * lai);
-  const rest = kinds.filter(k => !isTall(k.species)).flatMap(k => nodeOf(k, k.species.role === 'producer' || k.species.role === 'decomposer' ? understoryLight : undefined));
-  return { nodes: [...crowns, ...rest].sort((a, b) => a.record.id < b.record.id ? -1 : 1), cover: { share: crownShare, heightM, understoryLight }, looked: kinds.length };
+  return { kinds, nodeOf, crowns, cover: { share: crownShare, heightM, understoryLight } };
+}
+
+function nodesHere(ask: WebAsk, region: RegionInfo | undefined, sea: RegionInfo | undefined) {
+  const { kinds, nodeOf, crowns, cover } = crownNodes(ask, region, sea);
+  const rest = kinds.filter(k => !isTall(k.species)).flatMap(k => nodeOf(k, k.species.role === 'producer' || k.species.role === 'decomposer' ? cover.understoryLight : undefined));
+  return { nodes: [...crowns, ...rest].sort((a, b) => a.record.id < b.record.id ? -1 : 1), cover, looked: kinds.length };
+}
+
+export function needsWetForCover({ list, without, with: brought, cleared }: Omit<WebAsk, 'place'>, region: RegionInfo | undefined, elevationM: number): boolean {
+  if (cleared) return false;
+  const kinds: RegionKind[] = region ? [...list.ofRegion(region)] : [];
+  const here = new Set(kinds.map(k => k.species.id));
+  for (const id of brought ?? []) { const species = here.has(id) ? undefined : list.find(id); if (species) kinds.push({ species, reachScore: 1, reason: 'Brought here' }); }
+  return kinds.some(({ species }) => isTall(species) && !without?.has(species.id) && uses(species.media, 'water') && withinTolerance(species.needs.depthM, elevationM) > 0);
+}
+
+export function coverAtPlace(ask: WebAsk): PlaceWeb['cover'] {
+  const { world, barriers, place } = ask;
+  const region = place.dry ? barriers.regionAt(place.dir, false) : undefined;
+  const seaRegion = place.wet || place.fresh ? barriers.regionAt(place.dir, true) : undefined;
+  const { cover } = crownNodes(ask, region, seaRegion);
+  return { ...cover, leafColour: worldLeafColour(world.starTempK) };
 }
 
 const POOLS = [{ realm: 'dry', of: 'litter' }, { realm: 'dry', of: 'bodies' }, { realm: 'wet', of: 'litter' }, { realm: 'wet', of: 'bodies' }] as const;
@@ -212,7 +234,11 @@ export function solvePlaceWeb(ask: WebAsk): PlaceWeb {
     if (moved < 1e-13) break;
   }
 
-  const buried = POOLS.reduce((a, _, k) => plus(a, dead[k]!, stays[k]! * buries[k]!), NO_MATTER), leftOver = POOLS.reduce((a, _, k) => breaksAll[k]! > 0 ? a : plus(a, dead[k]!, stays[k]!), NO_MATTER);
+  const buriedByRealm: Record<Realm, Matter> = { dry: NO_MATTER, wet: NO_MATTER };
+  for (const [k, { realm }] of POOLS.entries()) {
+    buriedByRealm[realm] = plus(buriedByRealm[realm], dead[k]!, stays[k]! * buries[k]!);
+  }
+  const leftOver = POOLS.reduce((a, _, k) => breaksAll[k]! > 0 ? a : plus(a, dead[k]!, stays[k]!), NO_MATTER);
   const carried = (to: Realm) => nodes.reduce((a, node, j) => {
     const from: Realm = to === 'dry' ? 'wet' : 'dry';
     if (node.record.role === 'producer' || node.record.role === 'decomposer') return a;
@@ -251,7 +277,7 @@ export function solvePlaceWeb(ask: WebAsk): PlaceWeb {
     address: world.address, moment: place.date, ageGyr: list.ageGyr, stage: list.stage, place, region, seaRegion, species: species.sort((a, b) => b.densityPerKm2 - a.densityPerKm2 || (a.record.id < b.record.id ? -1 : 1)), meals,
     energyWm2: { producer: energy('producer'), eater: energy('eater'), hunter: energy('hunter'), decomposer: energy('decomposer') },
     relations: relationsOf(species, meals, cover.share),
-    matter: { fixed: nodes.reduce((a, _, i) => plus(a, bodies[i]!, fixed[i]!), NO_MATTER), given: given.reduce((a, g) => plus(a, g), NO_MATTER), buried, left: leftOver, carriedToLand: carried('dry'), carriedToWater: carried('wet') },
+    matter: { fixed: nodes.reduce((a, _, i) => plus(a, bodies[i]!, fixed[i]!), NO_MATTER), given: given.reduce((a, g) => plus(a, g), NO_MATTER), buried: plus(buriedByRealm.dry, buriedByRealm.wet), buriedByRealm, left: leftOver, carriedToLand: carried('dry'), carriedToWater: carried('wet') },
     richness: { total: species.length, producer: count('producer'), eater: count('eater'), hunter: count('hunter'), decomposer: count('decomposer') },
     cover: { ...cover, leafColour: worldLeafColour(world.starTempK) }, costOps,
   };

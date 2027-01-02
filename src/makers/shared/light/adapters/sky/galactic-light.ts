@@ -1,25 +1,35 @@
 import { BoundedMap } from '../../../../../core/memory/cache';
-import { NU_MAX, NU_MIN, type Basis } from '../../../../../core/physics/light/spectrum/domain';
+import { NU_MAX, NU_MIN, nuOfUm, type Basis } from '../../../../../core/physics/light/spectrum/domain';
 import { MILKY_WAY } from '../../../../cosmos/galaxy/catalogue/milky-way';
 import { findScenario } from '../../../../cosmos/galaxy/presets/index';
 import { broken } from '../../../../../core/result';
 import { defaultParams } from '../../../../cosmos/galaxy/presets/procedural/index';
 import { lightFor } from '../../../../cosmos/galaxy/physics/galaxy-model';
 import type { ProceduralGalaxyParams } from '../../../../cosmos/galaxy/types';
-import { COMPONENTS, bandPower, galaxySpectrum, type Component, type GalaxySpectrum } from '../../../../cosmos/galaxy/physics/spectrum/galaxy';
+import { COMPONENTS, LINE_NUS, bandPower, galaxySpectrum, type Component, type GalaxySpectrum } from '../../../../cosmos/galaxy/physics/spectrum/galaxy';
 import { WATTS_PER_ERG_S, type SpectralBand } from '../../../../../core/physics/light/spectrum/bands';
 import type { DirectionClass } from '../../faults';
 import { type EmissionPart } from '../../reading';
 import type { WebRegionRecord } from '../../records';
 
 const GALAXY_GRID_N = 192;
-const GALAXY_NUS: number[] = Array.from({ length: GALAXY_GRID_N }, (_, i) => {
-  if (i === 0) return NU_MIN;
-  if (i === GALAXY_GRID_N - 1) return NU_MAX;
-  return NU_MIN * Math.exp((i / (GALAXY_GRID_N - 1)) * Math.log(NU_MAX / NU_MIN));
-});
+const SEEN_HZ = [nuOfUm(5), nuOfUm(0.0913)] as const;
+const SEEN_STEP_LN = 0.02;
+const spread = (from: number, to: number, count: number) => Array.from({ length: count }, (_, i) => i === count - 1 ? to : from * Math.exp((i / (count - 1)) * Math.log(to / from)));
+// source: FSPS spectra keep the 4000 A break and the colour of each age only where they are sampled finer than a filter is wide
+const SEEN_NUS: readonly number[] = [...spread(...SEEN_HZ, Math.ceil(Math.log(SEEN_HZ[1] / SEEN_HZ[0]) / SEEN_STEP_LN) + 1), ...LINE_NUS.filter(nu => nu > SEEN_HZ[0] && nu < SEEN_HZ[1])].sort((a, b) => a - b);
+const GALAXY_NUS: number[] = [
+  ...spread(NU_MIN, NU_MAX, GALAXY_GRID_N).filter(nu => nu < SEEN_HZ[0] || nu > SEEN_HZ[1]),
+  ...SEEN_NUS, ...LINE_NUS.filter(nu => nu < SEEN_HZ[0] || nu > SEEN_HZ[1]),
+].sort((a, b) => a - b);
 
-const SPECTRUM_CACHE = new BoundedMap<string, GalaxySpectrum>(24);
+const SPECTRUM_CACHE = new BoundedMap<string, GalaxySpectrum>(128);
+
+const seenKey = (params: ProceduralGalaxyParams) => JSON.stringify(params) + '/seen';
+
+export const makeSeenSpectrum = (params: ProceduralGalaxyParams): GalaxySpectrum => galaxySpectrum(params, [...SEEN_NUS]);
+export const spectrumHeld = (params: ProceduralGalaxyParams): boolean => SPECTRUM_CACHE.has(seenKey(params));
+export const keepSpectrum = (params: ProceduralGalaxyParams, spectrum: GalaxySpectrum): void => { SPECTRUM_CACHE.set(seenKey(params), spectrum); };
 
 export function defaultMilkyWayParams(): ProceduralGalaxyParams {
   const scenario = findScenario('milky_way');
@@ -46,8 +56,9 @@ function synthesizeGalaxyParams(r: WebRegionRecord): ProceduralGalaxyParams {
   return base;
 }
 
-function cachedGalaxySpectrum(key: string, params: ProceduralGalaxyParams): GalaxySpectrum {
-  return SPECTRUM_CACHE.getOrMake(key, () => galaxySpectrum(params, GALAXY_NUS));
+function spectrumFor(params: ProceduralGalaxyParams, { nuLoHz, nuHiHz }: SpectralBand): GalaxySpectrum {
+  if (nuLoHz >= SEEN_HZ[0] && nuHiHz <= SEEN_HZ[1]) return SPECTRUM_CACHE.getOrMake(seenKey(params), () => makeSeenSpectrum(params));
+  return SPECTRUM_CACHE.getOrMake(JSON.stringify(params), () => galaxySpectrum(params, GALAXY_NUS));
 }
 
 const COMPONENT_META: Readonly<
@@ -75,11 +86,11 @@ const COMPONENT_META: Readonly<
     source: 'Planck 2015 XXV (spectrum/sources.ts)',
   },
   ionised: {
-    label: 'Diffuse and H II ionised gas free-free',
-    mechanism: 'Photoionised 8000 K gas thermal bremsstrahlung',
+    label: 'Diffuse and H II ionised gas',
+    mechanism: 'Lines and continuum of photoionised gas, free-free light of 8000 K gas',
     direction: 'disc',
     basis: 'theory',
-    source: 'van Hoof et al. 2014 (spectrum/freefree.ts)',
+    source: 'van Hoof et al. 2014 (spectrum/freefree.ts); Byler et al. 2017',
   },
   hot: {
     label: 'Hot coronal X-ray halo gas',
@@ -127,7 +138,7 @@ const COMPONENT_META: Readonly<
 
 export function addGalaxyLight(r: WebRegionRecord, band: SpectralBand, parts: EmissionPart[]) {
   const params = synthesizeGalaxyParams(r);
-  const gs = cachedGalaxySpectrum(JSON.stringify(params), params);
+  const gs = spectrumFor(params, band);
 
   for (const comp of COMPONENTS) {
     const ergS = bandPower(gs, [comp], band.nuLoHz, band.nuHiHz, 'power');

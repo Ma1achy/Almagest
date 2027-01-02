@@ -1,7 +1,8 @@
 import { DEG, SUNLIGHT, blackBody, clamp, dex, kelvinOf, ofMagnitude, type Spectrum } from './light';
-import { airMass, transmission, usualSeeing } from './sky/air';
+import { airMass } from '../core/physics/light/gas/air-mass';
+import { transmission, usualSeeing } from './sky/air';
 import { answer, darkRate, pixelArcsec, type Gear } from './gear';
-import { electrons, gainOf, pixelSr, type Exposure } from './measure';
+import { electrons, fullScaleE, gainOf, pixelSr, readVarianceE2, type Exposure } from './measure';
 import { FINE, spreadOf, type Spread } from './spread';
 import { Chance, seedOf } from './chance';
 import { fromHorizontal, sidereal, toHorizontal, type Equatorial, type Horizontal, type Place } from './sky/ephemeris';
@@ -135,7 +136,7 @@ export function gather(v: View): Gathered {
 }
 export function expose(v: View): Raw {
   const got = gather(v), { rate, width: w, height: h } = got, crop = { x: got.x0, y: got.y0 }, { gear: g, exposure: e } = v, s = g.sensor;
-  const gain = gainOf(g, e), dark = darkRate(s, v.airC ?? 10), top = Math.min(gain.fullE, (2 ** s.bits - 1 - s.offset) * gain.ePerStep), steps = new Float32Array(w * h), seed = v.seed ?? 1, uneven = s.uneven ?? 0, most = 2 ** s.bits - 1;
+  const gain = gainOf(g, e), dark = darkRate(s, v.airC ?? 10), top = fullScaleE(g, gain), steps = new Float32Array(w * h), seed = v.seed ?? 1, uneven = s.uneven ?? 0, most = 2 ** s.bits - 1;
   let full = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const X = x + crop.x, Y = y + crop.y, key = seedOf(seed, X, Y), fixed = 1 + uneven * new Chance(seedOf(77, X, Y)).normal(), due = (rate[y * w + x]! * falloff(g, X, Y) * fixed + dark) * e.seconds;
@@ -146,7 +147,7 @@ export function expose(v: View): Raw {
       sum += clamp(Math.floor((n + gain.readE * c.normal()) / gain.ePerStep + s.offset + .5), 0, most) / Math.min(e.count, 64);
     } else {
       const c = new Chance(key);
-      sum = (c.poisson(due * e.count) / e.count + Math.sqrt((gain.readE ** 2 + gain.ePerStep ** 2 / 12) / e.count) * c.normal()) / gain.ePerStep + s.offset;
+      sum = (c.poisson(due * e.count) / e.count + Math.sqrt(readVarianceE2(gain) / e.count) * c.normal()) / gain.ePerStep + s.offset;
     }
     steps[y * w + x] = sum;
   }

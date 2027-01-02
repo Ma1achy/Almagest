@@ -3,10 +3,8 @@ import { barShare } from '../../../physics/stellar/bar';
 import { historyOf, stellarML as measuredML, discAge as measuredAge, youngParts } from '../../../physics/galaxy-model';
 import { stellarLight } from '../../../scene/stellar/populations';
 import { smoothstep01, type GalaxyStructureContext } from '../../galaxy-field';
-import type { SplatBufferWriter } from '../../writer';
 
 export function stellarPlan(
-  writer: SplatBufferWriter,
   ctx: GalaxyStructureContext,
   nBudget: number,
   totalStellarLum1e6LsunR: number,
@@ -77,79 +75,23 @@ export function stellarPlan(
     : unassigned - parts![1]!.ml * light.ob - parts![0]!.ml * light.hii;
   const discMass = (diffuseMass - stellarML(10, 0) * light.gc) / light.diffuse
     - wHalo * stellarML(10, 0) - (available - hostShare) * light.discML;
-
-  let nBulge = 0;
-  let nHalo = 0;
-  let nBarMax = 0;
-  let nRingMax = 0;
   let nDisc = 0;
-  let nCollMax = 0;
-  let nPolarMax = 0;
-  let nJetMax = 0;
-  let nShellMax = 0;
-  let nStreamMax = 0;
-  let nTailMax = 0;
-  let nDwarfPerSat = 0;
-  let nCompMax = 0;
-
-  if (exactBudgetMode) {
-    const alloc = (w: number): number => Math.max(0, Math.round(nBudget * w));
-    nBulge = alloc(wBulge);
-    nHalo = alloc(wHalo);
-    nBarMax = alloc(wBar);
-    nRingMax = alloc(wRing);
-    nPolarMax = alloc(fPolar);
-    nCollMax = alloc(fColl);
-    nJetMax = alloc(fJet);
-    nShellMax = alloc(fShells);
-    nStreamMax = alloc(fStreams);
-    nTailMax = alloc(fOuterTail);
-    const nDwarfTot = alloc(fDwarfComps);
-    nDwarfPerSat = Math.floor(nDwarfTot / 3);
-    nCompMax = alloc(fStaticMerger);
-    const used =
-      nBulge +
-      nHalo +
-      nBarMax +
-      nRingMax +
-      nPolarMax +
-      nCollMax +
-      nJetMax +
-      nShellMax +
-      nStreamMax +
-      nTailMax +
-      nDwarfPerSat * 3 +
-      nCompMax;
-    nDisc = Math.max(0, nBudget - used);
-    if (wDisc + field <= 1e-5 && nDisc > 0) {
-      nBulge += nDisc;
-      nDisc = 0;
+  if (wDisc + field > 1e-5) {
+    if (exactBudgetMode) {
+      const samples = (share: number) => Math.max(0, Math.round(nBudget * share));
+      const other = [wBulge, wHalo, wBar, wRing, fPolar, fColl, fJet, fShells, fStreams, fOuterTail, fStaticMerger];
+      const used = other.reduce((sum, share) => sum + samples(share), 3 * Math.floor(samples(fDwarfComps) / 3));
+      nDisc = Math.max(0, nBudget - used);
+    } else {
+      const share = catalogue ? 1 : Math.min(1, (wDisc + field) / .05);
+      nDisc = Math.max(128, Math.round(2200 * (nBudget / 8400) * share));
     }
-  } else {
-    const sc = nBudget / 8400;
-    nBulge = wBulge > 1e-5 ? Math.max(48, Math.round(220 * sc)) : 0;
-    nHalo = wHalo > 1e-5 ? Math.max(32, Math.round(64 * sc)) : 0;
-    nDisc = wDisc + field > 1e-5 ? Math.max(128, Math.round(2200 * sc * (catalogue ? 1 : Math.min(1, (wDisc + field) / .05)))) : 0;
-    nBarMax = Math.max(32, Math.round(640 * sc));
-    nRingMax = Math.max(32, Math.round(520 * sc));
-    nCollMax = Math.max(32, Math.round(720 * sc));
-    nPolarMax = Math.max(32, Math.round(520 * sc));
-    nJetMax = Math.max(24, Math.round(280 * sc));
-    nShellMax = Math.max(32, Math.round(720 * sc));
-    nStreamMax = Math.max(32, Math.round(480 * sc));
-    nTailMax = Math.max(24, Math.round(360 * sc));
-    nDwarfPerSat = Math.max(16, Math.round(120 * sc));
-    nCompMax = Math.max(32, Math.round(820 * sc));
   }
   return {
-    writer, ctx, totalStellarLum1e6LsunR, wBulge, wHalo, nBulge, nHalo,
-    p, seed, exactBudgetMode, catalogue, rawBulge, barVal, mixing,
-    mix, bend, wBar, discMass, nBarMax, stellarML, innerRing, outerRing,
-    nuclearRing, ringVal, wRing, nRingMax, light, field, dispersed,
-    isPureIrregular, trapping, wDisc, tracerML, births, nDisc, discAge,
-    collVal, fColl, nCollMax, polarVal, fPolar, nPolarMax, jetVal,
-    fJet, nJetMax, shellVal, fShells, nShellMax, streamVal, fStreams,
-    nStreamMax, tailVal, fOuterTail, nTailMax, compVal, fDwarfComps,
-    nDwarfPerSat, sepVal, fStaticMerger, nCompMax
+    ctx, totalStellarLum1e6LsunR, p, seed, catalogue, barVal, mixing, mix, bend,
+    stellarML, discAge, tracerML, discMass, light, field, dispersed, isPureIrregular, trapping,
+    wBulge, wHalo, wBar, wRing, wDisc,
+    fStaticMerger, fDwarfComps, fJet, fShells, fStreams, fOuterTail, fPolar, fColl,
+    innerRing, outerRing, nuclearRing, births, nDisc,
   };
 }

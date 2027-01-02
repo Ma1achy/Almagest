@@ -1,9 +1,13 @@
+import type { Result } from '../../../../core/result';
+import type { LightFault } from '../../../../core/physics/light/spectrum/fault';
+import type { GivesReading } from '../reading';
+import type { LampPacket, LampSample } from '../tree';
 import { type Moment } from '../../../../universe/time/clock';
 import type { Happening } from '../../happenings/record';
 import { type SpectralBand } from '../../../../core/physics/light/spectrum/bands';
 import { type DirectionAxes, type EmissionPart, type FamilyId, type LightAddress, type ResolveOptions } from '../face';
 import type { AirWindowsRecord, Vec3 } from '../records';
-import { type ContactOcclusionFace } from '../sources';
+import { type ContactOcclusionFace, type OccluderSphere } from '../sources';
 
 export type DatedLight = Pick<Happening, 'start' | 'peak' | 'end'>;
 
@@ -12,7 +16,10 @@ export interface CandidateLightSource extends DirectionAxes {
   readonly address: LightAddress;
   readonly positionAt: Vec3 | ((emittedMoment: Moment) => Vec3);
   readonly radiusM?: number;
+  readonly emittingRadiusM?: number;
+  readonly surroundsId?: string;
   readonly dated?: DatedLight;
+  readonly emission?: (moment: Moment, band: SpectralBand, receiverId?: string) => Result<GivesReading, LightFault>;
 }
 
 export interface EchoReflector {
@@ -31,6 +38,7 @@ export interface ResolvedLightSource {
   readonly isEcho: boolean;
   readonly echoOf?: string;
   readonly viaReflector?: string;
+  readonly viaAddress?: string;
   readonly direction: Vec3;
   readonly distanceM: number;
   readonly angularHalfWidthRad: number;
@@ -57,6 +65,7 @@ export interface DirectionalLightSum {
 }
 
 export interface PlaceSourcesReading {
+  readonly lamps?: LampPacket;
   readonly observerPositionM: Vec3;
   readonly moment: Moment;
   readonly band: SpectralBand;
@@ -67,6 +76,7 @@ export interface PlaceSourcesReading {
 }
 
 export interface PlaceSourcesQuery extends ResolveOptions {
+  readonly sample?: LampSample;
   readonly observerPositionM: Vec3;
   readonly observerId?: string;
   readonly observerVelocityMS?: Vec3;
@@ -82,5 +92,9 @@ export interface PlaceSourcesQuery extends ResolveOptions {
   readonly diffuseBackgroundWm2?: number;
   readonly maxStrong?: number;
   readonly minStrongShare?: number;
+  readonly occluders?: readonly OccluderSphere[];
   readonly contact?: ContactOcclusionFace;
+  readonly excludeIds?: readonly string[];
+  readonly onlyAddresses?: readonly string[];
+  readonly includeEchoes?: boolean;
 }

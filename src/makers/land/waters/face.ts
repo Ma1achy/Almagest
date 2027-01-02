@@ -1,44 +1,51 @@
 import { eastNorthAt } from './compass';
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
+import type { Answer, AnswerFault } from '../../../universe/address/faces';
 import type { Moment } from '../../../universe/time/clock';
 import type { StarSystem } from '../../../universe/systems/record';
 import type { Gases } from '../../../universe/systems/air/sea';
 import { unit } from '../terrain/noise';
 import { floatOnWaters, worldAnnualBudget } from './budget';
 import type { DepthColumnReading } from './depth';
+import type { DissolvedMatter } from './light/optics';
 import type {
   HarbourReading,
   ParticlesWaterReading,
   SoundWaterReading,
   WaterHappeningReading,
-  WaysWaterReading,
 } from './givers';
 import type { LiquidKind, LiquidRecord } from './liquids';
 import { sampleWaterPlace, type ResolvedWaterQuery } from './sample';
 import type { CurrentReading } from './sea/currents';
 import type { BuoyancyFault, BuoyancyReading, FloatingBodyRecord } from './sea/float';
 import type { IceReading } from './sea/ice';
-import type { AnnualWaterBudget, LevelReading } from './sea/level';
+import type { AnnualWaterBudget, LevelReading, LocalClimateForLevel, RiverPlace } from './sea/level';
+import { readRunoff, type LakeReleaseAt, type RainForRunoff, type RiverRouting, type RiverRunoffReading } from './rivers/runoff';
+import type { StormSwellTrack } from './sea/storm-swell';
 import { windBelts, type WindBelt } from './sea/swell';
 import type { WaveReading } from './sea/waves';
 import type { CrustSeamAtPlace } from './sea/zones';
 
 export type WaterBodyKind = 'none' | 'sea' | 'lake' | 'river' | 'pool' | 'ground-water';
 
-export interface LocalClimateSample {
-  readonly warmthK: number;
-  readonly windEastMS: number;
-  readonly windNorthMS: number;
-  readonly rainMYr: number;
+export interface LocalClimateSample extends LocalClimateForLevel {
   readonly currentWarmingK: number;
-  readonly inlandShare: number;
+  readonly riverSwell?: number;
+}
+
+export interface SpringWater {
+  readonly warmthK: number;
+  readonly saltGKg: number;
+  readonly matter: DissolvedMatter;
 }
 
 export interface ClosedBasinSample {
   readonly closed: boolean;
   readonly levelM: number;
   readonly salty: boolean;
+  readonly spring?: SpringWater;
+  readonly reachM?: number;
 }
 
 export interface WatersSpatialIndex {
@@ -58,6 +65,7 @@ export interface WatersWorld {
   readonly waterShare: number;
   readonly warmthK: number;
   readonly pressurePa: number;
+  readonly airMolarMassKgMol: number;
   readonly gases?: Gases;
   readonly haze?: number;
   readonly hazeKind?: string;
@@ -67,13 +75,19 @@ export interface WatersWorld {
   readonly starWarmthK?: number;
   readonly starFluxWm2?: number;
   readonly imaginedLife?: boolean;
+  readonly matter?: DissolvedMatter;
   readonly liquidOverride?: LiquidRecord;
   readonly system?: StarSystem;
   readonly bodyId?: string;
   readonly lapseKPerM?: number;
   readonly crustHeatWm2?: number;
-  readonly bedHeightM: (dir: Vector3) => number;
+  readonly bedHeightM: (dir: Vector3, cellM?: number) => number;
   readonly climateAt: (dir: Vector3) => LocalClimateSample;
+  readonly stormTracks?: () => Answer<readonly StormSwellTrack[]>;
+  readonly surfaceAt?: (dir: Vector3, cellM: number) => Answer<LocalClimateSample>;
+  readonly rainForRunoff?: (cellM: number) => RainForRunoff;
+  readonly lakeReleaseAt?: LakeReleaseAt;
+  readonly riverRouting?: () => RiverRouting | undefined;
   readonly rivers?: Float32Array;
   readonly lakes?: Float32Array;
   readonly spatialIndex?: WatersSpatialIndex;
@@ -112,6 +126,8 @@ export type WatersFault =
   | { readonly kind: 'invalid-world'; readonly field: string; readonly value: number }
   | { readonly kind: 'invalid-direction'; readonly dir: readonly number[] }
   | { readonly kind: 'invalid-query-number'; readonly field: string; readonly value: number }
+  | { readonly kind: 'surface-forcing'; readonly cause: AnswerFault }
+  | { readonly kind: 'no-river-at-place'; readonly dir: Vector3 }
   | BuoyancyFault;
 
 export interface WaterReading {
@@ -121,27 +137,33 @@ export interface WaterReading {
   readonly liquid: LiquidKind | null;
   readonly liquidRecord: LiquidRecord | null;
   readonly bedHeightM: number;
+  readonly swellSource?: 'active-storm-tracks' | 'climate';
   readonly stillLevelM: number;
   readonly surfaceLevelM: number;
   readonly depthM: number;
   readonly waterTableM: number;
+  readonly figureRiseM?: number;
+  readonly levelUp?: Vector3;
   readonly aquiferDepthM: number;
   readonly flowEastMS: number;
   readonly flowNorthMS: number;
   readonly flowUpMS: number;
   readonly flowSpeedMS: number;
   readonly flowVectorBodyMS: Vector3;
+  readonly riverDischargeM3S?: number;
+  readonly riverPlace?: RiverPlace;
   readonly warmthK: number;
   readonly saltGKg: number;
   readonly clearnessM: number;
   readonly iceThicknessM: number;
   readonly iceCoverShare: number;
+  readonly iceCarriesKg: number;
+  readonly iceGrip: number;
   readonly ice: IceReading;
   readonly level: LevelReading;
   readonly current: CurrentReading;
   readonly wave: WaveReading;
   readonly column: DepthColumnReading;
-  readonly ways: WaysWaterReading;
   readonly particles: ParticlesWaterReading;
   readonly sound: SoundWaterReading;
   readonly harbour: HarbourReading;
@@ -153,6 +175,7 @@ export interface WatersFace {
   readonly world: WatersWorld;
   at(query: WaterPlaceQuery, at: Moment): Result<WaterReading, WatersFault>;
   float(body: FloatingBodyRecord, query: WaterPlaceQuery, at: Moment): Result<BuoyancyReading, WatersFault>;
+  runoff(query: WaterPlaceQuery, at: Moment): Result<RiverRunoffReading, WatersFault>;
   annualBudget(stepsInYear?: number): AnnualWaterBudget;
 }
 
@@ -221,10 +244,16 @@ export function openWaters(world: WatersWorld): Result<WatersFace, WatersFault> 
   if (!(world.pressurePa >= 0 && Number.isFinite(world.pressurePa))) {
     return failed({ kind: 'invalid-world', field: 'pressurePa', value: world.pressurePa });
   }
+  if (!(world.airMolarMassKgMol > 0 && Number.isFinite(world.airMolarMassKgMol))) {
+    return failed({ kind: 'invalid-world', field: 'airMolarMassKgMol', value: world.airMolarMassKgMol });
+  }
   if (!(world.waterShare >= 0 && world.waterShare <= 1 && Number.isFinite(world.waterShare))) {
     return failed({ kind: 'invalid-world', field: 'waterShare', value: world.waterShare });
   }
 
+  let tracks: Answer<readonly StormSwellTrack[]> | undefined;
+  const swells = world.stormTracks;
+  const tracksOfWorld = swells && (() => tracks ??= swells());
   let belts: readonly WindBelt[] | undefined;
   const windBeltsOfWorld = () => belts ??= windBelts(d => {
     const c = world.climateAt(d);
@@ -234,13 +263,14 @@ export function openWaters(world: WatersWorld): Result<WatersFace, WatersFault> 
   const at = (query: WaterPlaceQuery, momentNow: Moment) => {
     const resolved = resolveWaterQuery(world, query);
     if (!resolved.ok) return resolved;
-    return sampleWaterPlace(world, EARTH_HEAT_WM2, windBeltsOfWorld, resolved.value, momentNow);
+    return sampleWaterPlace(world, EARTH_HEAT_WM2, windBeltsOfWorld, resolved.value, momentNow, tracksOfWorld);
   };
 
   return succeeded({
     world,
     at,
     float: (body, query, momentNow) => floatOnWaters(world, at, body, query, momentNow),
+    runoff: (query, momentNow) => readRunoff(world, at, query, momentNow),
     annualBudget: (stepsInYear = 24) => worldAnnualBudget(world, EARTH_HEAT_WM2, stepsInYear),
   });
 }

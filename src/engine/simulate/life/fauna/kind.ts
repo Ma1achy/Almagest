@@ -1,3 +1,4 @@
+import { skinLevel } from './skin';
 import { succeeded, type Result } from '../../../../core/result';
 import { checkAnimal, type AnimalFault } from '../../../../makers/life/fauna/request';
 import { mat3ToQuat } from '../../../../core/physics/frames/rotation';
@@ -152,12 +153,20 @@ const FINE: readonly ((f: Form) => Fine)[] = [
   () => ({ cell: 1, hairs: 0.4 })
 ];
 const OFF: readonly ((a: Animal) => number)[] = [a => 0.5 * a.longM, a => a.longM / 60, a => Math.max(1.2 * own(a.form), a.longM / 170), a => own(a.form), a => 0.3 * own(a.form)];
+// source: OURS, measured: one body of a cast takes 25 to 90 s to grow at any level on one core
+const HUNG_MS = 900_000;
 const MS = [4000, 12000, 60000, 60000], MAKE = { skin: skinWords, hair: hairWords, scales: plateWords };
 const job = (make: keyof typeof MAKE, l: number) => ({
-  estimateMs: MS[l]!,
-  keep: MADE_BY,
+  estimateMs: MS[l]!, hungMs: HUNG_MS,
+  keep: make === 'skin' && l < 2 ? MADE_BY + '-reduced-1' : MADE_BY,
   of: (a: Animal) => a.form,
-  run: (f: Form): Made => MAKE[make](f.being, { ...FINE[l]!(f), level: l }, f.pieces[make === 'skin' ? 0 : make === 'hair' ? 1 : 2] || 1) });
+  run(f: Form): Made {
+    const pieces = f.pieces[make === 'skin' ? 0 : make === 'hair' ? 1 : 2] || 1;
+    const made = MAKE[make](f.being, { ...FINE[l]!(f), level: l }, pieces);
+    // source: projected disc budgets of about 450 and 7200 triangles at one triangle per pixel.
+    return make === 'skin' && l < 2 ? skinLevel(made, pieces, l ? 48 : 12) : made;
+  },
+});
 
 export type Placing = Pick<Kind<RowSpec, Animal, Part>, 'place' | 'wanted'>;
 export const animalKind = (id: string, o: { imagined?: true } & Placing) => worldKind({
@@ -165,6 +174,7 @@ export const animalKind = (id: string, o: { imagined?: true } & Placing) => worl
   under: ['body'],
   ...o,
   reachM: ({ data: a }) => a.size * a.reachM,
+  detailScale: a => a.size,
   point: a => ({ halfM: a.halfM.map(v => v * a.size) as Vector3, at: a.middleM.map(v => v * a.size) as Vector3, material: painted(a.mean), filled: 0.4 }),
   levels: OFF.map((off, l) => ({
     error: (a: Animal) => ({ lengthM: a.size * off(a), light: 0.02 }), bytes: () => [0, 1e6, 6e6, 3e7, 5e7][l]!, whole: true as const,

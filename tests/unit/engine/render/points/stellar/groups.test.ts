@@ -1,51 +1,63 @@
 import type { NearRequest } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/groups.worker';
 import { afterEach, expect, it, vi } from 'vitest';
-import { generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { SCENARIO_BY_ID, withGenerator } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { inReach, nearThreshold } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/near-light';
 import { NearGroups } from '../../../../../../src/engine/render/points/stellar/groups.gpu';
-import { nearInput, NearStars, NEAR_CAP, keep, memberPlace, pictureLimit, pointShare, wholeSky, type NearInput, type NearView } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/stars';
+import { nearInput, NearStars, NEAR_CAP, keep, pictureLimit, pointShare, wholeSky, type NearInput, type NearView } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/stars';
+import { memberPlace } from '../../../../../../src/makers/cosmos/galaxy/physics/stars/member-place';
 import { NEAR_ROWS } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/stellar-pattern';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as STRIDE, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
 import { half } from '../../../../../../src/makers/cosmos/galaxy/scene/regions/young-map';
 import { bandLight, drawnShares, K_R } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/starfield';
 import { compileBandLut } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { makeDefaultObs } from '../../../../../../src/engine/render/camera/defaults';
 
-const { structureCtx: ctx, splats, count: catalogueCount } = generateProceduralSplats(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, 'measured'));
-const field = { ...nearInput(ctx, splats, catalogueCount)!, real: false };
+const { structureCtx: ctx } = makeGalaxyPopulation(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, 'measured'));
+const field = { ...nearInput(ctx, true)!, real: false };
 
 const breathe = () => new Promise<void>((done) => { setTimeout(done); });
 afterEach(breathe);
 
-it('gives the points the light the field gives up, from any place', () => {
+it('gives the points the light the field gives up, from any place', async () => {
   const k = keep();
   const errors: number[] = [];
   let sum = [0, 0];
+  // source: eight seeds at each eye, 31 December 2026: one draw spreads by .018 to .067 about its mean, at z = .2 by .045 about .020; four draws halve that, so the bound is .07 and no longer .1.
+  const draws = 4;
   for (const eye of [[1.7346, 0, .0044], [1.7346, 0, .06], [1.7346, 0, .2], [1.7346, 0, .35], [1.5, .87, 0], [1.3, -.9, 0], [1, .5, .01], [-1.1, .3, 0], [0, -1.4, .05]]) {
-    const input = nearInput(ctx)!, near = new NearStars({ ...input, real: false }), t = performance.now(), first = near.list(wholeSky(eye));
-    const made = performance.now() - t, r = first.records, u = performance.now();
-    let points = 0;
-    for (let i = 0; i < first.count * STRIDE; i += STRIDE) points += Math.log1p(Math.exp(r[i + Word.log_amp]!));
-    near.list(wholeSky([eye[0]! + 1e-3, eye[1]!, eye[2]!]));
-    const again = performance.now() - u;
-    let taken = 0, all = 0;
-    for (const g of near.near) {
-      const x = Math.sqrt(Math.hypot(g.x - eye[0]!, g.y - eye[1]!, g.z - eye[2]!) / input.reach) * (NEAR_ROWS - 1), i = Math.min(Math.floor(x), NEAR_ROWS - 2), c = g.logAge < 7 ? 1 : 2;
-      if (x >= NEAR_ROWS - 1) continue;
-      all += g.light;
-      taken += g.light * (1 - (k[4 * i + c]! + (x - i) * (k[4 * i + 4 + c]! - k[4 * i + c]!)));
+    const input = nearInput(ctx)!;
+    let points = 0, taken = 0, all = 0, groups = 0, count = 0, made = 0, again = 0;
+    for (let s = 0; s < draws; s++) {
+      await breathe();
+      const near = new NearStars({ ...input, seed: input.seed + s, real: false }), t = performance.now(), first = near.list(wholeSky(eye));
+      if (!s) {
+        made = performance.now() - t;
+        count = first.count;
+        groups = near.near.length;
+        const u = performance.now();
+        near.list(wholeSky([eye[0]! + 1e-3, eye[1]!, eye[2]!]));
+        again = performance.now() - u;
+      }
+      const r = first.records;
+      for (let i = 0; i < first.count * STRIDE; i += STRIDE) points += Math.log1p(Math.exp(r[i + Word.log_amp]!));
+      for (const g of near.near) {
+        const x = Math.sqrt(Math.hypot(g.x - eye[0]!, g.y - eye[1]!, g.z - eye[2]!) / input.reach) * (NEAR_ROWS - 1), i = Math.min(Math.floor(x), NEAR_ROWS - 2), c = g.logAge < 7 ? 1 : 2;
+        if (x >= NEAR_ROWS - 1) continue;
+        all += g.light;
+        taken += g.light * (1 - (k[4 * i + c]! + (x - i) * (k[4 * i + 4 + c]! - k[4 * i + c]!)));
+      }
+      expect(near.lost).toBe(0);
+      expect(first.count).toBeLessThan(.8 * NEAR_CAP);
     }
     console.log(
-      `eye ${eye} groups ${near.near.length} light ${all.toExponential(2)} from field ${taken.toExponential(3)} points ${points.toExponential(3)}` +
-      ` ratio ${(points / taken).toFixed(3)} | ${first.count} points | worker ms first ${made.toFixed(0)}, 5 pc on ${again.toFixed(1)}`
+      `eye ${eye} groups ${groups} light ${(all / draws).toExponential(2)} from field ${(taken / draws).toExponential(3)} points ${(points / draws).toExponential(3)}` +
+      ` ratio ${(points / taken).toFixed(3)} | ${count} points | worker ms first ${made.toFixed(0)}, 5 pc on ${again.toFixed(1)}`
     );
     errors.push(points / taken - 1); sum[0]! += points; sum[1]! += taken;
-    expect(near.lost).toBe(0);
-    expect(first.count).toBeLessThan(.8 * NEAR_CAP);
   }
   console.log('field keeps, knots / skirt:', Array.from({ length: NEAR_ROWS }, (_, i) => `${k[4 * i + 1]!.toFixed(2)}/${k[4 * i + 2]!.toFixed(2)}`).join(' '));
-  errors.forEach(e => expect(Math.abs(e)).toBeLessThan(.1));
+  errors.forEach(e => expect(Math.abs(e)).toBeLessThan(.07));
   expect(Math.abs(sum[0]! / sum[1]! - 1)).toBeLessThan(.03);
 });
 

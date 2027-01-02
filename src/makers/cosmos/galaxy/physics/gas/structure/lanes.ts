@@ -9,18 +9,19 @@ import { type Crossing } from '../flow/feathers';
 import { unevenScale } from '../flow/uneven';
 import { gamerNoise } from '../../dust/gamer';
 import { smoothstep01, type GalaxyStructureContext } from '../../../subsystems/disc-pattern';
-import { turn, normalise } from './azimuth';
+import { NUCLEAR_RING } from '../profiles';
+import { ringAngle, turn, normalise } from './azimuth';
 
 /**
  * Dust lanes of a bar. Their course is the flow's crowding ridge (bar-flow.ts)
  * from the bar's end inwards, offset to the leading side; where that ridge
  * leaves the lane for its own inner ring, the lane curves on through a quarter
  * turn into the nuclear ring. The flow's linear orbits cannot shock, so the
- * lane's share of the cold gas and its width are set: half the ring's gas, in
- * 70 pc (1 sigma), fading where the bar's end joins the arms. Assumed; gas simulations of bars put a thin shock there
+ * lane's share of the cold gas and its width are set: .6 of the ring's gas, in
+ * 60 pc (1 sigma), halved and then gone where the bar's end joins the arms (cloud/galaxy-real). Assumed; gas simulations of bars put a thin shock there
  * and empty the rest of the bar (Athanassoula 1992 MNRAS 259 345).
  */
-const BAR_LANE = { share: .5, width: .07 } as const;
+const BAR_LANE = { share: .6, width: .06 } as const;
 interface Lane { r: number[]; theta: number[] }
 const lanesOf = new WeakMap<BarFlow, Lane>();
 function barCourse(flow: BarFlow, nuclear: number): Lane {
@@ -49,14 +50,14 @@ interface BarCrossing { centre: number; front: number; width: number }
 // source: ESTIMATE, feather spacing near centre (kpc)
 const BAR_PATCH = .8;
 // source: ESTIMATE
-const BAR_LANE_SIGMA = .7, BAR_WIDTH_SIGMA = .45;
+const BAR_LANE_SIGMA = .4, BAR_WIDTH_SIGMA = .45;
 export function barFront(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: number, ringed = false): [BarCrossing, BarCrossing] {
   const none = { front: 0, centre: 0, width: 1 }, length = Math.max(ctx.params.barLen, p.barMinimum);
   if (!flow || !ctx.wBar || flow.ridge.length < 2 || sceneR >= 1.1 * length) return [none, none];
   // The Milky Way's nuclear ring is measured, about 150 pc (Molinari+2011 arXiv:1105.5486: 100 pc);
   // others get the x2 ring of the scene.
   const scale = flow.length / length, at = sceneR * scale;
-  const { r, theta } = barCourse(flow, ringed ? .15 : (ctx.rings?.x2 ?? .17 * length) * scale);
+  const { r, theta } = barCourse(flow, ringed ? .15 : (ctx.rings?.x2 ?? NUCLEAR_RING.radius * length) * scale);
   if (at <= r[0]! || at >= r[r.length - 1]!) return [none, none];
   let k = 1;
   while (r[k]! < at) k++;
@@ -70,9 +71,13 @@ export function barFront(ctx: GalaxyStructureContext, flow: BarFlow | null, scen
       .5 * gamerNoise(2 * at / BAR_PATCH + offset[1], 9.5 * side + 3.5, lane + 1.5)) /
       (STRUCTURE_RMS * Math.sqrt(1.25));
     const thick = BAR_LANE.width * (.7 + .9 * u) * patchGain(BAR_WIDTH_SIGMA, rough(100), 1);
-    const wander = .5 * BAR_LANE.width * rough(110) / at;
-    return { centre: ctx.barAngleRad + side * Math.PI + barSense(ctx) * (angle + wander - back), width: Math.min(.5 * at, thick * Math.hypot(1, at * slope)),
-      front: .5 * BAR_LANE.share * ctx.wBar * Math.min(1.8, patchGain(BAR_LANE_SIGMA, rough(120), 1)) * smoothstep01(r[0]!, 1.5 * r[0]!, at) * (1 - smoothstep01(.5, 1.05, u)) };
+    const wander = 1.3 * BAR_LANE.width * rough(110) / at;
+    return {
+      centre: ctx.barAngleRad + side * Math.PI + barSense(ctx) * (angle + wander - back),
+      width: Math.min(.5 * at, thick * Math.hypot(1, at * slope)),
+      front: .5 * BAR_LANE.share * ctx.wBar * Math.min(1.8, patchGain(BAR_LANE_SIGMA, rough(120), 1))
+        * smoothstep01(r[0]!, 1.1 * r[0]!, at) * (1 - .5 * smoothstep01(.4, .9, u)) * (1 - smoothstep01(.8, 1.1, u)),
+    };
   }) as [BarCrossing, BarCrossing];
 }
 
@@ -110,7 +115,7 @@ export function barLane(ctx: GalaxyStructureContext, flow: BarFlow | null, scene
   const lanes = new Float64Array(n), pair = barFront(ctx, flow, sceneR, ringed), front = pair[0].front + pair[1].front;
   if (!front) return { front, lanes };
   for (let i = 0; i < n; i++) {
-    const phi = turn * (i + .5) / n + offset;
+    const phi = ringAngle(i, n, offset, ctx.hand);
     for (const c of pair) {
       const d = phi - c.centre;
       lanes[i]! += patchy[i]! * c.front / c.width * gaussian(r * (d - turn * Math.round(d / turn)) / c.width);

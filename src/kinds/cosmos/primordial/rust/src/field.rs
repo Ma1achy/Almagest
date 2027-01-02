@@ -202,15 +202,26 @@ pub fn project(t: &Tables, s: Source, d: &[f64], bottom: usize, top: usize, seed
         let (c, dr) = (ray.u.len(), r[1] - r[0]);
         for (at, hit) in todo {
             let lo = at.map(|v| v * tile as i64);
+            let hi = lo.map(|v| v + tile as i64);
             let c0 = [0, 1, 2].map(|a| lo[a] as f64 * h - obs[a]);
-            let place = |p: u32, i: usize| [0, 1, 2].map(|a| (obs[a] + d[3 * p as usize + a] * r[i]) / h - lo[a] as f64);
-            let owns = |g: &[f64; 3]| g.iter().all(|&g| { let f = g.floor(); f >= 0.0 && f < tile as f64 });
+            let locate = |p: u32, i: usize| -> Option<([i64; 3], [f64; 3])> {
+                let mut local = [0i64; 3];
+                let mut frac = [0f64; 3];
+                for a in 0..3 {
+                    let w = (obs[a] + d[3 * p as usize + a] * r[i]) / h;
+                    let cell = w.floor() as i64;
+                    if cell < lo[a] || cell >= hi[a] { return None; }
+                    local[a] = cell - lo[a];
+                    frac[a] = (w - cell as f64).clamp(0.0, 1.0 - 1e-12);
+                }
+                Some((local, frac))
+            };
             let run = |p: u32| {
                 let (t0, t1) = meets(&d[3 * p as usize..], c0, size, h, first, end).expect("hit contains only rays accepted by the same tile intersection above");
                 (((t0 - first) / dr) as i64 - 1).max(0) as usize..(((t1 - first) / dr) as usize + 2).min(r.len())
             };
             let (mut least, mut most) = ([i64::MAX; 3], [i64::MIN; 3]);
-            for &p in &hit { for i in run(p) { let g = place(p, i); if owns(&g) { for a in 0..3 { least[a] = least[a].min(g[a] as i64); most[a] = most[a].max(g[a] as i64); } } } }
+            for &p in &hit { for i in run(p) { if let Some((local, _)) = locate(p, i) { for a in 0..3 { least[a] = least[a].min(local[a]); most[a] = most[a].max(local[a]); } } } }
             if least[0] > most[0] { continue; }
             let n = [0, 1, 2].map(|a| (most[a] - least[a] + 1) as usize + 5);
             let m = torus(n, band);
@@ -219,8 +230,10 @@ pub fn project(t: &Tables, s: Source, d: &[f64], bottom: usize, top: usize, seed
             for p in hit {
                 let mut sum = 0f64;
                 for i in run(p) {
-                    let g = place(p, i);
-                    if owns(&g) { let q = [0, 1, 2].map(|a| g[a] - least[a] as f64 + 2.0); sum += tap(&vol, n, &ray.w[i * c..(i + 1) * c], q[0], q[1], q[2]) as f64; }
+                    if let Some((local, frac)) = locate(p, i) {
+                        let q = [0, 1, 2].map(|a| (local[a] - least[a] + 2) as f64 + frac[a]);
+                        sum += tap(&vol, n, &ray.w[i * c..(i + 1) * c], q[0], q[1], q[2]) as f64;
+                    }
                 }
                 out[p as usize] += sum;
             }

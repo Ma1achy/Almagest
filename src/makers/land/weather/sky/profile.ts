@@ -1,5 +1,6 @@
+import { seasonalJetFactor } from '../sun';
+
 import {
-  clampValue,
   dryLapseRateKM,
   iceSaturationVapourPressurePa,
   lerpValue,
@@ -8,7 +9,8 @@ import {
   saturationVapourPressurePa,
   smoothRange,
 } from '../math';
-import { specificGasConstant, starFluxWm2, type WeatherWorld } from '../records';
+import { peakJetMS } from './stratosphere';
+import { specificGasConstant, type WeatherWorld } from '../records';
 import type { ParcelLift, VerticalColumnArrays } from './cloud-kinds';
 
 const COLUMN_LEVELS = 32;
@@ -92,7 +94,7 @@ export interface VerticalColumnSpec {
   readonly depthScale: number;
   readonly sinLat: number;
   readonly absLatDeg: number;
-  readonly seasonSummer: number;
+  readonly hemisphereSinDeclination: number;
   readonly surfacePressurePa: number;
   readonly surfaceTemperatureK: number;
   readonly surfaceRh: number;
@@ -134,8 +136,7 @@ export function buildVerticalColumn(spec: VerticalColumnSpec): VerticalColumnArr
   const rDry = specificGasConstant(world);
   const dryGamma = dryLapseRateKM(world);
   const belt = smoothRange(22, 34, absLatDeg) * smoothRange(78, 62, absLatDeg);
-  const peakJetMS = 38 * clampValue((starFluxWm2(world) / 1361) ** 0.25, 0.3, 2.5);
-  const jetZonal = lerpValue(-6, peakJetMS, belt) * (1 - 0.22 * spec.seasonSummer) * Math.sqrt(Math.max(0, 1 - sinLat * sinLat));
+  const jetZonal = lerpValue(-6, peakJetMS(world), belt) * seasonalJetFactor(spec.hemisphereSinDeclination) * Math.sqrt(Math.max(0, 1 - sinLat * sinLat));
 
   let pRun = spec.surfacePressurePa;
   let envTemp = spec.surfaceTemperatureK - dryGamma * mixedDepthM;
@@ -156,11 +157,12 @@ export function buildVerticalColumn(spec: VerticalColumnSpec): VerticalColumnArr
     if (z <= mixedDepthM) {
       ti = spec.surfaceTemperatureK - dryGamma * z;
     } else {
+      const aboveM = Math.min(dz, z - mixedDepthM);
       const ml = moistLapseRateKM(world, envTemp, pRun);
       const lapseHere = z > tropoM ? -0.0006 : lerpValue(ml, 0.62 * dryGamma, 0.45 + 0.3 * sink);
       const lidStep = inversionJumpK * (smoothRange(inversionLidM - 50, inversionLidM + 220 * depthScale, z)
-        - smoothRange(inversionLidM - 50, inversionLidM + 220 * depthScale, z - dz));
-      envTemp = envTemp - lapseHere * dz + lidStep;
+        - smoothRange(inversionLidM - 50, inversionLidM + 220 * depthScale, z - aboveM));
+      envTemp = envTemp - lapseHere * aboveM + lidStep;
       ti = envTemp;
     }
 

@@ -1,6 +1,6 @@
-import { vtCellSize, vtVoxel } from '../../../../universe/web/lattice';
+import { vtVoxel } from '../../../../universe/web/lattice';
 import {
-  VT_EMPTY, VT_FLAT, VT_NO_SLOT, VtNodeWord, packSlotWord,
+  VT_NO_SLOT, VtNodeWord, packSlotWord,
 } from '../layout';
 import type { VtPool } from './pool.gpu';
 import type { VtSlot } from './slots';
@@ -32,6 +32,7 @@ export class VtResidency {
   private touched = new Int32Array(0);
   private known = new Uint8Array(0);
   private finest = new Int8Array(0);
+  private unused?: number[];
   missed = 0;
   evicted = 0;
   missing = { dust: new Set<number>() };
@@ -64,16 +65,13 @@ export class VtResidency {
   }
 
   private evict(frame: number): boolean {
-    const map = this.slots;
-    let best = -1, bestAt = Infinity;
-    for (const n of map.keys()) {
-      const at = this.touched[n]!;
-      if (at < frame && at < bestAt) { best = n; bestAt = at; }
-    }
-    if (best < 0) return false;
-    this.pool.free(map.get(best)!);
-    map.delete(best);
-    this.tree.setWord(best, VtNodeWord.dust, packSlotWord(VT_NO_SLOT));
+    const { slots, touched } = this;
+    this.unused ??= [...slots.keys()].filter(n => touched[n]! < frame).sort((a, b) => touched[b]! - touched[a]! || b - a);
+    const oldest = this.unused.pop();
+    if (oldest === undefined) return false;
+    this.pool.free(slots.get(oldest)!);
+    slots.delete(oldest);
+    this.tree.setWord(oldest, VtNodeWord.dust, packSlotWord(VT_NO_SLOT));
     this.evicted++;
     return true;
   }
@@ -117,6 +115,8 @@ export class VtResidency {
     const jobs: VtFillJob[] = [];
     if (requests[0]?.system === 0) this.missing.dust.clear();
     const st = this.stats = { nodes: 0, bricks: 0, flat: 0, full: 0, empty: 0, overflow: 0, maxLevel: 0 };
+    this.unused = undefined;
+    for (const { nodes } of requests) for (const n of nodes) this.touched[n] = frame;
     for (const batch of requests) {
       st.nodes += batch.stats.nodes;
       st.empty += batch.stats.empty;
@@ -130,7 +130,6 @@ export class VtResidency {
     const st = this.stats;
     for (const n of nodes) {
       const known = this.known[n]!;
-      this.touched[n] = frame;
       let s = this.slots.get(n);
       if (!s) {
         const flat = !(known & Known.full);
@@ -191,5 +190,3 @@ export function discContent(o: {
     full() { return (o.components ?? 1) > 1; },
   };
 }
-
-export { VT_EMPTY, VT_FLAT, vtCellSize };

@@ -1,5 +1,7 @@
 import type { FlatScene } from '../debug-picture/scene';
 import type { Cell, Eye, FrameReading, Limits, World } from './world';
+import type { LevelPassing, Passed } from './passing';
+import type { Shows } from '../../run/level/comings';
 
 interface SlottedCell extends Cell {
   readonly slot?: number;
@@ -31,6 +33,7 @@ class ChoicePool {
     this.count = 0;
     this.rankByLevel.clear();
     const names = Object.keys(world.levels);
+    names.sort((a, b) => Number(!!world.levels[a]!.gathersStanding) - Number(!!world.levels[b]!.gathersStanding));
     this.levelCount = names.length;
     if (this.steadyByRank.length < names.length) this.steadyByRank = new Uint8Array(names.length);
     for (let i = 0; i < names.length; i++) {
@@ -171,6 +174,7 @@ function askInto(pool: ChoicePool, world: World, reading: FrameReading, cell: Ce
   const { eye } = reading;
   for (let n = 0; n < names.length; n++) {
     const level = names[n]!;
+    if (world.without?.includes(level)) continue;
     try {
       const source = world.levels[level];
       if (!source) { fault(reading, level, cell, 'Register this level'); continue; }
@@ -220,7 +224,7 @@ export function choose(world: World, reading: FrameReading, roots: PoolSlice, li
       const level = pool.levels[parentId]!;
       const source = world.levels[level]!;
       const refine = pool.errorPx[parentId]! > errorLimit;
-      const attach = source.attached && pool.radiusPx[parentId]! > errorLimit;
+      const attach = source.attached && !item.standIn && pool.radiusPx[parentId]! > errorLimit;
       if (refine || attach) {
         try {
           const branches = refine && source.children(item, reading.eye);
@@ -257,7 +261,7 @@ export function choose(world: World, reading: FrameReading, roots: PoolSlice, li
               } else reading.over += count;
             }
             for (let id = childStart; id < childEnd; id++) {
-              if (pool.errorPx[id]! > errorLimit || world.levels[pool.levels[id]!]!.attached && pool.radiusPx[id]! > errorLimit) {
+              if (pool.errorPx[id]! > errorLimit || world.levels[pool.levels[id]!]!.attached && !pool.items[id]!.standIn && pool.radiusPx[id]! > errorLimit) {
                 pool.nextBuf[nextLen++] = id;
               } else {
                 pool.chosenMask[id] = 1;
@@ -329,24 +333,42 @@ export function make(world: World, reading: FrameReading, chosen: PoolSlice, out
   try {
     out.clear();
     for (const { frame, cell } of world.spaces ?? []) out.space(frame, cell);
-    const groups = out.groups;
+    const groups = out.groups, marks = out.markCollection;
     const before = new Int32Array(groups.length);
     const chosenIds = pool.chosenBuf;
-    for (let c = 0; c < end; c++) {
-      const id = chosenIds[c]!;
-      const item = pool.items[id]!;
-      const level = pool.levels[id]!;
-      const spaces = out.spaces.length;
+    const draw = ({ level, item, radiusPx, errorPx }: Passed, shows?: Shows) => {
+      const spaces = out.spaces.length, spectra = out.spectra.count;
       for (let i = 0; i < groups.length; i++) before[i] = groups[i]!.count;
+      if (marks) out.markLayers = marks.layersAt(level);
       try {
-        const late = world.levels[level]!.flat(item, reading.eye, out, pool.radiusPx[id]!, pool.errorPx[id]!);
+        const late = world.levels[level]!.flat(item, reading.eye, out, radiusPx, errorPx);
         if (late) for (const name of late) reading.late.push(level + ' ' + name);
+        if (shows) out.pass(before, shows);
       } catch (error) {
         out.spaces.length = spaces;
+        out.spectra.discardAfter(spectra);
         for (let i = 0; i < groups.length; i++) groups[i]!.discardAfter(before[i]!);
         fault(reading, level, item, error);
       }
-      reading.made?.push({ level, address: item.address, ends: groups.map(rows => rows.count) });
+      if (marks?.rows.length) marks.keep(level, before, groups.map(rows => rows.count));
+      if (reading.made) {
+        const page = item.picturePage?.();
+        reading.made.push({ level, address: item.pictureKey ?? item.address, ends: groups.map(rows => rows.count),
+          ...item.picturePage && (page ? { page } : { pendingGround: true }) });
+      }
+    };
+    const passing = new Map<LevelPassing, Map<string, Passed>>();
+    const { eye } = reading, clock = eye.passing;
+    if (clock) for (const { passes } of Object.values(world.levels)) if (passes) passing.set(passes, new Map());
+    for (let c = 0; c < end; c++) {
+      const id = chosenIds[c]!, level = pool.levels[id]!, item = pool.items[id]!, one: Passed = { level, item, radiusPx: pool.radiusPx[id]!, errorPx: pool.errorPx[id]! };
+      const { passes } = world.levels[level]!, held = passes && passing.get(passes);
+      if (held) held.set(level + ' ' + (item.passKey ?? item.address), one);
+      else draw(one);
+    }
+    if (clock) for (const [passes, chosenNow] of passing) {
+      for (const [one, shows] of passes.pass(chosenNow, { ...eye, passing: clock })) if (world.levels[one.level]) draw(one, shows);
+      if (passes.moving) reading.late.push('levels that pass');
     }
   } finally {
     pool.release();

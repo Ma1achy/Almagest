@@ -2,17 +2,18 @@ import { waterBalance } from './balance';
 import { failed, succeeded, unhandled, type Result } from '../../../core/result';
 import type { Vector3 } from '../../../core/physics/light/sunlight';
 import { steps, type Moment } from '../../../universe/time/clock';
-import { cutThroughSea, type SeaCutColourMode } from './debug';
-import { debugWaterPicture, type WaterDebugMode } from './debug-map';
+import { cutThroughSea, type SeaCutColourMode } from './debug/cut';
+import { debugWaterPicture, type WaterDebugMode } from './debug/map';
 import { openWaters, type WatersFace, type WatersFault, type WatersWorld } from './face';
+import type { WaterLightAt } from './light/incident';
 import type { FloatingBodyRecord } from './sea/float';
 
-export interface WatersVerbAsk {
+export type WatersVerbAsk = {
   readonly args: readonly string[];
   readonly flags: Readonly<Record<string, unknown>>;
   readonly moment?: Moment;
-  readonly world: WatersWorld;
-}
+  readonly lightAt?: WaterLightAt;
+} & ({ readonly world: WatersWorld } | { readonly face: WatersFace });
 
 export type WatersVerbFault =
   | { readonly kind: 'unknown-action'; readonly action: string; readonly allowed: readonly string[] }
@@ -20,7 +21,7 @@ export type WatersVerbFault =
   | { readonly kind: 'unknown-debug-mode'; readonly mode: string }
   | WatersFault;
 
-const ACTIONS = ['at', 'tides', 'waves', 'depth', 'float', 'cut', 'debug', 'budget', 'balance', 'harbour'] as const;
+const ACTIONS = ['at', 'why', 'light', 'tides', 'waves', 'depth', 'float', 'cut', 'debug', 'budget', 'balance', 'harbour', 'runoff'] as const;
 const DEBUG_MODES: readonly WaterDebugMode[] = ['level', 'flow', 'depth', 'waves', 'tides', 'ice', 'zones'];
 const DEG_TO_RAD = Math.PI / 180;
 
@@ -59,9 +60,22 @@ function runAction(
   changes: Record<string, number>,
   face: WatersFace,
   atMoment: Moment,
+  lightAt?: WaterLightAt,
 ): Result<object, WatersVerbFault> {
   switch (action) {
+    case 'runoff': {
+      const lat = parseNumber(args[0], 0, 'latitude');
+      const lon = parseNumber(args[1], 0, 'longitude');
+      const footprint = parseNumber(flags.distance, changes.footprintM ?? 0.5, 'footprint');
+      if (!lat.ok) return lat;
+      if (!lon.ok) return lon;
+      if (!footprint.ok) return footprint;
+      const read = face.runoff({ dir: dirOfLatLon(lat.value, lon.value), footprintM: footprint.value }, atMoment);
+      return read.ok ? succeeded({ latitudeDeg: lat.value, longitudeDeg: lon.value, ...read.value }) : read;
+    }
     case 'at':
+    case 'why':
+    case 'light':
     case 'harbour':
     case 'tides':
     case 'waves': {
@@ -82,6 +96,17 @@ function runAction(
       if (!res.ok) return res;
       const r = res.value;
 
+      if (action === 'light') {
+        if (!lightAt) return failed({ kind: 'surface-forcing', cause: { kind: 'part-not-in-yet', what: 'incident light at this water surface' } });
+        const light = lightAt({ direction: dirOfLatLon(lat.value, lon.value), cellM: footprint.value }, r);
+        return light.ok ? succeeded({ latitudeDeg: lat.value, longitudeDeg: lon.value, light: light.value, why: r.why })
+          : failed({ kind: 'surface-forcing', cause: light.error });
+      }
+      if (action === 'why') return succeeded({
+        latitudeDeg: lat.value, longitudeDeg: lon.value, cellM: footprint.value,
+        why: r.why, level: r.level, bedHeightM: r.bedHeightM, surfaceLevelM: r.surfaceLevelM,
+        flowMS: [r.flowEastMS, r.flowNorthMS, r.flowUpMS], wave: r.wave, ice: r.ice,
+      });
       if (action === 'harbour') {
         return succeeded({ latitudeDeg: lat.value, longitudeDeg: lon.value, harbour: r.harbour, why: r.why });
       }
@@ -100,6 +125,7 @@ function runAction(
           latitudeDeg: lat.value,
           longitudeDeg: lon.value,
           footprintM: footprint.value,
+          swellSource: r.swellSource,
           wave: r.wave,
           particles: r.particles,
           sound: r.sound,
@@ -118,11 +144,13 @@ function runAction(
         depthM: r.depthM,
         waterTableM: r.waterTableM,
         flowMS: [r.flowEastMS, r.flowNorthMS, r.flowUpMS],
+        ...(r.riverDischargeM3S !== undefined && { riverDischargeM3S: r.riverDischargeM3S }),
         warmthK: r.warmthK,
         saltGKg: r.saltGKg,
         clearnessM: r.clearnessM,
         iceThicknessM: r.iceThicknessM,
         iceCoverShare: r.iceCoverShare,
+        iceCarriesKg: r.iceCarriesKg,
         zone: r.column.zone,
         wildZone: r.column.wildZone,
         why: r.why,
@@ -189,7 +217,13 @@ function runAction(
           hydrogenMoles: changes.hydrogenMoles ?? 0,
         }],
       };
-      const res = face.float(bodyRecord, { dir: dirOfLatLon(lat.value, lon.value) }, atMoment);
+      const width = flags.distance ?? changes.footprintM;
+      const footprint = parseNumber(width, NaN, 'footprint');
+      if (!footprint.ok) return footprint;
+      const res = face.float(bodyRecord, {
+        dir: dirOfLatLon(lat.value, lon.value),
+        ...(Number.isFinite(footprint.value) && { footprintM: footprint.value }),
+      }, atMoment);
       return res.ok ? succeeded(res.value) : res;
     }
 
@@ -277,6 +311,10 @@ export function sayWatersFault(fault: WatersVerbFault): string {
       return `Give a non-zero 3D unit direction instead of [${fault.dir.join(', ')}]`;
     case 'invalid-query-number':
       return `Invalid query ${fault.field}: ${fault.value}`;
+    case 'surface-forcing':
+      return `Water forcing is unavailable: ${fault.cause.kind}`;
+    case 'no-river-at-place':
+      return 'Choose a place on a surveyed river';
     case 'empty-body-parts':
       return `Floating body ${fault.id} has no parts`;
     case 'invalid-part-dimensions':
@@ -288,6 +326,12 @@ export function sayWatersFault(fault: WatersVerbFault): string {
   }
 }
 
+export function waterMoment(at: unknown, usual: Moment): Result<Moment, WatersVerbFault> {
+  const seconds = parseNumber(at, NaN, 'at');
+  if (!seconds.ok) return seconds;
+  return succeeded(Number.isFinite(seconds.value) ? steps(seconds.value) : usual);
+}
+
 export function watersAsked(ask: WatersVerbAsk): Result<object, WatersVerbFault> {
   const [actionText = 'at', ...restArgs] = ask.args;
   if (!ACTIONS.some(a => a === actionText)) {
@@ -295,14 +339,11 @@ export function watersAsked(ask: WatersVerbAsk): Result<object, WatersVerbFault>
   }
   const changes = parseChangeMap(ask.flags.change);
   if (!changes.ok) return changes;
-  const atSeconds = parseNumber(ask.flags.at, NaN, 'at');
-  if (ask.flags.at !== undefined && !atSeconds.ok) return atSeconds;
-  const atMoment: Moment = ask.flags.at !== undefined && atSeconds.ok && Number.isFinite(atSeconds.value)
-    ? steps(atSeconds.value)
-    : ask.moment ?? 0n;
+  const atMoment = waterMoment(ask.flags.at, ask.moment ?? 0n);
+  if (!atMoment.ok) return atMoment;
 
-  const opened = openWaters(ask.world);
+  const opened = 'face' in ask ? succeeded(ask.face) : openWaters(ask.world);
   if (!opened.ok) return opened;
 
-  return runAction(actionText as (typeof ACTIONS)[number], restArgs, ask.flags, changes.value, opened.value, atMoment);
+  return runAction(actionText as (typeof ACTIONS)[number], restArgs, ask.flags, changes.value, opened.value, atMoment.value, ask.lightAt);
 }

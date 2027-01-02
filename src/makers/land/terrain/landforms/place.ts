@@ -7,10 +7,14 @@ import { HOLDS_TOPS } from '../hanging.ts';
 import type { Painting, SiteMaker } from '../site.ts';
 
 const known = new Map<string, SiteMaker>();
-export const isLandform = (id: string) => id in SITES;
+const COARSE = '~coarse';
+export const coarseOf = (id: string) => id + COARSE;
+const exactOf = (id: string) => id.endsWith(COARSE) ? id.slice(0, -COARSE.length) : id;
+export const isCoarse = (id: string) => id.endsWith(COARSE);
+export const isLandform = (id: string) => exactOf(id) in SITES;
 export function landform(id: string, mats: Record<string, Float64Array>, n: number): SiteMaker {
   const key = `${id} ${n}`; let m = known.get(key);
-  if (!m) { const s = SITES[id]!, g = s.ground(); known.set(key, m = maker(g, WORLDS[s.world].R, mats, n)); }
+  if (!m) { const s = SITES[exactOf(id)]!, g = s.ground(isCoarse(id)); known.set(key, m = maker(g, WORLDS[s.world].R, mats, n)); }
   return m;
 }
 function topAt(q: SiteGround, g: Ground, x: number, y: number, fp: number): number {

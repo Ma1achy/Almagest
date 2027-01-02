@@ -65,6 +65,6 @@ export function openHome(
 ) {
   s.setInstrument({ obs: { universeSeed: USUAL_UNIVERSE, universeAt: keyOf(HOME), redshiftZ: 0,
     enableDeepField: true, freezeDetectorNoise: true, presentMode: 1, shaderDebugMode: 0, cameraPreset: 'ideal_space' } });
-  s.setCamera({ mode: 'fly', width, height, fovYDeg: 60, winding: 1, digitalZoom: 1, flyVel: [0, 0, 0], flyPos: [0, 0, 0] });
+  s.setCamera({ mode: 'fly', width, height, fovYDeg: 60, digitalZoom: 1, flyVel: [0, 0, 0], flyPos: [0, 0, 0] });
 }
 

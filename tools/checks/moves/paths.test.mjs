@@ -170,3 +170,12 @@ it('keeps computed asset URLs relative when a folder moves as a whole', () => {
   expect(result.ok).toBe(true);
   expect(read('src/cosmos/disc/read.ts')).toBe(source);
 });
+
+it('ignores a shadowed local parameter with the same name as a path helper', () => {
+  const source = 'const read = n => new URL(`../src/maps/${n}.bin`, import.meta.url);\nread("a");\n[() => 1].forEach(read => read());';
+  const result = move([['src/maps/a.bin', 'src/maps/detail/day.bin']], {
+    'tools/read.mjs': source, 'src/maps/a.bin': '', 'src/maps/b.bin': '',
+  });
+  expect(result.ok).toBe(true);
+  expect(read('tools/read.mjs')).toContain('read("detail/day")');
+});

@@ -18,17 +18,31 @@ pub struct Sky {
     pub flow: V,
     pub plain: bool,
     pub packed: bool,
+    pub relief: Option<valley::Relief>,
+    pub fog: Option<drain::Fog>,
+    pub vox: Vec<crate::grow::Vox>,
+    pub hold: Option<crate::grow::Hold>,
+    pub storms_held: Vec<crate::grow::Hold>,
+    pub catch: Option<std::sync::Mutex<std::collections::BTreeMap<u32, (f64, crate::grow::Seed)>>>,
 }
 
-mod cloud_land;
-mod cloud_page;
+#[path = "ground/land.rs"]
+mod land;
+#[path = "ground/page.rs"]
+mod page;
 mod column;
+pub(crate) mod drain;
+mod families;
+pub(crate) mod star_depth;
+pub(crate) mod thermal;
+pub(crate) mod valley;
+pub(crate) mod wisps;
 mod density;
-pub use cloud_land::Land;
-pub use cloud_page::Page;
+pub use land::Land;
+pub use page::Page;
 
 #[inline]
-fn blend(t: f32, f: f32) -> f32 {
+pub(crate) fn blend(t: f32, f: f32) -> f32 {
     let a = f.clamp(0.0, 1.0) * t / (t + 9.0);
     9.0 * a / (1.0 - a)
 }
@@ -63,7 +77,7 @@ pub fn streak(p: V, along: V, aspect: f64, long: f64, cut: f64, h: f64, s: u32) 
                     f[0] as i32 + b[0] as i32,
                     f[1] as i32 + b[1] as i32,
                     f[2] as i32 + b[2] as i32,
-                    s + 31 * o,
+                    s.wrapping_add(31 * o),
                 );
                 m += wc * noise([dot(r, along) / (aspect * l), dot(r, side) / l, dot(r, up) / l], sd) as f64;
                 n2 += wc * wc;
@@ -209,6 +223,10 @@ fn warp_(p: V, a: f64, l: f64, s: u32) -> V {
 
 #[inline]
 pub fn spots(p: V, r: f64, size: f64, s: u32, reach: f64, mut f: impl FnMut(V, u32)) {
+    sources(p, r, size, s, reach, |v, _, key| f(v, key))
+}
+
+fn sources(p: V, r: f64, size: f64, s: u32, reach: f64, mut f: impl FnMut(V, V, u32)) {
     let g = sc(p, 1.0 / size);
     let rg = r / size;
     let u = sc(p, 1.0 / r);
@@ -237,7 +255,7 @@ pub fn spots(p: V, r: f64, size: f64, s: u32, reach: f64, mut f: impl FnMut(V, u
                 if dot(v, v) > r2 * size * size {
                     continue;
                 }
-                f(v, hash(x, y, z, s ^ 0x5bd1e995));
+                f(v, sc(q, 1.0 / l2.sqrt()), hash(x, y, z, s ^ 0x5bd1e995));
             }
         }
     }

@@ -1,8 +1,8 @@
 import { cameraFocalPx, cameraFrame, cameraPlace, cameraRotationMatrix, type CameraState } from '../camera/flight/state';
 import { type FlightFrames } from '../../../core/physics/frames/flight';
-import { convert, PC_PER_KM } from '../../../core/physics/frames/coordinates';
+import { convert, PC_PER_KM, type Vec3 } from '../../../core/physics/frames/coordinates';
 import { viewAxes } from '../camera/flight/view-axes';
-import { FlatRows } from './rows.gpu';
+import { FlatRows } from './rows';
 import type { FlatSpace } from './scene';
 import { GROW_S } from '../../run/level/growth';
 
@@ -24,6 +24,11 @@ export class FlatView {
   nowS = 0;
   allFar = false;
   private row = new Float32Array(24);
+
+  eye(frame: number) {
+    const j = frame * this.rows.stride, v = this.rows.floats;
+    return [0, 1, 2].map(k => v[j + k]! + v[j + 4 + k]! + v[j + 19]! * v[j + 16 + k]!) as Vec3;
+  }
 
   update(camera: CameraState, frames: FlightFrames, spaces: readonly FlatSpace[]) {
     const rows = this.rows, f = this.row, focalPx = cameraFocalPx(camera);

@@ -5,7 +5,7 @@ import type { Faces, PlaceAsked } from '../../../src/universe/address/faces';
 import { placeKey } from '../../../src/universe/address/place-key';
 import { NONE } from '../../../src/universe/common';
 import type { SystemAtMoment } from '../../../src/universe/births/types';
-import { birthSteps } from '../../../src/session/inquiry/formation';
+import { birthSteps } from '../../../src/session/inquiry/facts/formation';
 import { formatFactLines } from '../../../src/session/inquiry/cause-panel';
 import type { FactStep, Facts } from '../../../src/session/inquiry/gives';
 import inquiry from '../../../src/session/inquiry/plug';
@@ -36,7 +36,7 @@ it('uses the registered faces to trace a named species at the requested date and
     give('births', () => ({ system, birthMoment: -18n, cloud: nebula, discs: [{ hostId: 'A', lifetimeMyr: 5, targetHostMassKg: 15 }],
       embryos: [{ bodyId: body, hostId: 'A', formedAu: 2, finalMassKg: 8 }], events: [{ kind: 'disc-birth', targetId: 'A', peakMoment: -16n }, { kind: 'pebble-isolation', targetId: body, peakMoment: -13n }] })),
     give('planet', () => ({ body: world, system, gravityMS2: 9, meanK: 280, airPa: 1000 })),
-    give('ground', () => ({ at: () => succeeded({ heightM: 12, rockId: 'basalt' }) })),
+    give('ground', () => ({ at: () => succeeded({ reliefM: 12, figureRiseM: 0, rockId: 'basalt' }) })),
     give('climate', () => ({ at: () => succeeded({ zoneName: 'marine', annualMeanKelvin: 280, annualRainMYr: 2 }) })),
     give('waters', () => ({ at: () => succeeded({ bodyKind: 'sea', depthM: 10, saltGKg: 2, why: 'Water covers the basin' }) })),
     give('life', asked => { expect(asked.moment).toBe(moment); expect(asked.address).toBe(placeKey({ galaxy, star, body })); return { web: estimate }; }),
@@ -101,6 +101,12 @@ it('reads the seeded home galaxy through its real plug and accepts its catalogue
   if (!first.ok) throw Error(JSON.stringify(first.error));
   expect(first).toMatchObject({ ok: true, value: { address: galaxy, number: expect.stringMatching(/^UnG /), numbers: expect.arrayContaining([
     { what: 'Halo mass', value: expect.any(Number), unit: 'solar masses' },
+    { what: 'Star formation', value: expect.any(Number), unit: 'solar masses/year' },
+    { what: 'Cold gas share', value: expect.any(Number), unit: 'fraction' },
+    { what: 'Spiral arms', value: expect.any(Number), unit: 'count' },
+    { what: 'Arm pitch', value: expect.any(Number), unit: 'degrees' },
+    { what: 'Bar strength', value: expect.any(Number), unit: 'fraction' },
+    { what: 'Bulge share', value: expect.any(Number), unit: 'fraction' },
   ]) } });
   expect(await card.answer({ ...ask, args: [(first.value as { number: string }).number.toLowerCase()] })).toEqual(first);
 });

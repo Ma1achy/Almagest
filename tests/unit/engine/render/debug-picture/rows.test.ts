@@ -1,6 +1,7 @@
 import { recording } from '../gpu/recording';
 import { describe, expect, it } from 'vitest';
-import { FlatRows } from '../../../../../src/engine/render/debug-picture/rows.gpu';
+import { FlatRows } from '../../../../../src/engine/render/debug-picture/rows';
+import { uploadRows } from '../../../../../src/engine/render/debug-picture/rows/upload.gpu';
 
 function line(stride = 1) {
   const maker = new FlatRows(stride), page = new FlatRows(stride);
@@ -26,7 +27,7 @@ function line(stride = 1) {
     draw(renew = false) {
       const need = page.count * stride, fresh = renew || need > chip.length;
       if (fresh) chip = new Uint32Array(Math.max(need, renew ? chip.length : 2 * chip.length)).fill(0xdead);
-      const bytes = page.upload(queue, {} as GPUBuffer, fresh);
+      const bytes = uploadRows(page, queue, {} as GPUBuffer, fresh);
       return { rows: [...chip.subarray(0, need)].filter((_, i) => i % stride === 0), bytes };
     },
   };
@@ -86,10 +87,29 @@ it('sends many small changes near each other in few writes', () => {
   const rows = new FlatRows(8), writes: number[] = [];
   const queue = recording<GPUQueue>({ writeBuffer(...[, at]: unknown[]) { writes.push(at as number); } });
   for (let i = 0; i < 100_000; i++) rows.next();
-  rows.upload(queue, {} as GPUBuffer, true);
+  uploadRows(rows, queue, {} as GPUBuffer, true);
   writes.length = 0;
   for (let i = 0; i < 100_000; i += 10) { rows.words[8 * i] = 1; rows.dirty(8 * i); }
   rows.dirty(0);
-  rows.upload(queue, {} as GPUBuffer, false);
+  uploadRows(rows, queue, {} as GPUBuffer, false);
   expect(writes).toEqual([0]);
+});
+
+it('tells a new version only when a word has changed', () => {
+  const maker = new FlatRows(2), page = new FlatRows(2);
+  const answer = (rows: number[]) => {
+    maker.clear();
+    for (const v of rows) {
+      const at = maker.next();
+      if (maker.words[at] === v) continue;
+      maker.words[at] = v;
+      maker.dirty(at);
+    }
+    const edit = maker.take();
+    if (edit) page.apply(edit);
+    return page.version;
+  };
+  const first = answer([3, 4, 5]);
+  expect(answer([3, 4, 5])).toBe(first);
+  expect(answer([3, 9, 5])).toBeGreaterThan(first);
 });

@@ -1,14 +1,9 @@
 import { type Vector3, add, dot, magnitude as len, unit, cross, spin as turned } from '../../core/math/vec';
 export { type Vector3, add, dot, len, unit, cross, turned };
-export type Rows = [Vector3, Vector3, Vector3];
+export { facingRows as facing } from '../../engine/render/camera/flight/orientation';
+import { facingRows as facing, type CameraRows } from '../../engine/render/camera/flight/orientation';
+export type Rows = CameraRows;
 export interface Pose { at: Vector3; rows: Rows }
-export function facing(look: Vector3, up: Vector3): Rows {
-  const back = unit(add([0, 0, 0], unit(look), -1));
-  let right = cross(back, up);
-  if (len(right) < 1e-6 * (len(up) || 1)) right = cross(back, Math.abs(back[2]) < .9 ? [0, 0, 1] : [1, 0, 0]);
-  right = unit(right);
-  return [right, cross(back, right), back];
-}
 export function between(a: Rows, b: Rows, t: number): Rows {
   const m = [0, 1, 2].map(i => [0, 1, 2].map(j => a[0][i]! * b[0][j]! + a[1][i]! * b[1][j]! + a[2][i]! * b[2][j]!));
   const trace = m[0]![0]! + m[1]![1]! + m[2]![2]!, angle = Math.acos(Math.min(1, Math.max(-1, (trace - 1) / 2)));
@@ -25,7 +20,7 @@ export function between(a: Rows, b: Rows, t: number): Rows {
 export const hand = (r: Rows) => dot(cross(r[0], r[1]), r[2]) > 0 ? 1 : -1;
 export function upright(r: Rows, up: Vector3, share: number): Rows {
   const ahead: Vector3 = [-r[2][0], -r[2][1], -r[2][2]], level = facing(ahead, up), right = unit(add(r[0], add(level[0], r[0], -1), share));
-  return facing(ahead, unit(cross(right, r[2])));
+  return facing(ahead, unit(cross(r[2], right)));
 }
 export function looked(r: Rows, yawRad: number, pitchRad: number, up: Vector3, levelShare: number): Rows {
   let rows = r.map(v => turned(v, up, yawRad * hand(r))) as Rows;
@@ -36,9 +31,10 @@ export const smooth = (u: number) => { const t = Math.min(1, Math.max(0, u)); re
 
 const LOW = .01;
 export interface Flight { seconds: number; at(u: number): Pose }
-export function flight(from: Pose, to: Pose, ball: { centre: Vector3; radius: number }, least = 0): Flight {
+export function flight(from: Pose, to: Pose, ball: { centre: Vector3; radius: number; surfaceM?: (way: Vector3) => number }, least = 0): Flight {
   const a = add(from.at, ball.centre, -1), b = add(to.at, ball.centre, -1), ra = len(a), rb = len(b), tiny = Math.max(least, 1e-9 * ball.radius) || 1e-30;
-  const ha = Math.max(tiny, ra - ball.radius), hb = Math.max(tiny, rb - ball.radius), ua = ra ? unit(a) : unit(b), ub = rb ? unit(b) : ua;
+  const ua = ra ? unit(a) : unit(b), ub = rb ? unit(b) : ua, { surfaceM } = ball, overM = surfaceM ? ball.radius - surfaceM(ub) : 0, under = (way: Vector3) => surfaceM ? surfaceM(way) + overM : ball.radius;
+  const ha = Math.max(tiny, ra - under(ua)), hb = Math.max(tiny, rb - ball.radius);
   const angle = Math.acos(Math.min(1, Math.max(-1, dot(ua, ub)))), side = cross(ua, ub), axis = len(side) > 1e-9 ? unit(side) : unit(cross(ua, Math.abs(ua[2]) < .9 ? [0, 0, 1] : [1, 0, 0]));
   const seconds = Math.min(16, Math.max(1.6, 1.2 + .95 * Math.abs(Math.log10(hb / ha)) + 1.6 * angle / Math.PI));
   const low = LOW * ball.radius, passes = (h: number) => Math.log(h / ha) / Math.log(hb / ha), first = ha < low && hb > ha ? Math.min(.75, passes(low)) : 0, last = hb < low && ha > hb ? Math.max(.25, passes(low)) : 1;
@@ -46,7 +42,7 @@ export function flight(from: Pose, to: Pose, ball: { centre: Vector3; radius: nu
   return { seconds, at(u) {
     if (u <= 0) return from;
     if (u >= 1) return to;
-    const s = smooth(u), h = ha * (hb / ha) ** s, d = turned(ua, axis, angle * (first || last < 1 ? smooth((s - first) / (last - first)) : s)), rel: Vector3 = [d[0] * (ball.radius + h), d[1] * (ball.radius + h), d[2] * (ball.radius + h)];
+    const s = smooth(u), h = ha * (hb / ha) ** s, d = turned(ua, axis, angle * (first || last < 1 ? smooth((s - first) / (last - first)) : s)), r = under(d) + h, rel: Vector3 = [d[0] * r, d[1] * r, d[2] * r];
     const lean = add(up(from.rows), add(up(to.rows), up(from.rows), -1), s), mid = facing([-rel[0], -rel[1], -rel[2]], lean);
     const rows = u < .35 ? between(from.rows, mid, smooth(u / .35)) : u > .6 ? between(mid, to.rows, smooth((u - .6) / .4)) : mid;
     return { at: add(ball.centre, rel), rows };

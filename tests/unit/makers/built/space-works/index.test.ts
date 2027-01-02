@@ -21,7 +21,6 @@ function makeTestCamera(width: number, height: number): CameraState {
     inclDeg: 0,
     azDeg: 0,
     paDeg: 0,
-    winding: 1,
     zoom: 1,
     width,
     height,
@@ -49,7 +48,7 @@ function makeTestReading(eye: Eye): FrameReading {
 
 const { system, home } = sunlikeSystem(309), record = peopleOf(system, home), { plan } = record;
 const when = (years: number): Moment => momentAfterYears(record.originMoment, years), FAR = plan.steps.stars.firstReachedYears! + 300;
-const worksOf = (years: number, who: WorldPeopleRecord = record) => evaluateSystemSpaceWorks(system, 'system:309', when(years), [{ body: home, record: who }], false);
+const worksOf = (years: number, who: WorldPeopleRecord = record) => evaluateSystemSpaceWorks(system, '10/273/448/247/0>8/12/3/0/17', when(years), [{ body: home, record: who }], false);
 const late = worksOf(FAR), swarm = late.greatWorks.find(g => g.record.kind === 'stellar-swarm')!;
 
 describe('the designs', () => {
@@ -160,9 +159,9 @@ describe('levels', () => {
     expect(runSpaceWorksVerb({ action: 'summary' }, system, none).data).toEqual({ present: false });
   });
   it('are drawn as marks, lines and boxes', () => {
-    const frame = childFrame(universeFrame(), { id: 'system:309', kind: 'system', unitPc: PC_PER_AU, radius: 100000 }), levels = makeSpaceWorksLevels([{ systemFrame: frame, system, works: late }]);
-    const world: World = { roots: ['space-works-system'], levels: levels.levels as unknown as Readonly<Record<string, WorldLevel<Cell>>> }, [x, y, z] = late.stations.find(s => s.lifecycle.stage === 'kept' || s.lifecycle.stage === 'building')!.orbitState.systemPositionM;
-    const eye: Eye = { address: 'system:309', time: when(FAR), camera: makeTestCamera(1280, 720), frames: { scene: frame, known: [frame] }, at: positionAt(frame, [x / ASTRONOMICAL_UNIT_M + 1e-9, y / ASTRONOMICAL_UNIT_M, z / ASTRONOMICAL_UNIT_M]), sceneOffset: [0, 0, 0], focalPx: 900 };
+    const frame = childFrame(universeFrame(), { id: '10/273/448/247/0>8/12/3/0/17', kind: 'system', unitPc: PC_PER_AU, radius: 100000 }), levels = makeSpaceWorksLevels(() => [{ systemFrame: frame, system, works: late }]);
+    const world: World = { roots: ['space-works/system'], levels: levels.levels as unknown as Readonly<Record<string, WorldLevel<Cell>>> }, [x, y, z] = late.stations.find(s => s.lifecycle.stage === 'kept' || s.lifecycle.stage === 'building')!.orbitState.systemPositionM;
+    const eye: Eye = { address: '10/273/448/247/0>8/12/3/0/17', time: when(FAR), camera: makeTestCamera(1280, 720), frames: { scene: frame, known: [frame] }, at: positionAt(frame, [x / ASTRONOMICAL_UNIT_M + 1e-9, y / ASTRONOMICAL_UNIT_M, z / ASTRONOMICAL_UNIT_M]), sceneOffset: [0, 0, 0], focalPx: 900 };
     const reading = makeTestReading(eye), roots = ask(world, reading, { address: 'root' }, world.roots);
     make(world, reading, choose(world, reading, roots, { errorPx: 1.5, budget: 2048 }), new FlatScene());
     expect(reading.faults).toEqual([]);
@@ -175,4 +174,22 @@ describe('levels', () => {
     const { events } = inspectWorkTimeline(late.stations[0]!.record);
     expect(events.map(e => e.offsetYears)).toEqual([...events.map(e => e.offsetYears)].sort((a, b) => a - b));
   });
+});
+
+it('shows sampled collector orbits in the swarm overlay only and lists dated station names', () => {
+  const frame = universeFrame();
+  const eye = { time: when(FAR) } as Eye;
+  const context = { systemFrame: frame, system, works: late };
+  const plain = makeSpaceWorksLevels(() => [context]).levels;
+  const mapped = makeSpaceWorksLevels(() => [{ ...context, showSwarm: true }]).levels;
+  const systemCell = [...plain['space-works/system'].here({ address: 'root' }, eye)][0]!;
+  expect(plain['space-works/system'].children(systemCell, eye)).not.toContain('space-works/swarm-shell');
+  const mappedCell = [...mapped['space-works/system'].here({ address: 'root' }, eye)][0]!;
+  expect(mapped['space-works/system'].children(mappedCell, eye)).toContain('space-works/swarm-shell');
+  const catalog = runSpaceWorksVerb({ action: 'stations' }, system, late);
+  const station = late.stations.find(row => row.lifecycle.stage === 'kept')!;
+  expect(catalog.data).toMatchObject({ stations: expect.arrayContaining([
+    expect.objectContaining({ address: station.record.address, name: station.record.name }),
+  ]) });
+  expect(runSpaceWorksVerb({ action: 'apart', target: station.record.name }, system, late).ok).toBe(true);
 });

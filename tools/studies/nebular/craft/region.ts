@@ -1,18 +1,18 @@
 import { EYE_BANDS, EYE_HA_BANDS, CONE_XYZ } from '../../../../src/core/physics/light/filters/cones';
 import fs from 'node:fs';
 import path from 'node:path';
-import { generateProceduralSplats } from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { scenarioState } from '../../../../tests/unit/engine/run/config/scenario-state';
 import { sceneDust } from '../../../../src/makers/cosmos/galaxy/physics/gas/birthplace';
 import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps, TAU_PER_H } from '../../../../src/makers/cosmos/galaxy/physics/dust/gas/grid/maps';
 import { HA_PER_PHOTON } from '../../../../src/makers/cosmos/galaxy/physics/gas/light/ionisation';
-import { buildFrontMap, octEncode, type FrontMap } from '../../../../src/makers/cosmos/galaxy/physics/nebular/front';
+import { buildFrontMap, octEncode, type FrontMap } from '../../../../src/makers/cosmos/galaxy/physics/nebular/regions/front';
 import { channelGrainOptics, haPerMillionLsunR, NEBULA_LOG_AGE, nebularGroupLight, resolveBandWavelengthsUm } from '../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import { birthGas, frontAge, clusterStars, frontReach, sourceSpread, discMean, type HiiCluster } from '../../../../src/makers/cosmos/galaxy/scene/regions/hii-clusters';
-import { stirFlow, stirTile, STIR_N } from '../../../../src/makers/cosmos/galaxy/physics/nebular/stir';
+import { stirFlow, stirTile, STIR_N } from '../../../../src/makers/cosmos/galaxy/physics/nebular/regions/stir';
 import { craftGas, sweptGas, type CraftedGas, type TileRead } from '../../../../src/makers/cosmos/galaxy/physics/nebular/crafted';
 import { buildCraftMap, type CraftMap } from '../../../../src/makers/cosmos/galaxy/physics/nebular/crafted/front';
-import { youngBodies, type YoungBodies } from '../../../../src/makers/cosmos/galaxy/physics/nebular/young';
+import { youngBodies, type YoungBodies } from '../../../../src/makers/cosmos/galaxy/physics/nebular/regions/young';
 import { drawnGas } from '../../../../src/makers/cosmos/galaxy/physics/gas/gather';
 import { fastField } from '../../../../src/makers/cosmos/galaxy/physics/dust/fast-field';
 
@@ -53,7 +53,7 @@ const toRgb = (v: number[]) => {
 };
 export function scene(seed?: number) {
   const st = scenarioState(256, 256), params = { ...st.params, ...(seed === undefined ? {} : { seed }), gatheredClouds: process.env.GATHER !== '0', regionHistory: process.env.PAST !== '0' };
-  const ctx = generateProceduralSplats(params).structureCtx, gas = ctx.gas!, pc = 1000 * gas.kpcPerUnit;
+  const ctx = makeGalaxyPopulation(params).structureCtx, gas = ctx.gas!, pc = 1000 * gas.kpcPerUnit;
   // Through the eye's cones with the extra hydrogen exposure, as the Signature look sees it.
   const obs = { ...st.obs, redshiftZ: 0, look: 'signature' as const, showAtRest: true, bandIds: process.env.BANDS ? process.env.BANDS.split(',') as unknown as typeof EYE_BANDS : process.env.HYDROGEN === '1' ? EYE_BANDS : EYE_HA_BANDS },
     dust = sceneDust(ctx), field = fastField(dust);

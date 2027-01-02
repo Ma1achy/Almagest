@@ -1,20 +1,7 @@
 import { smoothstep01 as smooth } from '../../../../core/math/smooth';
 import type { Degrees } from '../../../../core/units';
-// source: tools/light/film.py (cloud/light-everywhere)
-export const GREY = .18;
-export interface FilmCurve {
-  white: number;
-  contrast: number; latitude: number; toe: number;
-  glare: number;
-}
-export const FILM: FilmCurve = { white: 5772, contrast: 1.4, latitude: 5.5, toe: .0012, glare: .012 };
+export { FILM, GREY, filmK, filmTone } from '../../picture/camera';
 export interface FilmUse { share: number; zone: number }
-
-export function filmK(f: FilmCurve): number { const p = f.contrast, G = GREY ** p, W = (GREY * 2 ** f.latitude) ** p; return (1 - GREY) * W * G / (GREY * W - G); }
-export function filmTone(y: number, f: FilmCurve = FILM): number {
-  const k = filmK(f), W = (GREY * 2 ** f.latitude) ** f.contrast, q = (Math.max(y - f.toe, 0) * GREY / (GREY - f.toe) + 1e-9) ** f.contrast;
-  return Math.min(1, Math.max(0, q / (q + k) * (W + k) / W));
-}
 
 export interface LitBall { radiusPx: number; offPx: number; halfPx: number; inside: boolean; sunUp: Degrees }
 export function filmUse(balls: readonly LitBall[]): FilmUse {

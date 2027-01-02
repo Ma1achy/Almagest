@@ -48,3 +48,33 @@ it('does not move the eye after leaving while contact is in flight', async () =>
   await pending;
   expect(replies).toEqual([]);
 });
+
+it('opens the ground once for all strides of one moment', async () => {
+  let opened = 0;
+  const contact = new FlightContact(async () => { opened++; return succeeded({ step: visitor => succeeded(visitor) }); });
+  const stride = (address: string, moment: bigint) => contact.enqueue({ address, moment, gravityMS2: 10, ahead: [1, 0, 0], right: [0, 1, 0],
+    move: { forward: 1, right: 0, up: 0, fast: false } }, () => [0, 0, 100], () => {});
+  for (let i = 0; i < 5; i++) await stride('wood', 7n);
+  expect(opened).toBe(1);
+  await stride('wood', 8n);
+  await stride('shore', 8n);
+  expect(opened).toBe(3);
+  contact.clear();
+  await stride('shore', 8n);
+  expect(opened).toBe(4);
+});
+
+it('opens new footing when the saved ground changes while the clock is paused', async () => {
+  let opened = 0;
+  const changes = { version: 0 };
+  const contact = new FlightContact(async () => {
+    opened++;
+    return succeeded({ step: visitor => succeeded(visitor) });
+  }, () => changes);
+  const at = { address: 'ground', moment: 7n, gravityMS2: 10, ahead: [1, 0, 0], right: [0, 1, 0],
+    move: { forward: 1, right: 0, up: 0, fast: false } } satisfies Parameters<FlightContact['enqueue']>[0];
+  await contact.enqueue(at, () => [0, 0, 100], () => {});
+  changes.version++;
+  await contact.enqueue(at, () => [0, 0, 100], () => {});
+  expect(opened).toBe(2);
+});

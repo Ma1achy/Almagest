@@ -48,6 +48,8 @@ export interface PieceGroup {
   at: readonly [number, number, number];
   reachM: number;
   mesh?: number;
+  postM?: number;
+  half?: Vector3;
 }
 
 export interface Place {
@@ -91,5 +93,6 @@ export interface LaidRecord {
   poolWords?: number;
   way?: OrbitWay;
   alone?: true;
+  rides?: string;
   find?: { id: string; address: string };
 }

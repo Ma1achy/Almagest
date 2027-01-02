@@ -1,4 +1,3 @@
-import { pressureSlopePaK } from '../../../../core/physics/matter/vapour';
 import {
   EARTH_GRAVITY_MS2,
   EARTH_PRESSURE_PA,
@@ -10,14 +9,15 @@ import {
   sat,
   shareBelow,
   smooth,
-} from '../math';
-import { LATENT_VAPOUR_JKG } from '../heat-laws';
-import { redness } from '../record';
+} from '../../../../universe/systems/air/climate/math';
+import { vapourShare } from '../../../../core/physics/matter/vapour';
+import { LATENT_VAPOUR_JKG } from '../../../../universe/systems/air/climate/heat-laws';
+import { redness } from '../../../../universe/systems/air/climate/record';
+import { cellAlbedo } from './albedo';
 import {
   MONTHS,
   SOIL_CAPACITY_KGM2,
   WEATHER_SPREAD_K,
-  cellAlbedo,
   type SolverState,
   type WaterBudget,
 } from './state';
@@ -32,6 +32,7 @@ export function waterMonth(
   bud: WaterBudget,
   a2: number,
   hasSea: boolean,
+  groundHeatWm2: Float32Array,
 ): void {
   const g = st.grid, r = st.record, c = g.c;
   if (!r.hasWater || !hasSea) {
@@ -56,13 +57,12 @@ export function waterMonth(
   const rad = r.radiusM, red = redness(r);
   const u3 = st.wind3[m]!, gust = st.gust[m]!, tm = st.t[m]!;
   const slope = st.upslope[m]!, heave = st.heave[m]!, sunF = st.sunF[m]!, sunMu = st.sunMu[m]!;
-  const sea = st.sea, h = st.h, area = g.area, nb = g.nb, el = g.el, geo = g.geo, nrm = g.nrm;
+  const { sea, overStep, overHeight } = st, area = g.area, nb = g.nb, el = g.el, geo = g.geo, nrm = g.nrm;
 
   const dif = st.sDif, adv = st.sAdv, out = st.sOut;
   for (let i = 0; i < c; i++) {
     let sOut = 0;
     const o4 = 4 * i;
-    const hi = h[i]!;
     for (let q = 0; q < 4; q++) {
       const j = nb[o4 + q]!;
       const lo = i < j ? i : j, hiIdx = i < j ? j : i;
@@ -74,9 +74,7 @@ export function waterMonth(
       const fl = vDotN * el[o4 + q]! * rad;
       if (fl > 0) sOut += fl;
       adv[o4 + q] = fl < 0 ? -fl : 0;
-      const dh = Math.abs(hi - h[j]!);
-      const hm = hi > h[j]! ? hi : h[j]!;
-      dif[o4 + q] = (1e6 + 3e6 * 0.5 * (gust[lo]! + gust[hiIdx]!)) * geo[o4 + q]! * exp(-dh / 900) * exp(-hm / 2500);
+      dif[o4 + q] = (1e6 + 3e6 * 0.5 * (gust[lo]! + gust[hiIdx]!)) * geo[o4 + q]! * overStep[o4 + q]! * overHeight[o4 + q]!;
     }
     out[i] = sOut;
   }
@@ -86,7 +84,6 @@ export function waterMonth(
   const qsArr = st.sQs, byArr = st.sBy;
   const pm = (m + MONTHS - 1) % MONTHS;
   const prevRain = st.rain[pm]!;
-  const gam = 66 * (r.pressurePa / EARTH_PRESSURE_PA);
 
   for (let i = 0; i < c; i++) {
     const t = tm[i]!;
@@ -99,10 +96,10 @@ export function waterMonth(
     const s = sunF[i]!;
     const al = cellAlbedo(st, i, m, sunMu[i]!, red);
     const cl = st.cloud[m]![i]!;
-    // source: Priestley & Taylor 1972 equilibrium evaporation (1.26 factor)
-    const net = Math.max(0.80 * s * (1 - al) - (38 + 55 * (1 - cl)), 0.06 * s);
-    const eSlope = pressureSlopePaK(t);
-    const e = 1.26 * eSlope / Math.max(eSlope + gam, 1e-6) * net / LATENT_VAPOUR_JKG * smooth(262, 276, t);
+    const netWm2 = 0.80 * s * (1 - al) - (38 + 55 * (1 - cl));
+    const availableWm2 = Math.max(0, netWm2 - groundHeatWm2[i]!);
+    const thawed = smooth(262, 276, t);
+    const e = availableWm2 > 0 && thawed > 0 ? vapourShare(t, r.pressurePa) * availableWm2 / LATENT_VAPOUR_JKG * thawed : 0;
     pet[i] = e;
     const wFrac = soil[i]! / SOIL_CAPACITY_KGM2;
     const maxLandSup = (soil[i]! / dt + 0.5 * prevRain[i]!) * 0.95;

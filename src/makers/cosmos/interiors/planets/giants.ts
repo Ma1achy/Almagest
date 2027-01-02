@@ -6,6 +6,10 @@ import { giantZones } from './giant-zones';
 // source: Guillot 2010 A&A 520, A27 radiative-convective boundary ~0.2 bar and diatomic H2/He kappa = 2/7
 const KAPPA_DIATOMIC = 2 / 7;
 
+// source: Guillot 2010 dry H2/He adiabat T = T_1bar * P_bar^(2/7) moderated by degenerate compression at Mbar pressures
+export const giantAdiabatK = (oneBarK: number, bar: number) =>
+  oneBarK * (bar ** KAPPA_DIATOMIC) / (1 + 0.032 * (Math.log10(Math.max(1, bar)) ** 1.7));
+
 export function solveGiantInside(input: InsideBodyInput): InsideProfile {
   const envelope = giantStructure(input);
   const {
@@ -41,8 +45,7 @@ export function solveGiantInside(input: InsideBodyInput): InsideProfile {
     if (zIdx < 0) zIdx = zones.length - 1;
     grid.zoneIndex[i] = Math.max(0, zIdx);
 
-    // source: Guillot 2010 dry H2/He adiabat T = T_1bar * P_bar^(2/7) moderated by degenerate compression at Mbar pressures
-    const adiabatK = t1Bar * (pBar ** KAPPA_DIATOMIC) / (1 + 0.032 * (Math.log10(Math.max(1, pBar)) ** 1.7));
+    const adiabatK = giantAdiabatK(t1Bar, pBar);
     grid.warmthK[i] = r <= coreR ? adiabatK * (1.12 - 0.12 * (r / Math.max(1, coreR)) ** 2) : adiabatK;
 
     if (r >= weatherDeckBottomR) {

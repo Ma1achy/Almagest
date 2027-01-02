@@ -8,6 +8,7 @@ import { EARTH_KG, EARTH_M, type Make } from '../../../universe/systems/record';
 import { gravityM3KgS2 as G } from '../../../core/physics/orbits/period';
 import { seaAir, type Gases } from '../../../universe/systems/air/sea';
 import { seawater, type SeaSolution } from '../../../universe/systems/air/seawater';
+import type { WorldState } from '../../cosmos/interiors/past/record';
 
 export const CHEMISTRY_STAGES = ['magma', 'steam', 'anoxic', 'oxygenating', 'oxic', 'iced', 'frozen', 'dry', 'airless', 'envelope'] as const;
 export type ChemistryStage = typeof CHEMISTRY_STAGES[number];
@@ -96,17 +97,19 @@ const NO_SEA_ABOVE_K = 647, OPEN_SEA_ABOVE_K = 235;
 // source: surface of a magma ocean, some 1500 K, cooling in 15 Myr (Elkins-Tanton 2012); molten rock above 1300 K
 const MAGMA_K = 1500, MAGMA_GYR = 0.015, SOLID_UNDER_K = 450;
 
-export function airSeaAtMoment(input: ChemistryTimeInput, moment: Moment): Result<AirSeaState, ChemistryTimeError> {
-  const ageGyr = ageAtMomentGyr(input.recordAgeGyr, moment);
+export function airSeaAtMoment(input: ChemistryTimeInput, moment: Moment, dated?: WorldState): Result<AirSeaState, ChemistryTimeError> {
+  const ageGyr = dated?.ageGyr ?? ageAtMomentGyr(input.recordAgeGyr, moment);
   if (ageGyr < 0) return failed({ kind: 'before-formation', ageGyr });
 
   const massEarth = input.massKg / EARTH_KG, brighter = stellarLuminosityFactor(ageGyr, input.recordAgeGyr, input.hostMassSuns);
-  const fluxEarth = input.recordFluxEarth * brighter;
+  const fluxEarth = dated ? dated.lightWm2 / 1361 : input.recordFluxEarth * brighter;
   const magmaK = massEarth > 0.01 ? MAGMA_K * Math.exp(-ageGyr / MAGMA_GYR) : 0;
-  const temperatureK = input.recordWarmthK * brighter ** 0.25 + magmaK;
-  const envelope = input.make === 'giant' || input.make === 'neptune';
-  const pressurePa = envelope ? 0 : input.recordPressurePa * airShare(input, ageGyr);
-  const wet = input.make === 'sea', gases = wet ? seaAir({ world: input.worldSeed, light: fluxEarth }, ageGyr).gases : input.gases;
+  const temperatureK = dated?.warmthK ?? input.recordWarmthK * brighter ** 0.25 + magmaK;
+  const make = dated?.surface ?? input.make;
+  const envelope = make === 'giant' || make === 'neptune';
+  const pressurePa = dated?.airPa ?? (envelope ? 0 : input.recordPressurePa * airShare(input, ageGyr));
+  const wet = dated ? dated.sea === 'liquid' : input.make === 'sea';
+  const gases = wet ? seaAir({ world: input.worldSeed, light: fluxEarth }, ageGyr).gases : input.gases;
   const base = {
     ageGyr, temperatureK, fluxEarth, pressurePa, gases, steamPa: 0, crust: input.crust,
     outgassingKgYr: envelope ? 0 : outgassing(massEarth, ageGyr),
@@ -116,9 +119,9 @@ export function airSeaAtMoment(input: ChemistryTimeInput, moment: Moment): Resul
   if (envelope) return told('envelope');
   const { water, rock, deep } = beforeLeaching(input);
   const steamPa = G * input.massKg / input.radiusM ** 2 * (water.H + water.O) * input.massKg / (4 * Math.PI * input.radiusM ** 2);
-  if (magmaK > SOLID_UNDER_K) return told('magma', { steamPa, crust: rock });
+  if (dated ? dated.warmthK > MAGMA_K : magmaK > SOLID_UNDER_K) return told('magma', { steamPa, crust: rock });
   if (!(pressurePa > 1)) return told('airless');
-  if (wet && temperatureK > NO_SEA_ABOVE_K) return told('steam', { steamPa, crust: rock });
+  if (dated ? dated.sea === 'vapour' : wet && temperatureK > NO_SEA_ABOVE_K) return told('steam', { steamPa, crust: rock });
   if (!wet) return told(temperatureK < 150 ? 'frozen' : 'dry');
 
   const ocean = seawater(water, rock, deep, gases, pressurePa, temperatureK, ageGyr);

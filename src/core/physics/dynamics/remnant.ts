@@ -41,3 +41,5 @@ export function shellLight(R: number, v: number, n: number, cover: number) {
 export const balmerLight = (R: number, v: number, neutral: number, cover: number) => cover * area(R) * balmerHalpha(v, neutral);
 /** Pulsar nebula: radius grows as t^(6/5) from 1.1 pc at 1 kyr (Gaensler & Slane 2006), here to 3 kyr. */
 export const pulsarRadius = (t: number) => 1.1 * Math.min(t, 3) ** 1.2;
+// source: T = (3/16) mu m_p v^2 / k_B behind a strong shock in ionised gas
+export const postShockK = (speedKms: number) => 1.38e5 * (speedKms / 100) ** 2;

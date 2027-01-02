@@ -1,6 +1,9 @@
+import { add, scale } from '../../../core/math/vec';
+import { placedOver, plumbUp, type Figured } from '../../../makers/land/planet-sites/land/ground/datum';
 import { Shape, type FlatPoint, type FlatScene } from '../debug-picture/scene';
 import type { LocalPoint2, Metres, UnitDir3 } from '../../../makers/built/settlements/units';
-import { tangentBasisAt } from '../../../makers/built/settlements/world';
+import { localToSphereDir, tangentBasisAt } from '../../../makers/built/settlements/world';
+export { localToSphereDir };
 
 export const SETTLEMENT_COLOURS = {
   townMark: 0xff3b52d9,
@@ -29,7 +32,7 @@ export const SETTLEMENT_COLOURS = {
 export interface BodyTangentFrame {
   readonly frameIndex: number;
   readonly centreDir: UnitDir3;
-  readonly radiusM: Metres;
+  readonly world: Figured;
   readonly east: UnitDir3;
   readonly north: UnitDir3;
 }
@@ -37,10 +40,10 @@ export interface BodyTangentFrame {
 export function makeBodyTangentFrame(
   frameIndex: number,
   centreDir: UnitDir3,
-  radiusM: Metres,
+  world: Figured,
 ): BodyTangentFrame {
   const { east, north } = tangentBasisAt(centreDir);
-  return { frameIndex, centreDir, radiusM, east, north };
+  return { frameIndex, centreDir, world, east, north };
 }
 
 export function localPointToBody3(
@@ -49,11 +52,16 @@ export function localPointToBody3(
   elevationM: Metres,
   coarseLowerM = 0,
 ): FlatPoint {
-  const radialM = tangent.radiusM + elevationM - coarseLowerM;
-  const x = tangent.centreDir[0] * radialM + tangent.east[0] * point[0] + tangent.north[0] * point[1];
-  const y = tangent.centreDir[1] * radialM + tangent.east[1] * point[0] + tangent.north[1] * point[1];
-  const z = tangent.centreDir[2] * radialM + tangent.east[2] * point[0] + tangent.north[2] * point[1];
-  return [x, y, z];
+  const { centreDir, world } = tangent;
+  return placedOver(world, [...localToSphereDir(centreDir, ...point, world.radiusM, tangent)], elevationM - coarseLowerM);
+}
+
+// source: OURS, walls rise along the plumb line of the plot they stand on
+export function risingFrom(tangent: BodyTangentFrame, foot: LocalPoint2, elevationM: Metres, coarseLowerM = 0) {
+  const { centreDir, world } = tangent, datum = world.land?.datum;
+  if (!datum) return (point: LocalPoint2, heightM: Metres): FlatPoint => localPointToBody3(tangent, point, elevationM + heightM, coarseLowerM);
+  const up = plumbUp(datum, [...localToSphereDir(centreDir, ...foot, world.radiusM, tangent)]);
+  return (point: LocalPoint2, heightM: Metres): FlatPoint => add(localPointToBody3(tangent, point, elevationM, coarseLowerM), scale(up, heightM));
 }
 
 export function drawPolyline3(
@@ -104,8 +112,8 @@ export function drawExtrudedBox(
   coarseLowerM = 0,
 ): number {
   if (ring.length < 3) return 0;
-  const bottom = ring.map(p => localPointToBody3(tangent, p, baseElevationM, coarseLowerM));
-  const top = ring.map(p => localPointToBody3(tangent, p, baseElevationM + heightM, coarseLowerM));
+  const rising = risingFrom(tangent, ring[0]!, baseElevationM, coarseLowerM);
+  const bottom = ring.map(p => rising(p, 0)), top = ring.map(p => rising(p, heightM));
   let triangles = 0;
   for (let i = 1; i < top.length - 1; i++) {
     scene.triangle(tangent.frameIndex, top[0]!, top[i]!, top[i + 1]!, colour);

@@ -5,7 +5,8 @@ export const COVER: Record<string, number> = { earth: 0.22, mars: 0.3, moon: 0.1
 /** Share of ground under stones of widths D/2 to D where k of it lies under stones in all: k exp(-(1.79 + 0.152 / k) D), D in m
  *  (Golombek and Rapp 1997; the same family of curves holds from orbit and on the ground, Golombek et al. 2021, SEARCH). */
 export const octave = (k: number, D: number) => { if (k < 1e-4) return 0; const q = 1.79 + 0.152 / k; return k * (Math.exp(-q * D / 2) - Math.exp(-q * D)); };
-export const stands = (kind: string, s: Stone, f: number): boolean => { const k = COVER[kind]!, D = 2 ** Math.ceil(Math.log2(2 * s.r) - 1e-9); return ((s.id >>> 9) & 4095) / 4096 < octave(k * Math.min(f, 1), D) / octave(k, D); };
+export const stoneCover = (kind: string, density: number) => COVER[kind]! * Math.min(density, 1);
+export const stands = (kind: string, s: Stone, f: number): boolean => { const k = COVER[kind]!, D = 2 ** Math.ceil(Math.log2(2 * s.r) - 1e-9); return ((s.id >>> 9) & 4095) / 4096 < octave(stoneCover(kind, f), D) / octave(k, D); };
 export interface Look { kind: number; tall: number; wide: number; deep: number; edge: number }
 const L0: Look = { kind: 0, tall: 0, wide: 0, deep: 0, edge: 0 };
 export function lookOf(id: number, world = ''): Look { const u = (id & 255) / 255, v = ((id >>> 5) & 255) / 255, w = ((id >>> 21) & 255) / 255, o = L0, a = ((id >>> 13) & 255) / 255; o.kind = world === 'lava' ? (u < 0.25 ? 0 : 1) : u < 0.34 ? 0 : u < 0.72 ? 1 : u < 0.86 ? 2 : 3; o.tall = [0.18, 0.36, 0.5, 0.38][o.kind]! + [0.18, 0.42, 0.25, 0.25][o.kind]! * v * v; o.wide = 0.5 + 0.45 * w; o.deep = 0.08 + 0.62 * a * a + 0.12 * v; o.edge = [34, 30, 8, 26][o.kind]!; return o; }

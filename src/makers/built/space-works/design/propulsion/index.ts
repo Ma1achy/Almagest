@@ -1,3 +1,4 @@
+import { jetPowerW, reflectedPowerW, sailPressurePa } from '../../../kit/power';
 import { faceFluxWm2, radiatorAreaM2 } from '../../../../../core/physics/light/panels';
 import { failed, succeeded, type Result } from '../../../../../core/result';
 import type { SpaceWorkFault } from '../../faults';
@@ -5,6 +6,7 @@ import type { DriveKind, DriveSpec } from './drives';
 import {
   LIGHT_SPEED_MS,
   STANDARD_GRAVITY_MS2,
+  clampRange,
   type CubicMetres,
   type Kelvin,
   type Kilograms,
@@ -16,7 +18,13 @@ import {
 } from '../../units';
 
 // source: Kopp & Lean 2011, sunlight at Earth
-const SUNLIGHT_WM2 = 1361;
+export const SUNLIGHT_WM2 = 1361;
+
+// source: existing space-works drive-part estimates for hull fabrication and radiator areal mass.
+export const rocketFittings = (techLevel: number) => ({
+  hullTechFactor: clampRange(1.25 - 0.55 * techLevel, 0.55, 1.25),
+  radiatorKgPerM2: 7.5,
+});
 
 export interface RocketTaskAsk {
   readonly payloadKg: Kilograms;
@@ -70,6 +78,9 @@ export function solveRocketBudget(
   if (ask.payloadKg <= 0 || !Number.isFinite(ask.payloadKg)) {
     return failed({ kind: 'invalid-parameter', name: 'payloadKg', value: ask.payloadKg });
   }
+  if (!(Number.isFinite(ask.burnDurationS) && ask.burnDurationS > 0)) {
+    return failed({ kind: 'invalid-parameter', name: 'burnDurationS', value: ask.burnDurationS });
+  }
   const exhaustMs = ask.surfaceLaunch && drive.seaExhaustMs > 0
     ? 0.35 * drive.seaExhaustMs + 0.65 * drive.vacExhaustMs
     : drive.vacExhaustMs;
@@ -88,13 +99,13 @@ export function solveRocketBudget(
     return failed({ kind: 'sink-too-warm', radiatorK, sinkK: ask.sinkTempK });
   }
 
-  const burnS = Math.max(10, ask.burnDurationS);
+  const burnS = ask.burnDurationS;
   if (drive.propellantless) {
     const accelMs2 = ask.deltaVMs / burnS;
     const push = Math.max(accelMs2, ask.surfaceLaunch ? 1.3 * ask.surfaceGravityMs2 : 1e-5);
     // source: McInnes 1999, Solar Sailing: 2 F / c on a mirror that sends back 0.9 of the light; a film of 4 g/m2 with its booms
-    const ownPush = drive.id === 'solar-sail'
-      ? (2 * 0.9 * (ask.starFluxWm2 ?? SUNLIGHT_WM2)) / LIGHT_SPEED_MS / 0.004
+    const ownPush = drive.film
+      ? sailPressurePa(ask.starFluxWm2 ?? SUNLIGHT_WM2, drive.film.reflectedShare) / drive.film.kgM2
       : drive.engineThrustToWeight * STANDARD_GRAVITY_MS2;
     if (push >= ownPush) {
       return failed({ kind: 'cannot-close-rocket', deltaVMs: ask.deltaVMs, exhaustVelocityMs: exhaustMs, massRatio: Infinity });
@@ -118,7 +129,7 @@ export function solveRocketBudget(
       thrustN,
       exhaustVelocityMs: exhaustMs,
       deliveredMomentumNs: thrustN * burnS,
-      jetPowerW: 0.5 * thrustN * LIGHT_SPEED_MS,
+      jetPowerW: reflectedPowerW(thrustN),
       wasteHeatW,
       radiatorAreaM2,
       radiatorTempK: radiatorK,
@@ -170,7 +181,7 @@ export function solveRocketBudget(
       const minSurfaceThrustN = ask.surfaceLaunch && isFirst ? 1.32 * stageStartKg * ask.surfaceGravityMs2 : 0;
       const burnThrustN = (stagePropKg * exhaustMs) / stageBurnS;
       stageThrustN = Math.max(burnThrustN, minSurfaceThrustN);
-      stageJetW = 0.5 * stageThrustN * exhaustMs;
+      stageJetW = jetPowerW(stageThrustN, exhaustMs);
       stageEngineKg = Math.max(
         stageJetW / drive.enginePowerPerKgW,
         stageThrustN / (drive.engineThrustToWeight * STANDARD_GRAVITY_MS2),

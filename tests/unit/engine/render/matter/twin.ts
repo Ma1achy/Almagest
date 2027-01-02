@@ -1,9 +1,8 @@
-import { run } from './probe';
-import { matterAt } from '../../../../../src/engine/render/matter/compose';
+import { probeCode, run } from './probe';
 import { FAMILIES } from '../../../../../src/engine/simulate/matter/families/index';
 import { KINDS } from '../../../../../src/engine/simulate/matter/kinds';
-import { readMaterial } from './read';
-import { packMaterial } from '../../../../../src/engine/render/matter/row';
+import { runReference } from '../../../helpers/native';
+import { EYE } from '../../../../../src/engine/render/matter/sheet.dev';
 import { MatterTable } from '../../../../../src/engine/render/matter/table';
 import { NONE, materialRow, type Cause, type Matter, type MaterialRow, type Vector3 } from '../../../../../src/core/physics/matter/types';
 
@@ -43,19 +42,41 @@ export function points(n: number, seed: number) {
   }
   return { table, given };
 }
-export const LOOKS = 20;
-export const SHADER = `let g = given[3u * i]; let h = given[3u * i + 1u]; let q = given[3u * i + 2u]; let m = mat_at(u32(g.w), g.xyz, h.xyz, h.w, Cause(q.x, q.y, q.z, q.w)); ${LOOK}`;
-export function apart(table: MatterTable, given: Float32Array, out: Float32Array): { far: number; family: string }[] {
-  return Array.from({ length: given.length / 12 }, (_, i) => {
-    const g = given.subarray(12 * i, 12 * i + 12), r = readMaterial(packMaterial(table.materials[g[3]!]!)), c: Cause = { edge: g[8]!, own: g[9]!, up: g[10]!, age: g[11]! };
-    const far = flat(matterAt(r, [g[0]!, g[1]!, g[2]!], [g[4]!, g[5]!, g[6]!] as Vector3, g[7]!, c)).map((x, k) => {
-      const w = x === NONE ? -1 : x, d = Math.abs(out[LOOKS * i + k]! - w) / Math.max(1, Math.abs(w));
-      return d >= 0 ? d : Infinity;
-    });
-    return { far: Math.max(...far), family: FAMILIES[r.family]!.id };
+export const LOOKS = 22;
+export const SHADER = `let g = given[3u * i]; let h = given[3u * i + 1u]; let q = given[3u * i + 2u]; let m = mat_at(u32(g.w), g.xyz, h.xyz, h.w, Cause(q.x, q.y, q.z, q.w)); ${LOOK} out[o + 20u] = m.lamp.x; out[o + 21u] = m.lamp.y;`;
+export type Sample = [MaterialRow, Vector3, Vector3, number, Cause];
+
+export function samples(points: Sample[]): Matter[] {
+  const table = new MatterTable();
+  const given = new Float32Array(points.length * 12);
+  points.forEach(([r, p, n, fp, c], i) => {
+    given.set([...p, table.add(r), ...n, fp, c.edge, c.own, c.up, c.age], 12 * i);
+  });
+  const data = run(table.words(EYE), given, points.length, LOOKS, SHADER);
+  return points.map((_, i) => {
+    const value = (k: number) => data[LOOKS * i + k]!;
+    const index = (k: number) => value(k) === -1 ? NONE : value(k);
+    return {
+      sub: [index(0), index(1), index(2), index(3)], share: [value(4), value(5), value(6), value(7)],
+      n: [value(8), value(9), value(10)], rough: value(11), kelvin: value(12), shade: value(13),
+      open: value(14), wet: value(15), film: index(16), filmUm: value(17), thickM: value(18),
+      below: index(19), lamp: [value(20), value(21)],
+    };
   });
 }
+
 export function twins(part: number) {
   const { table, given } = points(1024, part);
-  return apart(table, given, run(table.words({ channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]], z: 0 }), given, 1024, LOOKS, SHADER)).sort((a, b) => a.far - b.far);
+  const words = table.words(EYE);
+  const out = run(words, given, 1024, LOOKS, SHADER);
+  const reference = runReference(probeCode(LOOKS, SHADER), [words, Float64Array.from(given), new Float64Array(1024 * LOOKS)], 1024);
+  return Array.from({ length: 1024 }, (_, i) => {
+    const row = table.materials[given[i * 12 + 3]!]!;
+    let far = 0;
+    for (let k = i * LOOKS; k < (i + 1) * LOOKS; k++) {
+      const d = Math.abs(out[k]! - reference[k]!) / Math.max(1, Math.abs(reference[k]!));
+      far = Math.max(far, Number.isFinite(d) ? d : Infinity);
+    }
+    return { far, family: FAMILIES[row.family]!.id };
+  }).sort((a, b) => a.far - b.far);
 }

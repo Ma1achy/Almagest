@@ -1,22 +1,28 @@
 import { writeFileSync } from 'node:fs';
-import { createServer, preview } from 'vite';
-import { existsSync, statSync } from 'node:fs';
+import { createServer } from 'vite';
 import { chromium } from '@playwright/test';
 import { freePort } from '../browser/free-port.mjs';
 import { chipBrowser, screenBrowser, softBrowser } from '../browser/soft-browser.mjs';
 import { buildId, guardPage, softCanvas, judge } from '../gpu-safe/guard.mjs';
 import { pageWords } from '../../../src/ui/agent/verbs.dev.mjs';
 import { usage } from '../../../src/ui/verbs.mjs';
-import { newerThan } from './newer.mjs';
+import { bareQuery } from '../twin/query.mjs';
+import { serveBuilt, wantsBuilt } from './built.mjs';
 import { picture, readThings } from './see.mjs';
 import { hands, padInThePage } from './hand.mjs';
 import { recordDevice, watchPipelines } from '../inspect/record.mjs';
+import { releaseVisit } from './release.mjs';
 
-export const handPage = value => typeof value === 'string' && /^bare(\?.*)?$/.test(value);
+export const handPage = value => typeof value === 'string' && /^(bare(\?.*)?|built\?.*)$/.test(value);
 export const pagePaths = { bare: 'index.html' };
 
 export async function startHand(flags, settings, on = 'soft') {
-  const [kind, query = ''] = (flags.page ?? 'bare').split(/\?(.*)/s);
+  const [asked, supplied = ''] = (flags.page ?? 'bare').split(/\?(.*)/s), kind = asked === 'built' ? 'bare' : asked;
+  const startup = new URLSearchParams(supplied);
+  if (flags.seed !== undefined || flags.change !== undefined) {
+    for (const [key, value] of new URLSearchParams(bareQuery({ seed: flags.seed, change: flags.change }))) startup.set(key, value);
+  }
+  const query = startup.toString();
   const [width, height] = (flags.size ?? '1280x800').split('x').map(Number);
   const timeout = 1000 * Number(flags.within ?? 180);
   const soft = on !== 'chip' && on !== 'screen', screen = on === 'screen', scale = Number(process.env.GPU_PROBE ?? 0);
@@ -41,11 +47,8 @@ export async function startHand(flags, settings, on = 'soft') {
     }
   };
   try {
-    if (screen) {
-      if (!existsSync('dist/index.html')) usage('A film shows the built page. Run npm run build first');
-      if (newerThan('src', statSync('dist/index.html').mtimeMs)) usage('The built page is older than the source. Run npm run build first');
-      server = await preview({ configFile: false, logLevel: 'error', preview: { host: '127.0.0.1', port: await freePort(), strictPort: true } });
-    } else {
+    if (screen || wantsBuilt(asked === 'built' ? asked : undefined)) server = await serveBuilt();
+    else {
       server = await createServer({ ...settings, server: { ...settings.server, port: await freePort(), strictPort: true, ws: true } });
       await server.listen();
     }
@@ -70,13 +73,20 @@ export async function startHand(flags, settings, on = 'soft') {
     const open = async () => {
       await page.goto(url, { waitUntil: 'domcontentloaded', timeout });
       await page.waitForFunction(() => !window.almagest || window.almagest.ready, null, { timeout, polling: 100 });
-      if (soft) await page.waitForFunction(() => !globalThis.almagestPlace?.().busy, null, { timeout, polling: 500 });
+      if (soft && !flags.passing) await page.waitForFunction(() => !globalThis.almagestPlace?.().busy, null, { timeout, polling: 500 });
       // The first picture of a page that is still making its shaders can take a minute: it is paid here, not by the first press.
-      if (soft) await picture(page, timeout);
+      if (soft && !flags.passing) await picture(page, timeout);
     };
     await open();
     // A film's hand only acts: reading the page and taking its picture between two moves would hold the frames that are being filmed.
     const hand = await hands({ page, context, errors, events, open, timeout, only: !soft || /\bstamp=1\b/.test(query) });
+    const release = screen && releaseVisit(page, timeout);
+    const command = async request => {
+      if (release && ['go', 'view', 'where'].includes(request.name)) return (await release(request)).value;
+      if (!await page.evaluate(() => !!window.almagest?.ask)) usage(request.name + ' is not in yet on this page. Use see and hand');
+      const reply = await page.evaluate(words => window.almagest.ask(words), pageWords(request));
+      return reply.value;
+    };
     const run = async ({ name, args, flags }) => {
       if (name === 'see') {
         const seen = await page.evaluate(readThings), out = flags.out ?? 'see.png';
@@ -87,16 +97,16 @@ export async function startHand(flags, settings, on = 'soft') {
           place: await hand.place(), errors: [...errors], out };
       }
       if (name === 'look') {
+        const flight = flags.within ? { within: flags.within } : {};
+        if (args.length) await command({ name: 'go', args, flags: flight });
+        if (flags.view) await command({ name: 'view', args: [flags.view], flags: flight });
         const out = flags.out ?? 'look.png';
         writeFileSync(out, await picture(page, timeout));
         return { ...page.viewportSize(), out };
       }
       if (name === 'hand') return hand.act(args, flags);
       if (name === 'faults') return (await import('./faults.mjs')).faults({ page, hand: { ...hand, open }, args, flags, events, on });
-      // Every other verb is the page's own to answer, where it can.
-      if (!await page.evaluate(() => !!window.almagest?.ask)) usage(name + ' is not in yet on this page. Use see and hand');
-      const reply = await page.evaluate(words => window.almagest.ask(words), pageWords({ name, args, flags }));
-      return reply.value;
+      return command({ name, args, flags });
     };
     return { run, close, page, ...soft && { profiled: page }, info: { page: kind, width, height, on, ...visible && { pid: visible.pid } }, context: async () => ({ settings: { page: flags.page ?? 'bare', ...page.viewportSize() ?? { width, height } } }),
       onDeath: stop => { browser.on('disconnected', stop); page.on('crash', stop); } };

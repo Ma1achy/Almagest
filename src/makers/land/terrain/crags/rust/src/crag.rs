@@ -45,6 +45,14 @@ impl Crag {
 impl Solid for Crag { fn at(&self, p: V, fp: f32) -> Ask { self.at_near(p, fp, false) } fn at_near(&self, p: V, fp: f32, near: bool) -> Ask { let mut a = self.bodies(p, fp, near).0; if p.2 < self.under { a.safe = a.safe.max((self.under - p.2) * 0.5); a.v = a.v.min(-1.0); } a } }
 pub struct All(pub Vec<Crag>);
 impl Solid for All { fn at(&self, p: V, fp: f32) -> Ask { self.at_near(p, fp, false) } fn at_near(&self, p: V, fp: f32, near: bool) -> Ask { let mut o = Ask { v: -1e9, safe: 1e9 }; for m in &self.0 { let a = m.at_near(p, fp, near); o.v = o.v.max(a.v); o.safe = o.safe.min(a.safe); } o } }
-impl All { pub fn paint(&self, p: V, n: V, fp: f32) -> (V, f32) { let i = if self.0.len() == 1 { 0 } else { (0..self.0.len()).max_by(|a, b| { let f = |k: usize| { let m = &self.0[k].mass.rel; if m.away(p) > 0.0 { -1e6 - m.away(p) } else { m.depth(p) } }; f(*a).total_cmp(&f(*b)) }).expect("the wall and lake designs each supply at least one rock mass") }; self.0[i].paint(p, n, fp) } }
+impl All {
+    pub fn at_mass(&self, p: V) -> &Crag {
+        let i = if self.0.len() == 1 { 0 } else { (0..self.0.len()).max_by(|a, b| { let f = |k: usize| { let m = &self.0[k].mass.rel; if m.away(p) > 0.0 { -1e6 - m.away(p) } else { m.depth(p) } }; f(*a).total_cmp(&f(*b)) }).expect("the wall and lake designs each supply at least one rock mass") };
+        &self.0[i]
+    }
+    pub fn paint(&self, p: V, n: V, fp: f32) -> (V, f32) {
+        self.at_mass(p).paint(p, n, fp)
+    }
+}
 pub fn layers(kind: usize, seed: u32, lo: f32, hi: f32, big: f32) -> Vec<Unit> { let mut o = vec![]; let mut z = lo; let mut i = 0; let mut last = 9u8; while z < hi { let h = hash(i, 71, 9, seed); let r = bit(h, 1); let k = match kind { 5 => if last == 0 { if r < 0.55 { 2 } else { 1 } } else if last == 2 { if r < 0.7 { 0 } else { 1 } } else if r < 0.6 { 0 } else { 2 }, 0 => if last == 0 { if r < 0.62 { 1 } else if r < 0.80 { 2 } else { 0 } } else if r < 0.8 { 0 } else { 1 }, 2 => if last == 2 { if r < 0.7 { 0 } else { 1 } } else if last == 0 { if r < 0.6 { 2 } else { 1 } } else if r < 0.5 { 0 } else { 2 }, 3 => if r < 0.6 { 1 } else { 0 }, _ => 0u8 }; let q = (0.55 * bell(h, 2)).exp() * big; let (t, deg, hold) = match (kind, k) { (0, 0) => (95.0, 77.0, 1.5), (0, 1) => (38.0, 58.0, 1.0), (0, _) => (13.0, 41.0, 0.8), (2, 0) => (34.0, 83.0, 2.2), (2, 1) => (16.0, 60.0, 1.2), (2, _) => (20.0, 38.0, 0.75), (5, 0) => (62.0, 79.0, 1.9), (5, 1) => (20.0, 58.0, 1.1), (5, _) => (17.0, 35.0, 0.7), (3, 0) => (40.0, 66.0, 1.2), (3, _) => (40.0, 56.0, 1.0), (1, _) => (200.0, 74.0, 1.45), _ => (24.0, 80.0, 1.7) };
         let stand = (deg + 3.0 * bell(h, 3) as f32).min(84.0f32).to_radians().tan(); o.push(Unit { z, thick: t * q, stand, hold, kind: k }); z += t * q; if kind == 4 { let t = 5.0 * (0.4 * bell(h, 4)).exp() * big; o.push(Unit { z, thick: t, stand: 50f32.to_radians().tan(), hold: 0.9, kind: 2 }); z += t; } last = k; i += 1; } o }

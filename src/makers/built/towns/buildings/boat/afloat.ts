@@ -5,7 +5,6 @@ import { Hands } from '../../architecture/buildings/solid.ts';
 import { wearOf } from '../../architecture/buildings/house/age.ts';
 import { BOATS, type Boat } from './boats.ts';
 import { type Sea, lie, rest, ride, surface } from './float.ts';
-import { halfAt } from '../../architecture/buildings/hull.ts';
 import { apparent, trim } from './rig.ts';
 export interface Placed {
   kind: string; seed: number; x: number; y: number; yaw?: number; speed?: number; load?: number;
@@ -16,12 +15,12 @@ interface Afloat {
   b: Boat; m: number[]; inv: (p: Vector3) => Vector3; pose: { z: number; trim: number; heel: number };
   yaw: number; at: Vector3; speed: number; outline: [number, number][]; p: Placed;
 }
-const rotated = (yaw: number, trim: number, heel: number): number[][] => {
+export const rotated = (yaw: number, trim: number, heel: number): [Vector3, Vector3, Vector3] => {
   const cy = Math.cos(yaw), sy = Math.sin(yaw), ct = Math.cos(trim), st = Math.sin(trim), ch = Math.cos(heel), sh = Math.sin(heel);
-  const X = [cy * ct, sy * ct, st], Y0 = [-sy, cy, 0], Z0 = [-cy * st, -sy * st, ct];
-  return [X, Y0.map((v, i) => v * ch + Z0[i]! * sh), Z0.map((v, i) => v * ch - Y0[i]! * sh)];
+  const X: Vector3 = [cy * ct, sy * ct, st], Y0 = [-sy, cy, 0], Z0 = [-cy * st, -sy * st, ct];
+  return [X, Y0.map((v, i) => v * ch + Z0[i]! * sh) as Vector3, Z0.map((v, i) => v * ch - Y0[i]! * sh) as Vector3];
 };
-const kept = new Map<string, { b: Boat; obj: number; sc: Scene; key: string }>();
+const kept = new WeakMap<Scene, Map<string, { obj: number; mesh: Mesh; key: string }>>();
 export function launch(sc: Scene, W: World, p: Placed): Afloat {
   const b = BOATS[p.kind]!(p.seed, p.load), U = p.speed ?? 0;
   const yaw0 = p.yaw ?? lie(b.side, W.wind, W.tide) + 0.06 * Math.sin(W.t * 0.13 + p.seed);
@@ -45,9 +44,13 @@ export function launch(sc: Scene, W: World, p: Placed): Afloat {
     return [0, 1, 2].map(i => d[0] * R[i]![0]! + d[1] * R[i]![1]! + d[2] * R[i]![2]!) as Vector3;
   };
   const eyeIn = inv(W.eye), moving = b.canvas > 0;
-  const key = [p.kind, p.seed, p.load, p.lost, moving ? W.t + a.to * 1e3 : 0].join(), k = `${p.kind}${p.x},${p.y}`, old = kept.get(k);
+  const key = [p.seed, p.load, p.lost, p.ribsLost, set, ...eyeIn, W.pxAt, ...(moving ? [W.t, a.to, a.v] : [])].join();
+  let scene = kept.get(sc);
+  if (!scene) kept.set(sc, scene = new Map());
+  const location = [p.kind, p.x, p.y].join();
+  const old = scene.get(location);
   let obj: number;
-  if (old && old.sc === sc && old.key === key) obj = old.obj;
+  if (old?.key === key && sc.mesh[sc.obj[old.obj]?.[0]?.mesh ?? -1] === old.mesh) obj = old.obj;
   else {
     const H = new Hands(sc, p.seed, q => Math.max(0.6, Math.hypot(q[0] - eyeIn[0], q[1] - eyeIn[1], q[2] - eyeIn[2])) * W.pxAt, BUILDING);
     const wz = b.draught;
@@ -66,7 +69,7 @@ export function launch(sc: Scene, W: World, p: Placed): Afloat {
       return w;
     };
     b.make(H, { wind: a, t: W.t, lost: p.lost ?? 0, ribsLost: p.ribsLost ?? 0, seed: p.seed, set });
-    obj = sc.single(H.M); kept.set(k, { b, obj, sc, key });
+    obj = sc.single(H.M); scene.set(location, { obj, mesh: H.M, key });
   }
   sc.put(obj, M); return { b, m: M, inv, pose, yaw: yaw0, at, speed: U, outline: b.outline(pose), p };
 }
@@ -106,8 +109,8 @@ export function water(
         if (u > L * 0.75 || u < -L * 7 || Math.abs(v) > L * 2.4) continue;
         if (Math.abs(u) < L * 0.62 && Math.abs(v) < f.b.lines.B * 0.8) {
           const loc = f.inv([q.x, q.y, z]);
-          const d = f.p.kind === 'raft' ? inside(f.outline, loc[0], loc[1]) : (() => {
-            const hw = halfAt(f.b.lines, loc[0], loc[2]);
+          const d = !f.b.halfWidthM ? inside(f.outline, loc[0], loc[1]) : (() => {
+            const hw = f.b.halfWidthM(loc[0], loc[2]);
             return hw > 0 ? hw - Math.abs(loc[1])
               : Math.max(-1, -Math.hypot(Math.max(0, Math.abs(loc[0]) - L * 0.47), Math.max(0, Math.abs(loc[1]) - f.b.lines.B * 0.4)) - 0.02);
           })();

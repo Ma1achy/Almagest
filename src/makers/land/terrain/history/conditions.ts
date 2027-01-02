@@ -5,13 +5,16 @@ import { type World, YEAR, airColumn, airDensity, stands } from './world.ts';
 import * as L from './laws.ts';
 export interface Spot {   z: number; slope: number; gx: number; gy: number;   hollow: number;   rise: number;
      area: number; km: number;    sink: number;    sand: number;    surf: number;    vent: number;   off: number;
-    dT?: number; wet?: number;    sun?: number;    scree?: number;    deep?: number;   wx: number; wy: number }
+    dT?: number; temperatureK?: number; wet?: number;    sun?: number;    scree?: number;    deep?: number;   wx: number; wy: number }
 export const SPOT: Spot = { z: 0, slope: 0.05, gx: 0.05, gy: 0, hollow: 0, rise: 0, area: 30, km: 0.1, sink: 0, sand: 0, surf: 0, vent: 0, off: 0, wx: 1, wy: 0 };
 export interface Cond {    T: number; dT: number; yT: number;   rain: number; runoff: number; evap: number;   moist: number;   damp: number;   liquid: boolean;
   frost: number; crossings: number;   iced: boolean; rho: number;   u: number; ut: number; drive: number; blow: number;    flux: number; easy: number; column: number;
      q: number; depth: number; moves: number; floats: number }
 export function conditions(w: World, s: Spot, rhoS = 2650): Cond {
-  const lapse = w.p > 100 ? w.g / 1005 * 0.66 * (w.mu > 0.035 ? 1.2 : 1) : 0, T = w.T + (s.dT ?? 0) - lapse * s.z, thin = w.p > 0 ? exp(-Math.max(s.z, 0) / gasScaleM({ temperatureK: T, molarKg: w.mu }, w.g)) : 0, rho = airDensity(w, T) * thin, liquid = stands(w, T + Math.max(w.yT, w.dT));
+  const lapse = w.p > 100 ? w.g / 1005 * 0.66 * (w.mu > 0.035 ? 1.2 : 1) : 0;
+  const T = s.temperatureK === undefined ? w.T + (s.dT ?? 0) - lapse * s.z : s.temperatureK + (s.dT ?? 0);
+  const thin = w.p > 0 ? exp(-Math.max(s.z, 0) / gasScaleM({ temperatureK: T, molarKg: w.mu }, w.g)) : 0;
+  const rho = airDensity(w, T) * thin, liquid = stands(w, T + Math.max(w.yT, w.dT));
   // source: ESTIMATE, Clausius-Clapeyron / Thornthwaite (m/yr)
   const rain = w.liquid ? w.rain * (s.wet ?? 1) : 0, take = w.liquid ? Math.min(6, 1.0 * exp(w.liquid.Lv * w.liquid.M / gasConstantJMolK * (1 / (w.liquid.freeze + 15) - 1 / T)) * Math.max(0.15, w.sun * (s.sun ?? 1)) * (rho > 0.05 ? 1 : 0.2)) : 0, moist = take > 0 ? rain / take : 0, evap = Math.min(take, rain + 3 * s.sink * take), runoff = Math.max(0, rain - 0.8 * take * (1 - exp(-moist)));
   const damp = rain > 0 ? L.clamp(0.12 + 0.8 * moist + s.sink * 0.8 + Math.max(0, s.hollow) * 0.8, 0, 1) * (w.liquid ? 1 : 0) : 0, frost = w.liquid && w.p > 50 ? L.frostWindow(T, w.dT, w.yT, w.liquid) * damp : 0, cross = w.liquid ? L.crossings(T, w.dT, w.yT, w.liquid, w.day, w.year) : 0;

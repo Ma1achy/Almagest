@@ -1,11 +1,13 @@
+import type { InsideProfile } from '../../makers/cosmos/interiors/records';
+import { terrainOf } from './terrain';
 import type { Sphere } from '../../engine/simulate/worlds/scene';
 import { groundLaw } from '../../engine/simulate/worlds/grown';
 import { thinAir, type Air } from '../../makers/land/planet-sites/air';
 import type { Land } from '../../makers/land/planet-sites/land/ground/relief';
 import { drawnLiving, hasPlants, landSeed, livingPlanet } from '../../makers/land/planet-sites/living/of-body';
 import { airOf as livingAir, landOf as livingLand, molar, rayleigh, wet, type Planet } from '../../makers/land/planet-sites/living/record';
-import { isSmallBody, smallBodyOf } from '../../makers/cosmos/small-bodies/population';
-import { gravity, worldSeed, type Body, type StarSystem } from '../../universe/systems/record';
+import { smallBodyOf } from '../../makers/cosmos/small-bodies/population';
+import { isSmallBody, gravity, worldSeed, type Body, type StarSystem } from '../../universe/systems/record';
 
 const AIRLESS_PA = 50;
 const STREWN_LANDINGS: boolean = false;
@@ -69,9 +71,15 @@ export function lives(s: StarSystem, b: Body): { planet: Planet; land?: Land; ai
 
 const hasSolidLand = (b: Body) => b.make === 'rock' || b.make === 'ice' || b.make === 'cloud' || b.make === 'sea' || b.make === 'soot' || isSmallBody(b);
 
-export function surfaceOf(s: StarSystem, b: Body): Pick<Sphere, 'land' | 'planet' | 'air' | 'radiusM'> {
+export function hasGround(system: StarSystem, body: Body): boolean {
+  if (body.kind === 'star' || body.make === 'giant' || body.make === 'neptune') return false;
+  const { land, planet } = surfaceToday(system, body);
+  return !!land && !planet?.giant;
+}
+
+export function surfaceToday(s: StarSystem, b: Body, inside?: InsideProfile): Pick<Sphere, 'land' | 'planet' | 'air' | 'radiusM'> {
   const life = lives(s, b);
-  if (life) return { radiusM: b.radius, planet: life.planet, ...life.land ? { land: life.land } : {}, ...life.air ? { air: life.air } : {} };
+  if (life) return { radiusM: b.radius, planet: life.planet, ...life.land ? { land: terrainOf(s, b, life.land, inside) } : {}, ...life.air ? { air: life.air } : {} };
   const air = airOf(s, b);
-  return { radiusM: b.radius, ...hasSolidLand(b) ? { land: landOf(s, b) } : {}, ...air ? { air } : {} };
+  return { radiusM: b.radius, ...hasSolidLand(b) ? { land: terrainOf(s, b, landOf(s, b), inside) } : {}, ...air ? { air } : {} };
 }

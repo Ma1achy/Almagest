@@ -12,12 +12,12 @@ import { verbNamed } from '../../../../../src/session/plug/register';
 import { asText } from '../../../../../src/ui/verbs.mjs';
 
 it('asks the MCP for three readings and their causes at one catalogue system', async () => {
-  const galaxy = '10/14/-56/9/0';
+  const galaxy = '10/263/248/270/0';
   const halo = catalogueAddress(galaxy);
   assert.isTrue(halo.ok);
-  const universe = { seed: 42, how: NONE };
+  const universe = { seed: 11, how: NONE };
   const stars = new FarStars(openCatalogue({ seed: universe.seed }), universe.seed);
-  const address = placeKey({ galaxy, star: [15, 0, 0, 0, 29] });
+  const address = placeKey({ galaxy, star: [0, 0, 0, 0, 24222] });
   const ages = { id: 'ages', name: 'Ages', ticket: 'ages', gives: { ages: { open: async () => ({
     of: async asked => {
       const parts = placeParts(asked.address);
@@ -49,11 +49,21 @@ it('asks the MCP for three readings and their causes at one catalogue system', a
   await rpc('notifications/initialized');
   await call('open', { on: 'twin', seed: String(universe.seed) });
   try {
+    const lamps = await call('do', { verb: 'spectrum', args: ['doctor', address, '--band', 'visible',
+      '--direction', '1,0,0', '--height', '80000', '--cell', '10', '--pixel', '0.001'] });
+    expect(lamps).toMatchObject({ address, state: 'healthy', bands: [{ bandId: 'visible' }] });
     for (const band of ['mid-ir', 'visible', 'soft-xray']) {
       let data = await call('do', { verb: 'spectrum', args: ['why', address, '--band', band] });
       if (data.artifact) {
-        const bytes = await call('read', { file: data.artifact.file });
-        data = JSON.parse(Buffer.from(bytes.base64, 'base64').toString());
+        const pieces = [];
+        for (let offset = 0; offset !== null;) {
+          const part = await call('read', { file: data.artifact.file, offset });
+          pieces.push(Buffer.from(part.base64, 'base64'));
+          offset = part.next;
+        }
+        const bytes = Buffer.concat(pieces);
+        expect(bytes.length).toBe(data.artifact.bytes);
+        data = JSON.parse(bytes.toString());
       }
       expect(data).toMatchObject({ address, momentTicks: '0', bands: [{ bandId: band }] });
       const [row] = data.bands;

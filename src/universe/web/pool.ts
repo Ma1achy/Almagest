@@ -2,15 +2,35 @@ import { type SavedTileFault } from '../catalogue/restore';
 import { type Result } from '../../core/result';
 import type { FirstSky } from '../sky/opening';
 import type { Survey } from '../address/survey';
-import { noteFault } from '../../core/workers/spawn';
+import { noteFault, spawn } from '../../core/workers/spawn';
 import { pickRows } from '../catalogue/entries';
 import { addressRow, compareAddress } from '../rows';
+import type { GalaxyBatch, GalaxySearch } from '../catalogue/search';
+import type { CellFault } from '../rows';
+import type { RecordFault } from '../interface';
 import type { Options } from '../catalogue/index';
 import { ENTRY_BYTES, type Address, type Catalogue, type Clock, type Cone, type FarEntries, type Haloes, type Place } from '../interface';
 
 export interface Call { id: number; method: string; args: unknown[] }
 export interface Reply { id: number; value?: unknown; error?: string;   more?: boolean }
 export interface Post { postMessage(m: unknown, transfer?: Transferable[]): void; onmessage: ((e: { data: Reply }) => void) | null; terminate?(): void }
+
+function workerPost(worker: Worker): Post {
+  let current: Post['onmessage'] = null;
+  return {
+    postMessage: (message, transfer) => transfer ? worker.postMessage(message, transfer) : worker.postMessage(message),
+    get onmessage() { return current; },
+    set onmessage(handler: Post['onmessage']) {
+      current = handler;
+      worker.onmessage = handler ? event => handler({ data: event.data as Reply }) : null;
+    },
+    terminate: () => worker.terminate(),
+  };
+}
+
+export function catalogueWorker(onFault: (why: string) => void): Post {
+  return workerPost(spawn('universe', () => new Worker(new URL('../catalogue/query.worker.ts', import.meta.url), { type: 'module' }), onFault));
+}
 
 export function join(parts: FarEntries[], low: boolean): FarEntries {
   if (parts.length === 1) return parts[0]!;
@@ -72,10 +92,13 @@ export class Pool {
     if (!stop?.aborted) report?.(surveys);
   }
   haloes(at: Place, radius: number, clock: Clock, least: number, each: (part: Haloes) => void, stop?: AbortSignal) { return this.parts('haloes', share => [at, radius, clock, least, share], each, stop); }
-  private async parts<T>(method: string, args: (share: [number, number]) => unknown[], each: (part: T) => void, stop?: AbortSignal): Promise<void> {
+  searchGalaxies(ask: GalaxySearch, from: Place | Address, each: (part: Result<GalaxyBatch, RecordFault | CellFault>) => void, stop?: AbortSignal) {
+    return this.parts('searchGalaxies', () => [ask, from], each, stop, 1);
+  }
+  private async parts<T>(method: string, args: (share: [number, number]) => unknown[], each: (part: T) => void, stop?: AbortSignal, crewSize = this.crew.length): Promise<void> {
     if (stop?.aborted) return;
-    const n = this.crew.length, tell = (part: unknown) => { if (!stop?.aborted) each(part as T); };
-    await Promise.all(this.crew.map((_, who) => {
+    const n = crewSize, tell = (part: unknown) => { if (!stop?.aborted) each(part as T); };
+    await Promise.all(this.crew.slice(0, n).map((_, who) => {
       if (this.failures[who]! > TRIES) return Promise.reject<void>(new Error('A worker of the catalogue failed too often'));
       return new Promise<void>((yes, no) => {
         const id = this.next++, halt = () => { this.crew[who]!.postMessage({ id: 0, method: 'stop', args: [id] } satisfies Call); };

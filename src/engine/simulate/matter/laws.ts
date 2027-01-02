@@ -1,8 +1,4 @@
 import { latticeMaterial } from '../../../core/random/lattice.twin';
-import { dot, add } from '../../../core/math/vec';
-export { dot, add };
-import { each } from '../../../core/math/geometry/components';
-import { NONE, type MaterialRow, type Vector3 } from '../../../core/physics/matter/types';
 
 export const lawsWgsl = /* wgsl */`
 fn mh(x: i32, y: i32, z: i32, s: u32) -> u32 {
@@ -23,6 +19,10 @@ fn bend(n: vec3f, g: vec3f) -> vec3f { return normalize(n - (g - n * dot(g, n)))
 // The grid of all noise stands askew: a floor or a wall that lay along it would cut it at one height and get more, or less, than its share.
 fn askew(p: vec3f) -> vec3f { return vec3f(0.8 * p.y + 0.6 * p.z, -0.8 * p.x + 0.36 * p.y - 0.48 * p.z, -0.6 * p.x - 0.48 * p.y + 0.64 * p.z); }
 fn upright(q: vec3f) -> vec3f { return vec3f(-0.8 * q.y - 0.6 * q.z, 0.8 * q.x + 0.36 * q.y - 0.48 * q.z, 0.6 * q.x - 0.48 * q.y + 0.64 * q.z); }
+fn mh_four(words: vec4u) -> vec4u {
+  let first = (words ^ ((words >> vec4u(15u)) & vec4u(0x1ffffu))) * 0x2C1B3C6Du;
+  return (((first ^ ((first >> vec4u(12u)) & vec4u(0xfffffu))) * 0x297A2D39u) >> vec4u(8u)) & vec4u(0xffffffu);
+}
 // Smooth noise: slope for each cell (xyz) and value (w), -1 to 1.
 fn wave3(at: vec3f, s: u32) -> vec4f {
   let p = askew(at);
@@ -30,16 +30,18 @@ fn wave3(at: vec3f, s: u32) -> vec4f {
   let f = p - i;
   let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   let d = 30.0 * f * f * (f - 1.0) * (f - 1.0);
-  let c = vec3i(i);
-  var v: array<f32, 8>;
-  for (var k = 0; k < 8; k++) { v[k] = f32(mh(c.x + (k & 1), c.y + ((k >> 1u) & 1), c.z + ((k >> 2u) & 1), s)) / 8388608.0 - 1.0; }
-  let x0 = mix(v[0], v[1], u.x);
-  let x1 = mix(v[2], v[3], u.x);
-  let x2 = mix(v[4], v[5], u.x);
-  let x3 = mix(v[6], v[7], u.x);
+  let c = vec3u(vec3i(i));
+  // source: the lattice sum is linear in each coordinate, so the four corners of a face differ by constants; a loop here multiplies the cost of every loop around it
+  let face = vec4u(lattice_sum(c.x, c.y, c.z) + lattice_mul((s & 0xffffffu), 0x165667b1u)) + vec4u(0u, 0x8da6b343u, 0xd8163841u, 0x65bceb84u);
+  let a = vec4f(mh_four(face)) / 8388608.0 - 1.0;
+  let b = vec4f(mh_four(face + 0xcb1ab31fu)) / 8388608.0 - 1.0;
+  let x0 = mix(a.x, a.y, u.x);
+  let x1 = mix(a.z, a.w, u.x);
+  let x2 = mix(b.x, b.y, u.x);
+  let x3 = mix(b.z, b.w, u.x);
   let y0 = mix(x0, x1, u.y);
   let y1 = mix(x2, x3, u.y);
-  let gx = mix(mix(v[1] - v[0], v[3] - v[2], u.y), mix(v[5] - v[4], v[7] - v[6], u.y), u.z);
+  let gx = mix(mix(a.y - a.x, a.w - a.z, u.y), mix(b.y - b.x, b.w - b.z, u.y), u.z);
   let gy = mix(x1 - x0, x3 - x2, u.z);
   return vec4f(upright(vec3f(gx, gy, y1 - y0) * d), mix(y0, y1, u.z));
 }
@@ -52,15 +54,24 @@ fn bumps(p: vec3f, high: f32, big: f32, fp: f32, s: u32) -> vec4f {
   for (var i = 0u; i < 5u; i++) {
     let steep = high * pow(l, -0.2);
     let f = shows(l, fp);
-    if (f > 0.0 && high > 0.0) { sum += vec4f(wave3(p / l + vec3f(f32(i) * 17.3), s + i).xyz * (steep * f), 0.0); }
+    if (f > 0.0 && high > 0.0) {
+      let wave = wave3(p / l + vec3f(f32(i) * 17.3), s + i);
+      heightM += wave.w * l * steep * f;
+      sum += vec4f(wave.xyz * (steep * f), 0.0);
+    }
     sum.w += (1.0 - f * f) * steep * steep * 1.18;
     l *= 0.3;
   }
   return sum;
 }
 
+fn ripplePhase(r: MaterialRow, q: vec2f) -> f32 {
+  return 6.2831853 * (q.x / r.own[4] + 0.9 * wave3(vec3f(q / (5.0 * r.own[4]), 0.0), r.seed + 20u).w + 0.35 * wave3(vec3f(q / (1.7 * r.own[4]), 0.0), r.seed + 21u).w);
+}
+
 struct Cell { id: u32, edge: f32, to: vec3f, id2: u32, to2: vec3f }
-fn cells2(p: vec2f, s: u32) -> Cell {
+fn cells2(p: vec2f, s: u32) -> Cell { return spacedCells(p, s, vec2f(0.0)); }
+fn spacedCells(p: vec2f, s: u32, alignment: vec2f) -> Cell {
   let i = floor(p);
   var a = vec3f(9.0);
   var b = vec3f(9.0);
@@ -68,12 +79,23 @@ fn cells2(p: vec2f, s: u32) -> Cell {
   var db = 99.0;
   var id = 0u;
   var other = 0u;
-  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
+  for (var k = 0; k < 9; k++) {
+    let x = k % 3 - 1;
+    let y = k / 3 - 1;
     let h = mh(i32(i.x) + x, i32(i.y) + y, 0, s);
-    let to = vec3f(i + vec2f(f32(x), f32(y)) + 0.1 + 0.8 * vec2f(f32(h & 4095u), f32((h >> 12u) & 4095u)) / 4096.0 - p, 0.0);
+    let corner = i + vec2f(f32(x), f32(y));
+    let centre = corner + 0.1 + 0.8 * vec2f(f32(h & 4095u), f32((h >> 12u) & 4095u)) / 4096.0;
+    let to = vec3f(mix(centre, corner + 0.5, alignment) - p, 0.0);
     let d = dot(to, to);
-    if (d < da) { db = da; b = a; other = id; da = d; a = to; id = h; } else if (d < db) { db = d; b = to; other = h; }
-  } }
+    let first = d < da;
+    let second = d < db;
+    b = select(select(b, to, second), a, first);
+    other = select(select(other, h, second), id, first);
+    db = select(select(db, d, second), da, first);
+    a = select(a, to, first);
+    id = select(id, h, first);
+    da = select(da, d, first);
+  }
   return Cell(id, 0.5 * (db - da) / max(length(b - a), 1e-4), a, other, b);
 }
 // Eight middles, each within 0.3 of the centre of its cell.
@@ -91,7 +113,14 @@ fn cells3(at: vec3f, s: u32) -> Cell {
     let h = mh(i32(i.x + o.x), i32(i.y + o.y), i32(i.z + o.z), s);
     let to = i + o + 0.2 + 0.6 * vec3f(f32(h & 255u), f32((h >> 8u) & 255u), f32((h >> 16u) & 255u)) / 255.0 - p;
     let d = dot(to, to);
-    if (d < da) { db = da; b = a; other = id; da = d; a = to; id = h; } else if (d < db) { db = d; b = to; other = h; }
+    let first = d < da;
+    let second = d < db;
+    b = select(select(b, to, second), a, first);
+    other = select(select(other, h, second), id, first);
+    db = select(select(db, d, second), da, first);
+    a = select(a, to, first);
+    id = select(id, h, first);
+    da = select(da, d, first);
   }
   return Cell(id, 0.5 * (db - da) / max(length(b - a), 1e-4), a, other, b);
 }
@@ -105,8 +134,9 @@ fn patches_of(p: vec3f, size: f32, share: f32, soft: f32, fp: f32, s: u32) -> ve
   if (q < 0.004 || q > 0.996 || f <= 0.0) { return vec4f(0.0, 0.0, 0.0, q); }
   let l = max(size, 1e-5);
   let v = 0.62 * wave3(p / l, s) + vec4f(0.837, 0.837, 0.837, 0.27) * wave3(p * (3.1 / l), s + 1u) + vec4f(1.067, 1.067, 1.067, 0.11) * wave3(p * (9.7 / l), s + 2u);
-  let t = 0.172 * log((1.0 - q) / q);
   let w = soft + 0.6 * fp / l;
+  // source: v is spread as a logistic of width 0.172, and the soft border widens it by its own variance, w * w / 5, so the share stays what was asked
+  let t = sqrt(0.172 * 0.172 + 0.0608 * w * w) * log((1.0 - q) / q);
   let c = smoothstep(t - w, t + w, v.w);
   return vec4f(v.xyz * (4.0 * c * (1.0 - c) * f * (0.03 / w) / max(length(v.xyz), 1e-4)), mix(q, c, f));
 }
@@ -115,25 +145,22 @@ fn patches_of(p: vec3f, size: f32, share: f32, soft: f32, fp: f32, s: u32) -> ve
 struct Flat { q: vec2f, u: vec3f, v: vec3f }
 fn flat_of(p: vec3f, n: vec3f) -> Flat {
   let a = abs(n);
-  if (a.z >= max(a.x, a.y)) { return Flat(p.xy, vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0)); }
-  if (a.x > a.y) { return Flat(p.yz, vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0)); }
-  return Flat(p.xz, vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0));
+  let level = a.z >= max(a.x, a.y);
+  let side = !level & (a.x > a.y);
+  return Flat(select(select(p.xz, p.yz, side), p.xy, level), select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), side), select(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 1.0, 0.0), level));
 }
 
 // Which of the first k substances a piece is made of; all of it one, or their mean as pieces fall under a pixel (f: 1 to 0).
 fn one_of(share: vec4f, k: u32, x: f32, f: f32) -> vec4f {
-  var w = vec4f(0.0);
-  var all = 0.0;
-  for (var i = 0u; i < k; i++) { w[i] = share[i]; all += share[i]; }
-  if (all <= 0.0) { return vec4f(1.0, 0.0, 0.0, 0.0); }
-  w /= all;
-  var one = vec4f(0.0);
-  var past = 0.0;
-  var found = k - 1u;
-  for (var i = 0u; i < k - 1u; i++) { past += w[i]; if (x < past) { found = i; break; } }
-  if (w[found] <= 0.0) { found = 0u; }
-  one[found] = 1.0;
-  return mix(w, one, f);
+  let order = vec4u(0u, 1u, 2u, 3u);
+  let own = select(vec4f(0.0), share, order < vec4u(k));
+  let all = own.x + own.y + own.z + own.w;
+  let some = all > 0.0;
+  let w = own / select(1.0, all, some);
+  let past = vec3f(w.x, w.x + w.y, w.x + w.y + w.z);
+  let found = select(select(select(k - 1u, 2u, x < past.z && k > 3u), 1u, x < past.y && k > 2u), 0u, x < past.x && k > 1u);
+  let one = select(vec4f(0.0), vec4f(1.0), order == vec4u(found));
+  return select(vec4f(1.0, 0.0, 0.0, 0.0), mix(w, select(vec4f(1.0, 0.0, 0.0, 0.0), one, dot(w, one) > 0.0), f), some);
 }
 // Substance i of a material alone, or the first when a material leaves it out.
 fn slot(r: MaterialRow, i: u32) -> vec4f {
@@ -148,102 +175,5 @@ fn line_of(d: f32, wide: f32, fp: f32) -> f32 {
 }
 `;
 
-export type Vector4 = [number, number, number, number];
-const F = Math.floor;
-export const sat = (x: number) => x < 0 ? 0 : x > 1 ? 1 : x;
-export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-export const ease = (a: number, b: number, x: number) => { const t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-export const mul = (a: Vector3, k: number): Vector3 => [a[0] * k, a[1] * k, a[2] * k];
-export const unit = (a: Vector3): Vector3 => mul(a, 1 / Math.hypot(...a));
-export const mix4 = (a: Vector4, b: Vector4, t: number) => a.map((x, i) => mix(x, b[i]!, t)) as Vector4;
-
 export function materialHash(x: number, y: number, z: number, s: number): number { return latticeMaterial(x, y, z, s); }
 export const materialRandom = (h: number, k: number) => materialHash(h, k, 0, 77) / 16777216;
-export const seen = (size: number, fp: number) => ease(1, 3, size / Math.max(fp, 1e-9));
-export const pastLine = (d: number, fp: number) => sat(d / Math.max(fp, 1e-6) + 0.5);
-export const lose = (rough: number, slope2: number) => Math.min(Math.sqrt(rough * rough + slope2), 1);
-export const mixRough = (a: number, b: number, t: number) => Math.sqrt(mix(a * a, b * b, t));
-export const bend = (n: Vector3, g: Vector3): Vector3 => { const d = dot(g, n); return unit([n[0] - g[0] + n[0] * d, n[1] - g[1] + n[1] * d, n[2] - g[2] + n[2] * d]); };
-
-const askew = (p: Vector3): Vector3 => [0.8 * p[1] + 0.6 * p[2], -0.8 * p[0] + 0.36 * p[1] - 0.48 * p[2], -0.6 * p[0] - 0.48 * p[1] + 0.64 * p[2]];
-const upright = (q: Vector3): Vector3 => [-0.8 * q[1] - 0.6 * q[2], 0.8 * q[0] + 0.36 * q[1] - 0.48 * q[2], 0.6 * q[0] - 0.48 * q[1] + 0.64 * q[2]];
-export function wave3(at: Vector3, s: number): Vector4 {
-  const p = askew(at);
-  const i = p.map(F), f = p.map((x, k) => x - i[k]!), u = f.map(t => t * t * t * (t * (t * 6 - 15) + 10)), d = f.map(t => 30 * t * t * (t - 1) * (t - 1));
-  const v = [0, 1, 2, 3, 4, 5, 6, 7].map(k => materialHash(i[0]! + (k & 1), i[1]! + (k >> 1 & 1), i[2]! + (k >> 2 & 1), s) / 8388608 - 1);
-  const [x0, x1, x2, x3] = [0, 2, 4, 6].map(k => mix(v[k]!, v[k + 1]!, u[0]!)) as Vector4, y0 = mix(x0, x1, u[1]!), y1 = mix(x2, x3, u[1]!);
-  const gx = mix(mix(v[1]! - v[0]!, v[3]! - v[2]!, u[1]!), mix(v[5]! - v[4]!, v[7]! - v[6]!, u[1]!), u[2]!);
-  return [...upright([gx * d[0]!, mix(x1 - x0, x3 - x2, u[2]!) * d[1]!, (y1 - y0) * d[2]!]), mix(y0, y1, u[2]!)];
-}
-// source: measured in tests/unit/engine/simulate/matter/families.test.ts
-export const WAVE_SLOPE2 = 1.18;
-export function bumps(p: Vector3, high: number, big: number, fp: number, s: number): Vector4 {
-  const out: Vector4 = [0, 0, 0, 0];
-  for (let i = 0, l = Math.max(big, 1e-4); i < 5; i++, l *= 0.3) {
-    const steep = high * l ** -0.2, f = seen(l, fp);
-    if (f > 0 && high > 0) { const w = wave3(each(k => p[k]! / l + i * 17.3), s + i); for (let k = 0; k < 3; k++) out[k]! += w[k]! * steep * f; }
-    out[3] += (1 - f * f) * steep * steep * WAVE_SLOPE2;
-  }
-  return out;
-}
-
-export interface Cell { id: number; edge: number; to: Vector3; id2: number; to2: Vector3 }
-function nearest(all: { id: number; to: Vector3 }[]): Cell {
-  let a: Vector3 = [9, 9, 9], b: Vector3 = a, da = 99, db = 99, id = 0, id2 = 0;
-  for (const c of all) { const d = dot(c.to, c.to);
-  if (d < da) { db = da;
-  b = a;
-  id2 = id;
-  da = d;
-  a = c.to;
-  id = c.id; } else if (d < db) { db = d;
-  b = c.to;
-  id2 = c.id; } }
-  return { id, edge: 0.5 * (db - da) / Math.max(Math.hypot(...add(b, a, -1)), 1e-4), to: a, id2, to2: b };
-}
-export function cells2(x: number, y: number, s: number): Cell {
-  const ix = F(x), iy = F(y), all: { id: number; to: Vector3 }[] = [];
-  for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
-    const h = materialHash(ix + a, iy + b, 0, s);
-    all.push({ id: h, to: [ix + a + 0.1 + 0.8 * (h & 4095) / 4096 - x, iy + b + 0.1 + 0.8 * (h >> 12 & 4095) / 4096 - y, 0] });
-  }
-  return nearest(all);
-}
-export function cells3(at: Vector3, s: number): Cell {
-  const p = askew(at), i = p.map(x => F(x - 0.5)), all: { id: number; to: Vector3 }[] = [];
-  for (let k = 0; k < 8; k++) {
-    const o = [k & 1, k >> 1 & 1, k >> 2 & 1], h = materialHash(i[0]! + o[0]!, i[1]! + o[1]!, i[2]! + o[2]!, s);
-    all.push({ id: h, to: each(c => i[c]! + o[c]! + 0.2 + 0.6 * (h >> 8 * c & 255) / 255 - p[c]!) });
-  }
-  return nearest(all);
-}
-// source: measured in unit tests
-export const PATCH_SPREAD = 0.172;
-export const patches = (p: Vector3, size: number, share: number, fp: number, s: number): number => patchesOf(p, size, share, 0.03, fp, s)[3];
-export function patchesOf(p: Vector3, size: number, share: number, soft: number, fp: number, s: number): Vector4 {
-  const q = sat(share), f = seen(size, fp), l = Math.max(size, 1e-5);
-  if (q < 0.004 || q > 0.996 || f <= 0) return [0, 0, 0, q];
-  const a = wave3(mul(p, 1 / l), s), b = wave3(mul(p, 3.1 / l), s + 1), d = wave3(mul(p, 9.7 / l), s + 2), g = each(i => 0.62 * a[i]! + 0.837 * b[i]! + 1.067 * d[i]!);
-  const v = 0.62 * a[3] + 0.27 * b[3] + 0.11 * d[3], t = PATCH_SPREAD * Math.log((1 - q) / q), w = soft + 0.6 * fp / l, c = ease(t - w, t + w, v);
-  return [...mul(g, 4 * c * (1 - c) * f * (0.03 / w) / Math.max(Math.hypot(...g), 1e-4)), mix(q, c, f)];
-}
-export interface Flat { q: [number, number]; u: Vector3; v: Vector3 }
-export function flatOf(p: Vector3, n: Vector3): Flat {
-  const [x, y, z] = each(i => Math.abs(n[i]!));
-  if (z >= Math.max(x, y)) return { q: [p[0], p[1]], u: [1, 0, 0], v: [0, 1, 0] };
-  return x > y ? { q: [p[1], p[2]], u: [0, 1, 0], v: [0, 0, 1] } : { q: [p[0], p[2]], u: [1, 0, 0], v: [0, 0, 1] };
-}
-export function oneOf(share: readonly number[], k: number, x: number, f: number): Vector4 {
-  const all = share.slice(0, k).reduce((a, b) => a + b, 0), w = [0, 1, 2, 3].map(i => i < k && all > 0 ? share[i]! / all : 0) as Vector4;
-  if (!(all > 0)) return [1, 0, 0, 0];
-  let i = 0;
-  for (let past = 0; i < k - 1; i++) { past += w[i]!; if (x < past) break; }
-  if (w[i]! <= 0) i = 0;
-  return mix4(w, [0, 1, 2, 3].map(j => +(j === i)) as Vector4, f);
-}
-export { matterOf } from '../../../core/physics/matter/base.twin';
-export const lineOf = (d: number, wide: number, fp: number) => { const w = Math.max(fp, 1e-6);
-return Math.min(Math.max((0.5 * (wide + w) - d) / w, 0), Math.min(1, wide / w)); };
-export const slot = (r: MaterialRow, i: number): Vector4 => [0, 1, 2, 3].map(j => +(j === (r.sub[i] === NONE ? 0 : i))) as Vector4;
-export const own = (r: MaterialRow, i: number) => r.own[i] ?? 0;
-export const sum4 = (a: Vector4, b: Vector4, k: number): Vector4 => a.map((x, i) => x + k * b[i]!) as Vector4;

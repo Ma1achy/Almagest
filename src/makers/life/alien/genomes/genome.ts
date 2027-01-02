@@ -1,5 +1,5 @@
 // source: cloud/wild-worlds a1f5b459d life-core/genome.ts
-import { Rand, clamp, mix, sat, smooth } from '../living-ground/kit.ts';
+import { Rand, clamp, mix, smooth } from '../living-ground/kit.ts';
 import type { Pigment } from '../living-ground/light.ts';
 type Radians = number;
 type UnitShare = number;
@@ -54,4 +54,3 @@ export function limits(g: Genome, h: Home): { g: Genome; notes: string[]; mass: 
 }
 export function folded(g: Genome, foldShare: UnitShare): Genome { if (!g.plant || foldShare <= 0) return g; const p = g.plant, k = 1 - 0.93 * foldShare; return { ...g, id: `${g.id}|${foldShare.toFixed(2)}`, plant: { ...p, axes: p.axes.map((a, i) => i ? { ...a, angle: a.angle * k, up: mix(a.up, 1.1, foldShare), crook: a.crook * mix(1, 0.35, foldShare) } : a), organ: { ...p.organ, lift: p.organ.lift * mix(1, 0.12, foldShare), turn: p.organ.turn * mix(1, 0.1, foldShare), wide: p.organ.wide * mix(1, 0.45, foldShare), droop: p.organ.droop * k, ruffle: p.organ.ruffle * mix(1, 0.4, foldShare) }, lean: mix(1, 0.10, foldShare) } }; }
 export const call = (g: Genome): string => { const R = new Rand(g.seed ^ 0x55), a = ['ar', 'el', 'ith', 'or', 'um', 'es', 'ang', 'il', 'ov', 'en', 'ash', 'ur'], b = ['b', 'd', 'k', 'l', 'm', 'n', 'r', 's', 't', 'v', 'th', 'dr', 'h']; for (let i = 0; i < 4; i++) R.u(); let s = ''; const n = 2 + (R.u() < 0.4 ? 1 : 0); for (let i = 0; i < n; i++) s += pick(R, b) + pick(R, a); return s; };
-export { sat };

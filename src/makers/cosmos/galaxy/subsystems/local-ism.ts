@@ -6,6 +6,8 @@ import localIsm from '../physics/data/gas/local-ism.json';
 import nearby from '../physics/data/gas/near-clouds.json';
 import beyond from '../physics/data/gas/far-clouds.json';
 import { MILKY_WAY, galacticDirection } from '../catalogue/milky-way';
+import { cross } from '../../../../core/math/vec';
+import { mat3ToQuat } from '../../../../core/physics/frames/rotation';
 
 export function sunScene(kpcPerUnit: number): [number, number, number] {
   return [MILKY_WAY.r0Kpc / kpcPerUnit, 0, MILKY_WAY.zSunKpc / kpcPerUnit];
@@ -46,8 +48,9 @@ export function localParents(kpcPerUnit: number): Complex[] {
   const fwhm = 1 / (2 * Math.sqrt(2 * Math.log(2)));
   return localIsm.clouds.map((c) => {
     const f = galacticDirection(c.l, c.b);
-    const east = [Math.sin(c.l * Math.PI / 180), Math.cos(c.l * Math.PI / 180), 0];
-    const north = [east[1]! * f[2] - east[2]! * f[1], east[2]! * f[0] - east[0]! * f[2], east[0]! * f[1] - east[1]! * f[0]];
+    // source: tools/studies/milky-way/complexes.py, with the in-plane half-turn of galacticDirection.
+    const east = galacticDirection(c.l + 90, 0);
+    const north = cross(f, east);
     const pa = c.paDeg * Math.PI / 180;
     const major = north.map((n, i) => Math.cos(pa) * n + Math.sin(pa) * east[i]!);
     const minor = north.map((n, i) => -Math.sin(pa) * n + Math.cos(pa) * east[i]!);
@@ -109,23 +112,5 @@ export function localClouds(kpcPerUnit: number, strength: number): LocalCloud[] 
 }
 
 function quatFromAxes(a: number[], b: number[], c: number[]): [number, number, number, number] {
-  const [m00, m10, m20] = a as [number, number, number];
-  const [m01, m11, m21] = b as [number, number, number];
-  const [m02, m12, m22] = c as [number, number, number];
-  const tr = m00 + m11 + m22;
-  let q: [number, number, number, number];
-  if (tr > 0) {
-    const k = 2 * Math.sqrt(1 + tr);
-    q = [(m21 - m12) / k, (m02 - m20) / k, (m10 - m01) / k, k / 4];
-  } else if (m00 > m11 && m00 > m22) {
-    const k = 2 * Math.sqrt(1 + m00 - m11 - m22);
-    q = [k / 4, (m01 + m10) / k, (m02 + m20) / k, (m21 - m12) / k];
-  } else if (m11 > m22) {
-    const k = 2 * Math.sqrt(1 + m11 - m00 - m22);
-    q = [(m01 + m10) / k, k / 4, (m12 + m21) / k, (m02 - m20) / k];
-  } else {
-    const k = 2 * Math.sqrt(1 + m22 - m00 - m11);
-    q = [(m02 + m20) / k, (m12 + m21) / k, k / 4, (m10 - m01) / k];
-  }
-  return q;
+  return mat3ToQuat([a[0]!, b[0]!, -c[0]!, a[1]!, b[1]!, -c[1]!, a[2]!, b[2]!, -c[2]!]);
 }

@@ -7,7 +7,7 @@ import { FirstSky } from '../lines/galaxy/scene';
 import { eyeOf, moved, type Eye } from '../lines/sky/marks';
 import { CAM } from '../lines/camera';
 import type { PageAsk } from '../lines/page/index';
-import { pageCamera } from '../lines/page/camera';
+import { skyChartCamera } from '../lines/page/camera';
 import type { PageRows, PageSetup, PageView } from './paint.worker';
 import type { Art } from '../paint/textures.gpu';
 import type { makeMarks } from '../paint/pipelines.gpu';
@@ -100,7 +100,7 @@ export class PageLayers {
       time = ask.P.mTime,
       key = JSON.stringify({ ...ask, P: { ...ask.P, mTime: 0 } }),
       far = u[24]!,
-      { cam, spare } = pageCamera(u, w, h, far),
+      { cam, spare } = skyChartCamera(u, w, h, far),
       seen = [cam.incl.toFixed(1), cam.az.toFixed(1), cam.pa.toFixed(1), Math.round(50 * Math.log(cam.zoom)), time.toFixed(3), ...spare.map(Math.round)].join(),
       view = { cam, spare, far, time };
     const go = (layer: Hung, setup?: PageSetup) => {

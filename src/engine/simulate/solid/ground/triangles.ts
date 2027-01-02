@@ -19,6 +19,7 @@ export interface Relief {
   matter?(d: Vector3, height: number): Matter;
   water?(d: Vector3): number | undefined;
   uncertainM?(d: Vector3): number | typeof NOT_MADE;
+  plumb?(d: Vector3): { readonly up: Vector3; readonly gravityMS2: number };
   cellM?: number; block?: 1 | 2 | 4 | 8;
 }
 
@@ -66,7 +67,7 @@ export class Ground {
   }
   private pairs = new BoundedMap<number, Float64Array>(KEEP);
   forget(): void { this.blocks.clear(); this.pairs.clear(); }
-  // source: cut from (1, 0) to (0, 1), as the drawn ground is (engine/render/debug-picture/sphere.ts `grid`, kinds/land/planet/land/ground/under.ts `overM`)
+  // source: cut from (1, 0) to (0, 1), as the drawn ground is (engine/render/debug-picture/surface/sphere.ts `grid`, kinds/land/planet/land/ground/under.ts `overM`)
   private pair(face: number, i: number, j: number): Float64Array {
     const key = (face * this.n + j) * this.n + i, old = this.pairs.peek(key);
     if (old) return old;
@@ -89,6 +90,12 @@ export class Ground {
   private under(d: Vector3): [Vector3, Vector3, Vector3] {
     const { face, i, j, low } = this.cell(d), t = this.pair(face, i, j), o = low ? 0 : 9;
     return [[t[o]!, t[o + 1]!, t[o + 2]!], [t[o + 3]!, t[o + 4]!, t[o + 5]!], [t[o + 6]!, t[o + 7]!, t[o + 8]!]];
+  }
+  warm(d: Vector3): void {
+    const { face, i, j } = this.cell(d);
+    const a = Math.floor(i / this.side), b = Math.floor(j / this.side);
+    if (this.blocks.has(this.key(face, a, b)) || this.relief.uncertainM?.(d) === NOT_MADE) return;
+    this.block(face, a, b);
   }
   height(d: Vector3): number { const [a, b, c] = this.under(d), n = cross(sub(b, a), sub(c, a)); return dot(n, a) / dot(n, d) - this.relief.radiusM; }
   faces(d: Vector3): Vector3 { const [a, b, c] = this.under(d), n = unit(cross(sub(b, a), sub(c, a))); return dot(n, d) < 0 ? mul(n, -1) : n; }

@@ -4,11 +4,18 @@ export default {
   id: 'surface',
   name: 'Surface',
   ticket: '112, 258',
-  reads: ['picture', 'substances', 'light'],
+  reads: ['picture', 'substances', 'light', 'ages', 'ground', 'crust', 'world-land', 'climate', 'weather'],
+  jobs: async takeFor => (await import('../../engine/render/matter/surface/deposit-jobs')).depositJobs(takeFor),
+  gives: {
+    picture: { from: ['ages', 'ground', 'crust', 'world-land', 'substances', 'climate', 'weather'], open: async take => (await import('./picture')).groundPicture(take) },
+  },
+  doctor: ({ address }) => address
+    ? { of: 'surface', state: 'healthy', says: 'Read the ground along a body direction.', next: 'surface 1 0 0 1 ' + address + ' --why' }
+    : { of: 'surface', state: 'late', says: 'Choose a rocky world to read the ground.', next: 'surface' },
   fields: { open: async () => [(await import('./field')).surfaceField] },
   verbs: [{
     name: 'surface', words: '[X Y Z CELL_M ADDRESS]', inputs: 'x?:number y?:number z?:number cellM?:number:m address?',
-    help: 'List surface views or read a recipe along a body direction at a cell width in metres. Add --why for its placement.',
+    help: 'List surface views or read a recipe along a body direction at a cell width in metres. Add --why for soil shares, dampness, temperature in K when known, and sunlight above the horizon in radians.',
     example: 'surface', options: ['why'],
     checks: [{ holds: ({ args }) => !args.length || [4, 5].includes(args.length) && args.slice(0, 4).every(n => n.trim() && Number.isFinite(+n)) &&
       args.slice(0, 3).some(n => +n !== 0) && Number(args[3]) > 0, say: 'Give X Y Z, a positive cell width in metres and optionally a place key' }],
@@ -84,8 +91,4 @@ export default {
     { order: 113, id: 'grey-material', label: 'Grey material', sentence: 'Show the incident light on an eighteen percent grey card.', bare: true,
       onBare: ({ material }) => material('grey-material') },
   ],
-  picture: {
-    host: 'surface',
-    open: async (lease, take) => (await import('../../engine/render/matter/surface/picture.gpu')).openSurface(lease, take),
-  },
 } satisfies Plug;

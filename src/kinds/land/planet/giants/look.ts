@@ -7,18 +7,23 @@ import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import { reflectAt, tops } from '../living/giants/model';
 import type { Planet } from '../../../../makers/land/planet-sites/living/record';
+import { giantDriftedAt } from '../../../../makers/land/weather/giant/index';
+import type { GiantRecord, WeatherWorld } from '../../../../makers/land/weather/records';
+import type { Moment } from '../../../../universe/time/clock';
 import { LAM, sumsOf, type Sends } from '../../../../engine/simulate/light/visible-bands';
 import type { Sphere } from '../../../../engine/simulate/worlds/scene';
 import { readColumns, seen, tile, type Columns } from './columns';
 import { KINDS, type KindName } from './kinds';
-import { MEANS, mapLaid, pieceLaid, type MapWork, type PieceWork } from './jobs/work';
+import { MEANS, layMap, mapLaid, pieceLaid, type MapWork, type PieceWork } from './jobs/work';
 
 export function kindOf(p: Planet): KindName { return p.like ?? (p.warmth < 95 ? p.seed % 2 ? 'neptune' : 'uranus' : p.warmth < 115 ? 'saturn' : p.warmth < 200 ? 'jupiter' : p.warmth < 380 ? 'veiled' : 'hot'); }
 export const flatOf = (p: Planet, radiusM: number) => p.like ? KINDS[p.like].flat : Math.min(.68 * (2 * Math.PI / p.day) ** 2 * radiusM / p.gravity, .3);
 
 const file = async (url: URL) => {
   const name = url.pathname.split('/').pop()!;
-  return url.protocol === 'file:' ? heldFile(name, () => url).bytes() : fetchBytes(name, url);
+  if (url.protocol !== 'file:') return fetchBytes(name, url);
+  const held = heldFile(name, () => url), ready = await held.soon();
+  return ready.ok ? held.bytes() : ready;
 };
 const MAPS: Record<KindName, () => URL> = { jupiter: () => new URL('./maps/jupiter.map', import.meta.url), saturn: () => new URL('./maps/saturn.map', import.meta.url), neptune: () => new URL('./maps/neptune.map', import.meta.url), hot: () => new URL('./maps/hot.map', import.meta.url), veiled: () => new URL('./maps/veiled.map', import.meta.url), uranus: () => new URL('./maps/uranus.map', import.meta.url),
   puffy: () => new URL('./maps/puffy.map', import.meta.url), helium: () => new URL('./maps/helium.map', import.meta.url), spinner: () => new URL('./maps/spinner.map', import.meta.url), dwarf: () => new URL('./maps/dwarf.map', import.meta.url), losing: () => new URL('./maps/puffy.map', import.meta.url) };
@@ -39,6 +44,13 @@ export const STEEP = .35;
 const maps = new BoundedMap<string, MapWork>(3);
 const asked = new Map<string, { file: ReturnType<typeof file>; here?: Promise<Result<MapWork, FileFault>>; users: number }>();
 const mapKey = (k: KindName, radiusM: number) => `${k} ${radiusM}`;
+export async function mapOwn(k: KindName, radiusM: number): Promise<Result<MapWork, FileFault>> {
+  const known = maps.get(mapKey(k, radiusM));
+  if (known) return succeeded(known);
+  const data = await file(MAPS[k]());
+  if (!data.ok) return data;
+  return layMap({ file: data.value, radiusKm: radiusM / 1e3, steep: STEEP });
+}
 export const mapHere = (k: KindName, radiusM: number) => maps.get(mapKey(k, radiusM));
 export async function mapSoon(k: KindName, radiusM: number, reason: Reason = 'screen', signal?: AbortSignal,
   jobs = typeof Worker === 'undefined' ? undefined : work()): Promise<Result<MapWork, FileFault>> {
@@ -95,12 +107,13 @@ export function giantLook(s: Sphere): GiantLook {
 
 export const heatOf = (p: Planet): [number, number] => [.5 * p.warmth, Math.max(1.6 * p.warmth + 400 * Number(p.warmth > 380), p.warmth + 60)];
 export const CLOSE_KM = 110;
-export function pieceNear(kind: KindName, eye: Vector3, pixel: number, radiusKm: number, now: string | null): string | null {
-  let best: string | null = null, least = Infinity;
-  for (const n of NEAR) {
-    if (n.kind !== kind) continue; const to = eye.map((x, i) => x - n.at[i]!), d = Math.hypot(...to), over = to.reduce((a, x, i) => a + x * n.at[i]!, 0) / d;
-
-    if (over > .05 && d * pixel * radiusKm < CLOSE_KM * (n.name === now ? 2 : 1) && d * (n.name === now ? .8 : 1) < least) { best = n.name; least = d * (n.name === now ? .8 : 1); }
-  }
-  return best;
+export function piecesAt(record: GiantRecord, world: WeatherWorld, moment: Moment): typeof NEAR {
+  return NEAR.map(n => ({ ...n, at: giantDriftedAt(record, world, n.at, moment) }));
+}
+export function piecesNear(kind: KindName, eye: Vector3, pixel: number, radiusKm: number, now: ReadonlySet<string>, pieces: typeof NEAR = NEAR): { readonly name: string; readonly farRadii: number }[] {
+  return pieces.flatMap(({ name, kind: of, at }) => {
+    if (of !== kind) return [];
+    const to = eye.map((x, i) => x - at[i]!), farRadii = Math.hypot(...to), over = to.reduce((a, x, i) => a + x * at[i]!, 0) / farRadii;
+    return over > .05 && farRadii * pixel * radiusKm < CLOSE_KM * (now.has(name) ? 2 : 1) ? [{ name, farRadii }] : [];
+  }).sort((a, b) => a.farRadii - b.farRadii);
 }

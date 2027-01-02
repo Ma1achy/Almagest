@@ -3,7 +3,7 @@ import { valueOf } from '../../../../names/value';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { FLOWS, KINDS } from '../../../../../../src/kinds/land/planet/giants/kinds';
-import { NEAR, pieceNear } from '../../../../../../src/kinds/land/planet/giants/look';
+import { NEAR, piecesNear } from '../../../../../../src/kinds/land/planet/giants/look';
 import { packPiece, unpackPiece } from '../../../../../../src/kinds/land/planet/giants/pack';
 import { unwaved, waves } from '../../../../../../src/kinds/land/planet/giants/wave';
 import { FIELDS, giantMap, PIECES, pieceMap, type PieceMap } from '../../../../../../src/kinds/land/planet/giants/paint';
@@ -28,8 +28,11 @@ it('the waves of a plane give it back to within their step, whatever its size', 
 });
 it('a piece comes only near it, stays a while, and none is there for a planet seen whole', () => {
   const pixel = 1 / 1200, at = (d: number, z = 1): [number, number, number] => [0, 0, z * d];
-  expect(pieceNear('saturn', at(14), pixel, 60268, null)).toBeNull(); expect(pieceNear('saturn', at(2.5), pixel, 60268, null)).toBe('hexagon'); expect(pieceNear('saturn', at(4), pixel, 60268, null)).toBeNull(); expect(pieceNear('saturn', at(4), pixel, 60268, 'hexagon')).toBe('hexagon');
-  expect(pieceNear('jupiter', at(1.6, -1), pixel, 71492, null)).toBe('southpole'); expect(pieceNear('neptune', at(1.2), pixel, 24764, null)).toBeNull(); expect(pieceNear('jupiter', [1.4 * .30952, -1.4 * .8712, -1.4 * .38107], pixel, 71492, null)).toBe('spot');
+  const names = (kind: Parameters<typeof piecesNear>[0], eye: [number, number, number], km: number, now: string[] = []) => piecesNear(kind, eye, pixel, km, new Set(now)).map(({ name }) => name);
+  expect(names('saturn', at(14), 60268)).toEqual([]); expect(names('saturn', at(2.5), 60268)).toEqual(['hexagon']);
+  expect(names('saturn', at(4), 60268)).toEqual([]); expect(names('saturn', at(4), 60268, ['hexagon'])).toEqual(['hexagon']);
+  expect(names('jupiter', at(1.6, -1), 71492)[0]).toBe('southpole'); expect(names('neptune', at(1.2), 24764)).toEqual([]);
+  expect(names('jupiter', [1.4 * .30952, -1.4 * .8712, -1.4 * .38107], 71492), 'all that are near, the nearest first').toEqual(['spot', 'festoon']);
 });
 it.each(NEAR.map(n => [n.name, n] as const))('%s is under five and a half megabytes and lies where the list says', (name, n) => {
   const b = readFileSync(n.url()), h = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + 76)); expect(b.length, name).toBeLessThan(5.5e6); n.at.forEach((x, i) => expect(Math.abs(h[10 + i]! - x)).toBeLessThan(3e-4)); expect(h[1]! * h[7]!).toBeCloseTo(PIECES[name]!.tall, -2);

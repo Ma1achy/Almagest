@@ -1,59 +1,18 @@
 import { failed, succeeded, type Result } from '../../../core/result';
+import { lightLeft } from '../../../engine/render/picture/missed-light';
 import { defaultCamera } from '../../../engine/render/camera/flight/state';
 import type { VerbAsk, VerbFault } from '../../../session/plug/contract';
 import { seconds } from '../../../universe/time/clock';
 import { DESIGNS, OFFERED, type Design } from '../../print/index';
 import type { UniverseSave } from '../../saving/write';
-import { chance } from '../bits';
-import type { Doors } from '../gives';
+import type { AlbumEntry, PictureVisit } from '../gives';
 import { MOST_FILE, MOST_PIXELS } from '../index';
-import { decodePng, encodePng, type Picture } from '../png';
+import { decodePng, encodePng } from '../png';
 import { tileSize } from '../read/mark';
 import { doorLink, inspectDoorLayers, readDoor, readDoorLink } from './codec';
-import { canonicalPlace, doorsDoctor, doorsFace, saveForPlace } from './face';
+import { canonicalPlace, doorsDoctor, saveForPlace } from './face';
 import { drawMarksOverlay } from './overlay';
-import { addressFromSave, dateCaption, decodeBase64, encodeBase64, placeToCamera } from './save-place';
-
-export interface SessionAlbumItem {
-  readonly id: number;
-  name: string;
-  readonly place: string;
-  readonly seed: number;
-  readonly moment: string;
-  readonly date: string;
-  readonly changesCount: number;
-  readonly widthPx: number;
-  readonly heightPx: number;
-  readonly bytes: number;
-  readonly design: Design | null;
-  readonly link: string;
-  readonly png: Uint8Array;
-}
-
-class SessionAlbum {
-  private nextId = 1;
-  private readonly items = new Map<number, SessionAlbumItem>();
-
-  add(item: Omit<SessionAlbumItem, 'id'>): SessionAlbumItem {
-    const entry: SessionAlbumItem = { ...item, id: this.nextId++ };
-    this.items.set(entry.id, entry);
-    return entry;
-  }
-  all(): SessionAlbumItem[] { return [...this.items.values()].reverse(); }
-  of(id: number): SessionAlbumItem | undefined { return this.items.get(id); }
-  rename(id: number, name: string): SessionAlbumItem | null {
-    const item = this.items.get(id);
-    const trimmed = name.trim().slice(0, 40);
-    if (!item || !trimmed) return null;
-    item.name = trimmed;
-    return item;
-  }
-  delete(id: number): boolean { return this.items.delete(id); }
-  clear(): void { this.items.clear(); this.nextId = 1; }
-}
-
-const sessionAlbum = new SessionAlbum();
-export function clearSessionAlbum(): void { sessionAlbum.clear(); }
+import { addressFromSave, dateCaption, decodeBase64, encodeBase64 } from './save-place';
 
 const DEFAULT_WIDTH_PX = 320;
 const DEFAULT_HEIGHT_PX = 240;
@@ -79,23 +38,14 @@ function parseHidden(raw: string | undefined): Result<boolean, VerbFault> {
   return failed({ kind: 'usage', say: 'Use --hidden yes or --hidden no' });
 }
 
-function seededCanvas(seed: number, moment: bigint, widthPx: number, heightPx: number): Picture {
-  const data = new Uint8ClampedArray(widthPx * heightPx * 4);
-  const next = chance((seed ^ Number(moment & 0xffffffffn)) >>> 0 || 1);
-  for (let y = 0, i = 0; y < heightPx; y++) {
-    for (let x = 0; x < widthPx; x++, i += 4) {
-      const wave = 80 + 36 * Math.sin(x / 29) * Math.cos(y / 37) + (next() >>> 28);
-      data[i] = Math.max(0, Math.min(255, Math.round(wave)));
-      data[i + 1] = Math.max(0, Math.min(255, Math.round(wave * 0.94)));
-      data[i + 2] = Math.max(0, Math.min(255, Math.round(wave * 0.86)));
-      data[i + 3] = 255;
-    }
-  }
-  return { width: widthPx, height: heightPx, data };
-}
+const pictureVisit = (ask: VerbAsk): Result<PictureVisit, VerbFault> => ask.visit?.pictures
+  ? succeeded(ask.visit.pictures) : failed({ kind: 'part-not-in-yet', what: 'taking or opening pictures on this visit' });
 
-async function openDoors(ask: VerbAsk): Promise<Result<Doors, VerbFault>> {
-  return doorsFace(ask.take, { seed: ask.seed, how: ask.how }).of({ address: ask.address ?? '', moment: ask.moment });
+const pictureFault = ({ message }: { message: string }): Result<never, Extract<VerbFault, { kind: 'outside-law' }>> => failed({ kind: 'outside-law', law: 'Pictures', says: message });
+
+async function openDoors(ask: VerbAsk, save: UniverseSave) {
+  const doors = await ask.take('doors');
+  return doors.ok ? doors.value.of({ address: addressFromSave(save), moment: save.moment }) : doors;
 }
 
 async function buildCurrentSave(ask: VerbAsk, name?: string) {
@@ -103,95 +53,65 @@ async function buildCurrentSave(ask: VerbAsk, name?: string) {
   return saveForPlace(ask.take, { seed: ask.seed, how: ask.how }, { address: ask.address ?? '', moment: ask.moment }, { camera, name });
 }
 
-function summarizeEntry(item: SessionAlbumItem) {
-  return {
-    id: item.id, name: item.name, place: item.place, seed: item.seed, moment: item.moment, date: item.date,
-    changesCount: item.changesCount, widthPx: item.widthPx, heightPx: item.heightPx, bytes: item.bytes,
-    design: item.design, link: item.link,
-  };
+function summarizeEntry({ pngBase64: _png, ...item }: AlbumEntry) {
+  return item;
 }
 
 async function takePicture(ask: VerbAsk, nameArg: string | undefined, printRequired: boolean): Promise<Result<unknown, VerbFault>> {
-  const size = parseSize(ask.flags.size);
-  if (!size.ok) return size;
+  const visit = pictureVisit(ask);
+  if (!visit.ok) return visit;
   const design = parseDesign(ask.flags.design ?? (printRequired ? 'edge' : undefined));
   if (!design.ok) return design;
   const hidden = parseHidden(ask.flags.hidden);
   if (!hidden.ok) return hidden;
-
-  const built = await buildCurrentSave(ask, nameArg);
-  if (!built.ok) return built;
-  const doors = await openDoors(ask);
+  const captured = await visit.value.capture();
+  if (!captured.ok) return pictureFault(captured.error);
+  const { save, png, widthPx, heightPx } = captured.value;
+  if (ask.flags.size) {
+    const size = parseSize(ask.flags.size);
+    if (!size.ok) return size;
+    if (widthPx !== size.value.widthPx || heightPx !== size.value.heightPx)
+      return failed({ kind: 'usage', say: 'Set the visit size before taking its picture' });
+  }
+  const doors = await openDoors(ask, save);
   if (!doors.ok) return doors;
-
-  const rawPng = await encodePng(seededCanvas(ask.seed, ask.moment, size.value.widthPx, size.value.heightPx));
-  if (!rawPng.ok) return failed({ kind: 'outside-law', law: 'doors', says: rawPng.error.message });
-
-  const name = nameArg?.trim() || built.value.save.name || built.value.place;
-  const base = ask.flags.base ?? '';
+  const place = addressFromSave(save), name = nameArg?.trim() || save.name || place, base = ask.flags.base ?? '';
   const marked = design.value
-    ? await doors.value.print(rawPng.value, built.value.save, { design: design.value, name, base, hidden: hidden.value })
-    : await doors.value.into(rawPng.value, built.value.save);
+    ? await doors.value.print(png, save, { design: design.value, name, base, hidden: hidden.value })
+    : await doors.value.into(png, save);
   if (!marked.ok) return marked;
-
-  const linked = doors.value.link(built.value.save, { base });
+  const linked = doors.value.link(save, { base });
   if (!linked.ok) return linked;
-  const decoded = await decodePng(marked.value);
-  const widthPx = decoded?.width ?? size.value.widthPx;
-  const heightPx = decoded?.height ?? size.value.heightPx;
-
+  const form = await decodePng(marked.value);
+  if (!form) return failed({ kind: 'outside-law', law: 'Pictures', says: 'The marked picture could not be read' });
+  const entry = {
+    name, place, seed: save.seed, moment: String(save.moment), date: dateCaption(save.moment),
+    changesCount: save.changes.length + save.tiles.length, widthPx: form.width, heightPx: form.height,
+    whenMs: visit.value.nowMs(), link: linked.value, design: design.value, pngBase64: encodeBase64(marked.value),
+  };
+  const info = { seconds: seconds(save.moment), bytes: marked.value.length };
   if (printRequired) {
     const verified = await readDoor(marked.value);
-    return succeeded({
-      design: design.value, name, place: built.value.place, seed: ask.seed, moment: String(ask.moment),
-      seconds: seconds(ask.moment), date: dateCaption(ask.moment), widthPx, heightPx, bytes: marked.value.length,
-      changesCount: built.value.save.changes.length + built.value.save.tiles.length,
-      link: linked.value, readable: verified.ok, from: verified.ok ? verified.value.from : null,
-      pngBase64: encodeBase64(marked.value),
-    });
+    if (!verified.ok) return pictureFault(verified.error);
+    return succeeded({ ...entry, ...info, readable: true, from: verified.value.from });
   }
-
-  const entry = sessionAlbum.add({
-    name, place: built.value.place, seed: ask.seed, moment: String(ask.moment), date: dateCaption(ask.moment),
-    changesCount: built.value.save.changes.length + built.value.save.tiles.length,
-    widthPx, heightPx, bytes: marked.value.length, design: design.value ?? null, link: linked.value, png: marked.value,
-  });
-  return succeeded({
-    ...summarizeEntry(entry),
-    seconds: seconds(ask.moment),
-    changesState: built.value.changesState,
-    factsState: built.value.factsState,
-    pngBase64: encodeBase64(marked.value),
-  });
-}
-
-async function applySaveToVisit(save: UniverseSave, ask: VerbAsk) {
-  const place = addressFromSave(save);
-  if (!ask.visit) return { opened: false, place, appliedChanges: 0, refusedChanges: 0 };
-  const went = await ask.visit.go(place);
-  if (!went.ok) return { opened: false, place, appliedChanges: 0, refusedChanges: 0, goError: went.error };
-  ask.visit.setMoment(save.moment);
-  if (save.view) {
-    const nowCam = ask.visit.camera();
-    ask.visit.look(placeToCamera(save.view.camera, nowCam.width, nowCam.height));
-  }
-  let appliedChanges = 0, refusedChanges = 0;
-  for (const record of save.changes) {
-    if (record.op !== 'set' || record.value === undefined) continue;
-    const changed = ask.visit.change(place, record.field, record.value);
-    if (changed.ok) appliedChanges++; else refusedChanges++;
-  }
-  return { opened: true, place, appliedChanges, refusedChanges };
+  const added = visit.value.album.add(entry);
+  return added.ok ? succeeded({ ...added.value, ...info }) : pictureFault(added.error);
 }
 
 async function openPicture(ask: VerbAsk, input: string): Promise<Result<unknown, VerbFault>> {
-  const byNumber = /^[1-9]\d*$/.test(input) ? sessionAlbum.of(Number(input)) : undefined;
+  const visit = pictureVisit(ask);
+  if (!visit.ok) return visit;
+  const byNumber = /^[1-9]\d*$/.test(input);
+  const album = visit.value.album;
   let save: UniverseSave;
   let from: string;
   let missing: readonly string[];
 
   if (byNumber) {
-    const read = await readDoor(byNumber.png);
+    const bytes = album.pngOf(Number(input));
+    if (!bytes.ok) return pictureFault(bytes.error);
+    const read = await readDoor(bytes.value);
     if (!read.ok) return failed({ kind: 'outside-law', law: 'doors', says: read.error.message });
     save = read.value.save; from = read.value.from; missing = read.value.missing;
   } else if (input.includes('#save=') || input.includes('#at=')) {
@@ -206,60 +126,56 @@ async function openPicture(ask: VerbAsk, input: string): Promise<Result<unknown,
     save = read.value.save; from = read.value.from; missing = read.value.missing;
   }
 
-  const applied = await applySaveToVisit(save, ask);
-  if ('goError' in applied && applied.goError) return failed(applied.goError);
+  const opened = await visit.value.open(save);
+  if (!opened.ok) return pictureFault(opened.error);
+  const changesCount = save.changes.length + save.tiles.length;
   return succeeded({
-    opened: applied.opened, from, missing, place: applied.place, seed: save.seed,
+    opened: true, from, missing, place: addressFromSave(save), seed: save.seed,
     moment: String(save.moment), seconds: seconds(save.moment), date: dateCaption(save.moment),
     camera: save.view?.camera ?? null,
-    changesCount: save.changes.length + save.tiles.length,
-    appliedChanges: applied.appliedChanges,
-    refusedChanges: applied.refusedChanges,
+    changesCount,
   });
 }
 
-function albumAction(args: readonly string[]): Result<unknown, VerbFault> {
+function albumAction(album: PictureVisit['album'], args: readonly string[]): Result<unknown, VerbFault> {
   const [sub = 'list', idText, ...rest] = args;
-  if (sub === 'list') return succeeded({ count: sessionAlbum.all().length, pictures: sessionAlbum.all().map(summarizeEntry) });
+  if (sub === 'list') return succeeded({ count: album.list.length, pictures: album.list.map(summarizeEntry) });
   const id = Number(idText);
   if (!Number.isInteger(id) || id < 1) return failed({ kind: 'usage', say: 'Give a picture number from picture album list' });
   if (sub === 'show') {
-    const item = sessionAlbum.of(id);
-    return item ? succeeded({ ...summarizeEntry(item), pngBase64: encodeBase64(item.png) }) : failed({ kind: 'usage', say: `No picture ${id} in the album` });
+    const item = album.of(id);
+    return item ? succeeded({ ...item }) : failed({ kind: 'usage', say: `No picture ${id} in the album` });
   }
   if (sub === 'link') {
-    const item = sessionAlbum.of(id);
+    const item = album.of(id);
     return item ? succeeded({ id: item.id, name: item.name, link: item.link }) : failed({ kind: 'usage', say: `No picture ${id} in the album` });
   }
   if (sub === 'rename') {
-    const updated = sessionAlbum.rename(id, rest.join(' '));
-    return updated ? succeeded(summarizeEntry(updated)) : failed({ kind: 'usage', say: `Give a new name for picture ${id}` });
+    const updated = album.rename(id, rest.join(' '));
+    return updated.ok ? succeeded(summarizeEntry(updated.value)) : pictureFault(updated.error);
   }
   if (sub === 'delete') {
-    return sessionAlbum.delete(id) ? succeeded({ deleted: id }) : failed({ kind: 'usage', say: `No picture ${id} in the album` });
+    const dropped = album.drop(id);
+    return dropped.ok ? succeeded({ deleted: id }) : pictureFault(dropped.error);
   }
   return failed({ kind: 'usage', say: 'Use picture album [list|show|rename|delete|link] [number]' });
 }
 
 async function resolveBytes(ask: VerbAsk, input: string | undefined): Promise<Result<Uint8Array, VerbFault>> {
-  if (input && /^[1-9]\d*$/.test(input)) {
-    const item = sessionAlbum.of(Number(input));
-    if (!item) return failed({ kind: 'usage', say: `No picture ${input} in the album` });
-    return succeeded(item.png);
-  }
-  if (input) {
+  if (input && !/^[1-9]\d*$/.test(input)) {
     const decoded = decodeBase64(input);
-    return decoded.ok ? decoded : failed({ kind: 'usage', say: decoded.error.message });
+    return decoded.ok ? decoded : pictureFault(decoded.error);
   }
-  const size = parseSize(ask.flags.size);
-  if (!size.ok) return size;
-  const built = await buildCurrentSave(ask);
-  if (!built.ok) return built;
-  const doors = await openDoors(ask);
-  if (!doors.ok) return doors;
-  const raw = await encodePng(seededCanvas(ask.seed, ask.moment, size.value.widthPx, size.value.heightPx));
-  if (!raw.ok) return failed({ kind: 'outside-law', law: 'doors', says: raw.error.message });
-  return doors.value.into(raw.value, built.value.save);
+  const visit = pictureVisit(ask);
+  if (!visit.ok) return visit;
+  if (input) {
+    const png = visit.value.album.pngOf(Number(input));
+    return png.ok ? png : pictureFault(png.error);
+  }
+  const captured = await visit.value.capture();
+  if (!captured.ok) return pictureFault(captured.error);
+  const { png, save } = captured.value, doors = await openDoors(ask, save);
+  return doors.ok ? doors.value.into(png, save) : doors;
 }
 
 export async function pictureAsked(ask: VerbAsk): Promise<Result<unknown, VerbFault>> {
@@ -270,10 +186,11 @@ export async function pictureAsked(ask: VerbAsk): Promise<Result<unknown, VerbFa
     if (!built.ok) return built;
     const doctor = doorsDoctor({ seed: ask.seed, address: ask.address, moment: ask.moment, how: ask.how });
     return succeeded({
+      lightLeft: ask.live && lightLeft(ask.live.numbers()),
       place: built.value.place, seed: ask.seed, moment: String(ask.moment), seconds: seconds(ask.moment),
       date: dateCaption(ask.moment), changesCount: built.value.save.changes.length + built.value.save.tiles.length,
       changesState: built.value.changesState, factsState: built.value.factsState,
-      albumCount: sessionAlbum.all().length, designs: OFFERED, maxPixels: MOST_PIXELS, maxFileBytes: MOST_FILE,
+      albumCount: ask.visit?.pictures?.album.list.length ?? 0, designs: OFFERED, maxPixels: MOST_PIXELS, maxFileBytes: MOST_FILE,
       tilePeriodAtDefaultPx: tileSize(DEFAULT_WIDTH_PX, DEFAULT_HEIGHT_PX), doctor,
     });
   }
@@ -305,7 +222,10 @@ export async function pictureAsked(ask: VerbAsk): Promise<Result<unknown, VerbFa
     if (!rest[0]) return failed({ kind: 'usage', say: 'Use picture open NUMBER|LINK|PNG_BASE64' });
     return openPicture(ask, rest[0]);
   }
-  if (action === 'album') return albumAction(rest);
+  if (action === 'album') {
+    const visit = pictureVisit(ask);
+    return visit.ok ? albumAction(visit.value.album, rest) : visit;
+  }
 
   if (action === 'why') {
     if (rest[0] && (rest[0].includes('#save=') || rest[0].includes('#at='))) {

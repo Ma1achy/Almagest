@@ -1,3 +1,4 @@
+import { coldGasShare } from '../../../../universe/census/gas';
 import { smoothstep01 as smooth } from '../../../../core/math/smooth';
 import { isAccepted } from '../generator';
 import { MOLECULAR_KMS } from '../generator/params';
@@ -71,7 +72,7 @@ function gasPhases(p: ProceduralGalaxyParams, stellarMass: number, bulgeFraction
   if (p.gasFraction === 0) return null;
   const phases = gasMasses(stellarMass, bulgeFraction, p.knots, p.seed >>> 0, p.quenchRadius);
   if (p.gasFraction != null) {
-    const f = Math.max(0, Math.min(.95, p.gasFraction));
+    const f = Math.max(0, Math.min(1 - Number.EPSILON, p.gasFraction));
     const scale = stellarMass * f / ((1 - f) * (phases.mHI + phases.mH2));
     phases.mHI *= scale;
     phases.mHIH *= scale;
@@ -183,9 +184,9 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
 }
 
 export function gasAndBirths(p: ProceduralGalaxyParams): { gas: number; births: number } {
-  const g = galaxyInput(p, true); return { gas: g.gasMass! / (g.gasMass! + g.stellarMass), births: g.phases ? g.phases.mH2 / g.phases.depletion : 0 };
+  const g = galaxyInput(p, true); return { gas: coldGasShare(g.stellarMass, g.gasMass!), births: g.phases ? g.phases.mH2 / g.phases.depletion : 0 };
 }
 export function absolutePitchOffset(p: ProceduralGalaxyParams): number {
   const base = new GalaxyPotential({ ...galaxyInput(p), pitchOffsetDeg: 0 });
-  return p.pitchDeg - base.pitchRad * 180 / Math.PI;
+  return p.pitchDeg - base.swingPitchRad * 180 / Math.PI;
 }

@@ -36,7 +36,6 @@ impl Level {
             solid: vec![false; nt],
             sweeps: 0,
             change: 1.0,
-            edge: false,
             goes_on: self.goes_on,
             beside: vec![],
             error: false,

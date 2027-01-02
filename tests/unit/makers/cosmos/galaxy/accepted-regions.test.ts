@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
 import { sceneDust, sceneField } from '../../../../../src/makers/cosmos/galaxy/physics/gas/birthplace';
 import { HII_MIN_Q } from '../../../../../src/makers/cosmos/galaxy/scene/regions/hii-clusters';
 
-const made = (id: string) => generateProceduralSplats(findScenario(id)!.params);
+const made = (id: string) => makeGalaxyPopulation(findScenario(id)!.params);
 
 it('draws the regions of the 23 December showcase', () => {
   const ctx = made('milky_way').structureCtx, h = ctx.hii!;
@@ -24,7 +24,8 @@ it('draws the regions of the 23 December showcase', () => {
   for (const [id, q, age] of [['778.0.0', 1.81e52, 3.34], ['104.0.0', 1.75e52, 1.34], ['43.0.0', 9.97e51, 1.6]] as const) {
     expect(Math.abs(by.get(id)!.q / q - 1)).toBeLessThan(.05); expect(by.get(id)!.ageMyr).toBeCloseTo(age, 1);
   }
-  for (const [id, x, y, z] of [['754.0.0', .8646, .0239, -.0035], ['754.0.5', .8827, .0296, -.0226]] as const) by.get(id)!.centre.forEach((v, i) => expect(v).toBeCloseTo([x, y, z][i]!, 4));
+  // source: the places of 23 December seen in the mirror, y turned round, since f6e77e50e gives the Milky Way the hand that the Sun's sky has
+  for (const [id, x, y, z] of [['754.0.0', .8646, -.0239, -.0035], ['754.0.5', .8827, -.0296, -.0226]] as const) by.get(id)!.centre.forEach((v, i) => expect(v).toBeCloseTo([x, y, z][i]!, 4));
 });
 
 it('reads the dust pattern above the galaxy\'s plane, wherever the layer lies', () => {

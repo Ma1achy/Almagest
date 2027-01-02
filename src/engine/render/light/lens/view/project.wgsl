@@ -4,7 +4,7 @@ struct BentView {
   eye: vec4f, white: vec4f,
 }
 struct BentRay { dir: vec3f, g: f32, own: vec3f, state: u32 }
-const BENT_DARK = 0u; const BENT_SKY = 1u; const BENT_OWN = 2u;
+const BENT_DARK = 0u; const BENT_SKY = 1u; const BENT_OWN = 2u; const BENT_UNDECIDED = 3u;
 @group(0) @binding(0) var<uniform> view: BentView;
 @group(0) @binding(1) var bent_out: texture_storage_2d<rgba32uint, write>;
 @group(0) @binding(2) var<storage, read> bent_heat: array<vec4f>;
@@ -38,7 +38,10 @@ fn slid(l: vec3f, gc: f32) -> vec3f {
 // #sky       for (var s = star_cell[c]; s < star_cell[c + 1u]; s++) {
 // #sky         let S = star_list[s * 2u]; let d = S.xyz - q; let p = dot(d, A); let r = dot(d, B); let u = vec2f(p * bb - r * ab, r * aa - p * ab) / det; let e = dot(u, u);
 // #sky         if (e > 5.0) { continue; }
-// #sky         o += slid(star_list[s * 2u + 1u].xyz * mix(vec3f(1.0), far_veil(S.xyz, S.w), star_list[s * 2u + 1u].w), gc) * exp(-1.6 * e) * (1.6 / 3.14159265);
+// #sky         let foreground = far_light(S.xyz);
+// #sky         if (foreground.whole) {
+// #sky           o += slid(star_list[s * 2u + 1u].xyz * mix(vec3f(1.0), far_veil(S.xyz, S.w), star_list[s * 2u + 1u].w), gc) * exp(-1.6 * e) * (1.6 / 3.14159265);
+// #sky         }
 // #sky       }
 // #sky     }
 // #sky   }
@@ -55,7 +58,8 @@ fn bent_main(@builtin(global_invocation_id) g: vec3u) {
   let n = u32(view.white.w); var sum = vec4f(0.0);
   for (var k = 0u; k < n * n; k++) {
     let r = way_at(vec2f(id) + (vec2f(f32(k % n), f32(k / n)) + 0.5) / f32(n));
-    if (r.state == BENT_DARK) { sum.w += 1.0; continue; }
+    if (r.state == BENT_UNDECIDED) { sum.w += 1.0; continue; }
+    if (r.state == BENT_DARK) { continue; }
     if (r.state == BENT_OWN) { sum += vec4f(r.own, 0.0); continue; }
     // #sky let gc = pow(r.g, view.x.w); sum += vec4f(slid(far_light(to_sky(r.dir)).light, gc) * pow(r.g, 4.0 * view.y.w) / gc, 0.0);
   }

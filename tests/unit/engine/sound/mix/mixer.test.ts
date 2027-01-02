@@ -5,7 +5,7 @@ import { bandsOf, BAND_HZ } from '../../../../../src/makers/shared/sound/wave/ba
 import { spectrumOf } from '../../../../../src/makers/shared/sound/wave/spectrum';
 import { hear, soundNamed } from '../../../../../src/engine/sound/hear';
 import { applyPackedScene, makeMixer, mixBlock, setMixerClock } from '../../../../../src/engine/sound/mix/mixer.hot';
-import { layStrip } from '../../../../../src/engine/sound/mix/strips.hot';
+import { layStrip } from '../../../../../src/engine/sound/mix/strips/cache.hot';
 import { hashString32, packSoundScene, Rows } from '../../../../../src/engine/sound/mix/protocol';
 import { heardNow } from '../../../../../src/engine/sound/heard-now';
 import { ringsFor } from '../../../../../src/engine/sound/mix/tail';
@@ -178,7 +178,7 @@ describe('what is sent', () => {
     expect(new Set(rows.settle(['c', 'd']).values()).size).toBe(2);
   });
   it('asks for the strips each way reads, back by the longest and on by the shortest', () => {
-    const now = steps(100), wanted = stripsFor([source('a')], [way('a', towards(0), 343.2)], new Map([['a', 3]]), now, 0.25).map(w => stripAt(w.nth));
+    const now = steps(100), wanted = stripsFor([source('a')], [way('a', towards(0), 343.2)], new Map([['a', 3]]), now, 0.25, AIR).map(w => stripAt(w.nth));
     expect(wanted[0]).toEqual({ secLo: 98, secMid: 0, secHi: 0, part: 7 });
     expect(wanted.at(-1)).toEqual({ secLo: 100, secMid: 0, secHi: 0, part: 2 });
   });

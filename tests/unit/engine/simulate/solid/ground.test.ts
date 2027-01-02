@@ -203,6 +203,19 @@ describe('walking', () => {
     go(w, v, 300);
     expect(alt(w, v)).toBeGreaterThan(a + 900);
   });
+  it('keeps its footing when the modeled leg force cannot lift its own weight', () => {
+    // source: work–energy theorem, with the visitor's push of 2 Earth g over 0.4 m.
+    expect(gait(19.5).jump ** 2 / 2).toBeCloseTo(0.048, 12);
+    expect(gait(19.62).jump).toBe(0);
+    expect(gait(22).jump).toBe(0);
+    const w = world({ relief: place(() => 0, 0, 0) }, 22);
+    const v = stand(w, mid);
+    go(w, v, 0.5);
+    const before = alt(w, v);
+    go(w, v, 0.02, { jump: true });
+    expect(v.on).toBe(true);
+    expect(alt(w, v)).toBeCloseTo(before, 8);
+  });
   it('lands from any height and goes on', () => {
     const w = world({ relief: place(() => 0, 0, 0) }, 9.81, { air: 1.2 }), v = stand(w, mid, undefined, 2000);
     let fast = 0;

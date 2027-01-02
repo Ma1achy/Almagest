@@ -9,6 +9,10 @@ import { slopAgainst, slopCounts, SLOP_SAYS } from './slop/index.mjs';
 import { FAILURE_SAYS, failurePlaces } from './code/failures.mjs';
 import { PLUG_SAYS, isPlug, plugPlaces, TABLES } from './architecture/plug.mjs';
 import { STOPWATCH_SAYS, stopwatchPlaces } from './code/stopwatch.mjs';
+import { MARCH_SAYS, marchPlaces } from './wgsl/marches.mjs';
+import { OPERATOR_SAYS, operatorPlaces } from './wgsl/operators.mjs';
+import { HOOK_SAYS, hookPlaces } from './wgsl/hooks.mjs';
+import { APART_SAYS, apartPlaces } from './wgsl/apart.mjs';
 import { COMMAND_SAYS, commandPlaces } from './code/commands.mjs';
 import { PRIVATE_SAYS, privatePlaces } from './code/private.mjs';
 import { SWITCH_SAYS, openSwitches, programOf } from './code/switches.mjs';
@@ -19,8 +23,13 @@ import { STRUCTURE_SAYS, structurePlaces, toolImports } from './moves/structure.
 import { writeCounts, writeRules } from './lists.mjs';
 import { searchedTexts } from './slop/comments.mjs';
 import { treeOf } from './parsed.mjs';
+import { ASKED_NAME_SAYS, askedNames } from './code/asked-names.mjs';
+import { CAST_TAKE_SAYS, castTakes } from './code/cast-takes.mjs';
+import { HOARD_SAYS, hoardPlaces } from './code/hoards.mjs';
+import { BARE_CALL_SAYS, bareCallPlaces } from './code/bare-calls.mjs';
 import { LIMIT_SAYS, limitPlaces } from './architecture/limits.mjs';
 import { COSMOLOGY_SAYS, cosmologyPlaces } from './architecture/cosmology.mjs';
+import { WORLD_RECIPE_SAYS, worldRecipePlaces } from './architecture/world-recipe.mjs';
 import { SYSTEM_SAYS, systemPlaces } from './architecture/systems.mjs';
 import { entryPlaces, MACHINERY_SAYS, machineryPlaces } from './architecture/machinery.mjs';
 import { LIGHT_LAW_SAYS, lightLawPlaces } from './architecture/light-laws.mjs';
@@ -54,7 +63,7 @@ export const PHYSICS = {
 export const TIMERS = new Set(['src/ui/picture/download.ts', 'src/ui/drawing/glass.ts']);
 
 /** The new engine, and what keeps one galaxy or one system on show at a time. */
-const NEW = /^src\/(engine\/(bare|flat|level|world|web)[\w.-]*|session\/(bare\/.+|flight-[\w-]+|universe-flight|galaxy-frame)|app\/(bare|flight|live-flight)[\w.-]*)\.ts$|^(?:src\/app\/views\/(?:controls\.ts|handles\.ts|inspect\.ts|key\.ts|page\.ts|picture\.ts|cards\.ts)|src\/app\/flight\/(?:course\.ts|eye\.ts|hands\.ts|pick\.ts|steer\.ts)|src\/app\/(?:settings\.ts|title\.ts|world\.ts|main\.ts)|src\/app\/measure\/frame\/(?:late\.ts)|src\/engine\/(?:choice\.ts|questions\.ts|render\.ts)|src\/engine\/debug-picture\/(?:cells\.ts|passes\.ts|rows\.ts|scene\.ts|sphere\.ts|stars\.ts|targets\.ts|time\.ts|view\.ts|pass\.ts)|src\/engine\/level\/(?:galaxies\.ts|choice\.ts)|src\/engine\/waters\/(?:level\.ts)|src\/engine\/web\/(?:mark-address\.ts|marks\.ts|sea\.ts|tree\.ts)|src\/engine\/frame\/(?:world\.ts)|src\/session\/workers\/(?:address\.worker\.ts|crew\.worker\.ts|star\.worker\.ts|bytes\.ts)|src\/session\/(?:bodies\.ts|frames\.ts|levels\.ts|selection\.ts|index\.ts|skeletons\.ts|world\.ts|until-loaded\.ts)|src\/session\/inquiry\/(?:cause-panel\.ts|causes\.ts|galaxy\.ts|laws\.ts|pick\.ts|index\.ts|picture-point\.ts)|src\/session\/saving\/(?:changes\.ts|kept-changes\.ts)|src\/session\/field\/(?:ask\.ts|crew\.ts|draw\.ts|pointer\.ts|queue\.ts|scale\.ts|view\.ts)|src\/session\/flight\/(?:galaxy-eye\.ts|travel\.ts|load\.ts|marks\.ts|web\.ts)|src\/session\/things\/(?:held-ground\.ts|crew\.ts|index\.ts)|src\/session\/views\/(?:panels\.ts|index\.ts)|src\/session\/galaxy\/(?:numbered-star\.ts|frame\.ts)|src\/session\/map\/(?:ink\.ts|names\.ts|paths\.ts|rows\.ts)|src\/session\/web\/(?:reach\.ts))$|^(?:src\/engine\/frame\/(?:choice\.ts|questions\.ts|render\.gpu\.ts)|src\/engine\/debug-picture\/(?:pass\.gpu\.ts|passes\.gpu\.ts|rows\.gpu\.ts|targets\.gpu\.ts|time\.gpu\.ts)|src\/engine\/star-life\/(?:level\.ts)|src\/engine\/level\/(?:system\.ts|web\.ts|world\.ts)|src\/engine\/web\/(?:work\.ts|marks\.gpu\.ts)|src\/session\/workers\/(?:address\.ts|crew\.ts)|src\/session\/saving\/(?:change-level\.ts)|src\/session\/galaxy\/(?:galaxies\.ts)|src\/session\/things\/(?:ground\.ts)|src\/session\/views\/(?:words\.ts|view-words\.ts)|src\/session\/map\/(?:charts\.ts)|src\/session\/web\/(?:stream\.ts))$|^(?:src\/engine\/render\/debug-picture\/(?:cells\.ts|pass\.gpu\.ts|passes\.gpu\.ts|rows\.gpu\.ts|scene\.ts|sphere\.ts|stars\.ts|targets\.gpu\.ts|time\.gpu\.ts|view\.ts)|src\/engine\/render\/frame\/(?:choice\.ts|questions\.ts|render\.gpu\.ts|world\.ts)|src\/engine\/render\/level\/(?:choice\.ts|galaxies\.ts|system\.ts|web\.ts|world\.ts)|src\/engine\/render\/star-life\/(?:level\.ts)|src\/engine\/render\/waters\/(?:level\.ts)|src\/engine\/render\/web\/(?:mark-address\.ts|marks\.gpu\.ts|sea\.ts|tree\.ts))$|^(?:src\/engine\/simulate\/web\/(?:work\.ts))$|^(?:src\/app\/measure\/frame\/(?:late\.dev\.ts)|src\/app\/views\/(?:cards\.dev\.ts|controls\.dev\.ts|handles\.dev\.ts|inspect\.dev\.ts|key\.dev\.ts|page\.dev\.ts|picture\.dev\.ts)|src\/session\/flight\/(?:load\.dev\.ts|marks\.dev\.ts)|src\/session\/views\/(?:index\.dev\.ts|panels\.dev\.ts|view-words\.dev\.ts)|src\/session\/workers\/(?:bytes\.dev\.ts))$/;
+const NEW = /^src\/(engine\/(bare|flat|level|world|web)[\w.-]*|session\/(bare\/.+|flight-[\w-]+|universe-flight|galaxy-frame)|app\/(bare|flight|live-flight)[\w.-]*)\.ts$|^(?:src\/app\/views\/(?:controls\.ts|handles\.ts|inspect\.ts|key\.ts|page\.ts|picture\.ts|cards\.ts)|src\/app\/flight\/(?:course\.ts|eye\.ts|hands\.ts|pick\.ts|steer\.ts)|src\/app\/(?:settings\.ts|title\.ts|world\.ts|main\.ts)|src\/app\/measure\/frame\/(?:late\.ts)|src\/engine\/(?:choice\.ts|questions\.ts|render\.ts)|src\/engine\/debug-picture\/(?:cells\.ts|passes\.ts|rows\.ts|scene\.ts|sphere\.ts|stars\.ts|targets\.ts|time\.ts|view\.ts|pass\.ts)|src\/engine\/level\/(?:galaxies\.ts|choice\.ts)|src\/engine\/waters\/(?:level\.ts)|src\/engine\/web\/(?:mark-address\.ts|marks\.ts|sea\.ts|tree\.ts)|src\/engine\/frame\/(?:world\.ts)|src\/session\/workers\/(?:address\.worker\.ts|crew\.worker\.ts|star\.worker\.ts|bytes\.ts)|src\/session\/(?:bodies\.ts|frames\.ts|levels\.ts|selection\.ts|index\.ts|skeletons\.ts|world\.ts|until-loaded\.ts)|src\/session\/inquiry\/(?:cause-panel\.ts|causes\.ts|galaxy\.ts|laws\.ts|pick\.ts|index\.ts|picture-point\.ts)|src\/session\/saving\/(?:changes\.ts|kept-changes\.ts)|src\/session\/field\/(?:ask\.ts|crew\.ts|draw\.ts|pointer\.ts|queue\.ts|scale\.ts|view\.ts)|src\/session\/flight\/(?:galaxy-eye\.ts|travel\.ts|load\.ts|marks\.ts|web\.ts)|src\/session\/things\/(?:held-ground\.ts|crew\.ts|index\.ts)|src\/session\/views\/(?:panels\.ts|index\.ts)|src\/session\/galaxy\/(?:numbered-star\.ts|frame\.ts)|src\/session\/map\/(?:ink\.ts|names\.ts|paths\.ts|rows\.ts)|src\/session\/web\/(?:reach\.ts))$|^(?:src\/engine\/frame\/(?:choice\.ts|questions\.ts|render\.gpu\.ts)|src\/engine\/debug-picture\/(?:pass\.gpu\.ts|passes\.gpu\.ts|rows\.gpu\.ts|targets\.gpu\.ts|time\.gpu\.ts)|src\/engine\/star-life\/(?:level\.ts)|src\/engine\/level\/(?:system\.ts|web\.ts|world\.ts)|src\/engine\/web\/(?:work\.ts|marks\.gpu\.ts)|src\/session\/workers\/(?:address\.ts|crew\.ts)|src\/session\/saving\/(?:change-level\.ts)|src\/session\/galaxy\/(?:galaxies\.ts)|src\/session\/things\/(?:ground\.ts)|src\/session\/views\/(?:words\.ts|view-words\.ts)|src\/session\/map\/(?:charts\.ts)|src\/session\/web\/(?:stream\.ts))$|^(?:src\/engine\/render\/debug-picture\/(?:cells\.ts|pass\.gpu\.ts|passes\.gpu\.ts|rows\.gpu\.ts|scene\.ts|sphere\.ts|stars\.ts|targets\.gpu\.ts|time\.gpu\.ts|view\.ts)|src\/engine\/render\/frame\/(?:choice\.ts|questions\.ts|render\.gpu\.ts|world\.ts)|src\/engine\/render\/level\/(?:choice\.ts|galaxies\.ts|system\.ts|web\.ts|world\.ts)|src\/engine\/render\/star-life\/(?:level\.ts)|src\/engine\/render\/waters\/(?:level\.ts)|src\/engine\/render\/web\/(?:mark-address\.ts|marks\.gpu\.ts|sea\.ts|tree\.ts))$|^(?:src\/engine\/simulate\/web\/(?:work\.ts))$|^(?:src\/app\/measure\/frame\/(?:late\.dev\.ts)|src\/app\/views\/(?:cards\.dev\.ts|controls\.dev\.ts|handles\.dev\.ts|inspect\.dev\.ts|key\.dev\.ts|page\.dev\.ts|picture\.dev\.ts)|src\/session\/flight\/(?:load\.dev\.ts|marks\.dev\.ts)|src\/session\/views\/(?:index\.dev\.ts|panels\.dev\.ts|view-words\.dev\.ts)|src\/session\/workers\/(?:bytes\.dev\.ts))$|^(?:src\/engine\/render\/debug-picture\/surface\/(?:sphere\.ts)|src\/engine\/render\/debug-picture\/points\/(?:stars\.ts)|src\/engine\/render\/debug-picture\/rows\/(?:upload\.gpu\.ts))$/;
 const STAGE = { has: file => /^src\/session\/((universe|star-system|renderer-session)\.ts$|old-stage\/)|^(?:src\/session\/star-systems\/(?:system\.ts))$/.test(file) };
 
 const part = (file, n = 1) => file.split('/')[n];
@@ -62,7 +71,7 @@ const part = (file, n = 1) => file.split('/')[n];
 
 /** What each rule says to whoever breaks it. */
 export const SAYS = {
-  ...STRUCTURE_SAYS,
+  ...STRUCTURE_SAYS, ...BARE_CALL_SAYS,
   'rust-mod-name': 'A Rust module uses the name of its file. Use the filename in mod and in every reference to it.',
   layer: `Each folder of src imports only from those before it: ${LAYERS.map(l => l.filter(n => !n.includes('.')).join(' ')).join(', ')}. Hand the value in, or move the shared part down.`,
   place: 'This folder is not part of the layout. Put the file into one of the folders AGENTS.md names.',
@@ -71,18 +80,20 @@ export const SAYS = {
   chance: 'Math.random gives another world each time. Draw from a seeded stream (src/universe/stream/names.ts).',
   exact: 'Each machine rounds the last bit of this its own way, so a seed would make another universe there. Use src/core/math/det.ts: whole(x, n) for a whole power, two(k) for one of 2.',
   clock: 'Time is an input. Take the moment as an argument from the caller; the page reads the clock.',
-  bare: 'The base loads a photographic pass or its data. Put it behind an enabled guest and pass the base plain records.',
+  bare: 'The first load or a worker pulls in a shader, a film or a lens table. Open it on demand with import(), as a plug opens its picture.',
   world: 'What the world knows of a kind reaches no shader and no device. Leave the drawing in the kind\'s index.ts, and import other files\' plain parts.',
   stage: 'The new engine holds no current galaxy, system or scene, and asks nobody who does. Take what is near from the one tree of the world.',
   frame: 'The id of a frame is the address of what stands there. With a name of its own two of them would be one place.',
   storage: 'Only the page keeps things in the browser. Take a small store { get, set } as an argument.',
   short: 'The length of a name follows its reach. Give an exported name a plain or descriptive word; symbols of physics stay inside their formula.',
+  'retired-splat': 'Splats belong only to lens defocus. Name the point source or physical field the code actually handles.',
   unchecked: 'The type check passes over this place, so a name that is not there stops the page and nobody says so before. Take the marker out and mend what the check then says.',
   timer: 'A timer hides a missing event or polls for work. Answer on the completion promise, message or animation frame instead.',
   ...ENGINE_SAYS,
   ...COSMOLOGY_SAYS,
   ...LIMIT_SAYS,
-  ...MACHINERY_SAYS, ...SYSTEM_SAYS,
+  ...HOARD_SAYS, ...ASKED_NAME_SAYS, ...CAST_TAKE_SAYS,
+  ...MACHINERY_SAYS, ...SYSTEM_SAYS, ...WORLD_RECIPE_SAYS,
   ...MATH_SAYS,
   ...LIGHT_LAW_SAYS,
   ...PHYSICS_SAYS,
@@ -92,7 +103,7 @@ export const SAYS = {
   ...SWITCH_SAYS,
   ...PRIVATE_SAYS,
   ...COMMAND_SAYS,
-  ...STOPWATCH_SAYS,
+  ...STOPWATCH_SAYS, ...MARCH_SAYS, ...OPERATOR_SAYS, ...APART_SAYS, ...HOOK_SAYS,
 };
 
 function insideType(node) {
@@ -147,11 +158,14 @@ function* shortExports(tree, file) {
   }
 }
 
+const USED = new Set([ts.SyntaxKind.PropertyAccessExpression, ts.SyntaxKind.NewExpression, ts.SyntaxKind.CallExpression, ts.SyntaxKind.VariableDeclaration, ts.SyntaxKind.Identifier]);
+const NAMED = new Set([...STORAGE, 'setTimeout', 'setInterval']);
+
 function* uses(tree, file) {
   const stack = [tree];
   while (stack.length) {
     const n = stack.pop();
-    if (!insideType(n)) {
+    if (USED.has(n.kind) && (n.kind !== ts.SyntaxKind.Identifier || NAMED.has(n.text)) && !insideType(n)) {
       if (ts.isPropertyAccessExpression(n) && isGlobalNamed(n.expression, 'Math') && n.name.text === 'random') yield ['chance', n, n.getText(tree).slice(0, 60)];
       else if (ts.isPropertyAccessExpression(n) && isGlobalNamed(n.expression, 'Date') && n.name.text === 'now') yield ['clock', n, n.getText(tree).slice(0, 60)];
       else if (ts.isPropertyAccessExpression(n) && isGlobalNamed(n.expression, 'performance') && n.name.text === 'now') yield ['clock', n, n.getText(tree).slice(0, 60)];
@@ -187,7 +201,7 @@ function* inexact(tree) {
 }
 
 /** Every place that breaks a rule. `files`: path from the root -> text. `key` names a place by its last folder and its text, not by its line or its place in the tree, so that moving folders changes nothing. */
-export function barePage(files) { return bareImports(files, imports, resolved); }
+export function barePage(files, roots) { return bareImports(files, imports, resolved, roots); }
 export function worldOfKinds(files) { return bareImports(files, imports, resolved, worldFiles(files), drawing, 'world'); }
 
 const SYSTEMS = LAYERS.findIndex(l => l.includes('session'));
@@ -211,7 +225,7 @@ const EXACT_FILES = new Set([
   'src/makers/land/terrain/craters-stamp.ts',
   'src/makers/land/terrain/noise.ts',
   'src/makers/land/terrain/rand.ts',
-  'src/makers/land/waters/sea/inland.ts',
+  'src/makers/land/waters/rivers/inland.ts',
   'src/makers/land/terrain/history/conditions.ts',
   'src/makers/land/terrain/history/laws.ts',
   'src/makers/land/terrain/history/minerals.ts',
@@ -221,9 +235,21 @@ const EXACT_FILES = new Set([
 ]);
 const isExactFile = (file, home) => home === 'universe' || EXACT_FILES.has(file) || EXACT_PREFIXES.some(p => file.startsWith(p));
 
+const retiredSplat = text => /\b(?:splat[a-z]*|[a-z]+splat(?:s|ted|ting)?)\b/i.test(text
+  .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+  .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+  .replaceAll('_', ' '));
+
 export function places(files, bare = barePage(files), tables = files) {
   const out = [], near = f => f.split('/').slice(-2).join('/');
   for (const [file, text] of files) {
+    if (file.startsWith('src/') && !file.startsWith('src/engine/render/camera/lens/')) {
+      const note = (line, what) => out.push({ rule: 'retired-splat', file, line, key: `${near(file)}: ${what}`, what });
+      if (retiredSplat(file)) note(1, 'uses the retired term in its path');
+      text.split('\n').forEach((row, i) => {
+        if (retiredSplat(row)) note(i + 1, 'uses the retired term in source');
+      });
+    }
     if (!/\.(ts|wgsl)$/.test(file) || file.endsWith('.d.ts')) continue;
     const tree = file.endsWith('.ts') ? treeOf(file, text) : null;
     const home = part(file), page = PAGE.includes(home), layer = isPlug(file) ? SYSTEMS : layerOf(file);
@@ -246,7 +272,7 @@ export function places(files, bare = barePage(files), tables = files) {
       if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);
     }
   }
-  return out.concat(limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), systemPlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
+  return out.concat(hoardPlaces(files), bareCallPlaces(files), hookPlaces(files), limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), systemPlaces(files), worldRecipePlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), failurePlaces(files), marchPlaces(files), operatorPlaces(files), apartPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */
@@ -283,9 +309,9 @@ export function read(root) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..'), path = join(root, 'tools/checks/rules.json'), less = process.argv.includes('--less');
-  const files = read(root), bare = barePage(files);
+  const files = read(root), bare = barePage(files), program = programOf(root);
   const paths = trackedPaths(root), tree = trackedFiles(root, undefined, paths), nonSrc = new Map([...tree].filter(([path]) => !files.has(path)));
-  const found = [...folderPlaces(files, paths, tree), ...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(programOf(root), root), ...cosmologyPlaces(nonSrc), ...machineryPlaces(nonSrc), ...entryPlaces(tree), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree)], entry = ({ rule, key }) => ({ rule, key });
+  const found = [...folderPlaces(files, paths, tree), ...places(files, bare, new Map([...files, ...TABLES.map(t => [t, readFileSync(join(root, t), 'utf8')])])), ...openSwitches(program, root), ...askedNames(program, root), ...cosmologyPlaces(nonSrc), ...machineryPlaces(nonSrc), ...entryPlaces(tree), ...privatePlaces(tree), ...commandPlaces(tree), ...stopwatchPlaces(tree), ...castTakes(tree)], entry = ({ rule, key }) => ({ rule, key });
   const write = l => writeFileSync(path, writeRules(l));
   if (process.argv.includes('--list')) {
     const list = JSON.parse(readFileSync(path, 'utf8'));

@@ -10,6 +10,7 @@ impl Level {
         let mut q0 = vec![B0; self.q0.len()];
         let mut q1 = vec![M0; self.q0.len()];
         let mut gsun = vec![B0; n[0] * n[1]];
+        self.tau.clear();
         for (w, sun) in sc.suns.iter().enumerate() {
             let me = &*self;
             let mut tau = vec![[0f32; KINDS]; me.fine.len()];
@@ -28,7 +29,7 @@ impl Level {
                             *x = [-1.0; KINDS];
                             continue;
                         }
-                        if sc.hit(mad(p, sc.sky.up(p), 0.5 * hz), sun.d, 1e9).is_some() {
+                        if sc.hit_hills(mad(p, sc.sky.up(p), 0.5 * hz), sun.d) {
                             *x = [90.0; KINDS];
                             continue;
                         }
@@ -49,7 +50,7 @@ impl Level {
                             && (z[0] < 0.0 || z[1] < 0.0 || z[0] >= nf[0] as f32 || z[1] >= nf[1] as f32)
                         {
                             if let Some(u) = up {
-                                let e = u.depth(y);
+                                let e = u.depth_(y, true, w);
                                 for b in 0..KINDS {
                                     a[b] += e[b]
                                 }
@@ -59,7 +60,6 @@ impl Level {
                         if z[2] >= nf[2] as f32 || z[2] < 0.0 {
                             break;
                         }
-                        let c_ = |x: f32, n: usize| (x.max(0.0) as usize).min(n - 1);
                         let w = z.map(|x| (x - 0.5).max(0.0));
                         let mut e = [0f32; KINDS];
                         let i = w.map(|x| x as usize);
@@ -205,9 +205,7 @@ impl Level {
                     badd(&mut gsun[o], e, c * s)
                 }
             }
-            if w == 0 {
-                self.tau = tau
-            }
+            self.tau.push(tau);
         }
         for s in &sc.sparks {
             let len = dot(sub(s.b, s.a), sub(s.b, s.a)).sqrt();

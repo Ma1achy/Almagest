@@ -42,14 +42,15 @@ export interface StarSpreadAsk {
 
 const farFrom = ([x, y, z]: readonly [number, number, number], star: RuleStar): number => Math.hypot(star.x - x, star.y - y, star.z - z);
 
-export function spreadToStarAt(ask: StarSpreadAsk): Result<SpreadArrival | undefined, SpreadFault> {
+export function spreadToStarAt(ask: StarSpreadAsk, knownOrigins?: readonly Origin[]): Result<SpreadArrival | undefined, SpreadFault> {
   const lethalBar = ask.lethalNitrogenBar ?? DEFAULT_HUNTER_LETHAL_N2_BAR, laws = lawsWithDose(lethalBar);
   if (!evaluateHostSuitability(ask.host, ask.how, lethalBar).canHostShelledLife) return succeeded(undefined);
-  const found = queryNearbyOrigins(ask.galaxySeed, ask.starPositionPc, ask.moment, ask.how);
+  const found = knownOrigins ? succeeded(knownOrigins) : queryNearbyOrigins(ask.galaxySeed, ask.starPositionPc, ask.moment, ask.how);
   if (!found.ok) return found;
   if (!found.value.length) return succeeded(undefined);
   if (ask.neighboursWithinPc < NEIGHBOURS_NEEDED_PC) return failed({ kind: 'neighbours-not-known', outbreaks: found.value.length, needPc: NEIGHBOURS_NEEDED_PC, knownPc: ask.neighboursWithinPc });
-  const all = [{ host: ask.host, positionPc: ask.starPositionPc }, ...ask.neighbours], stars = all.map(s => ruleStarOf(s.host, s.positionPc));
+  const all = [{ host: ask.host, positionPc: ask.starPositionPc }, ...ask.neighbours].sort((a, b) => a.host.starSeed - b.host.starSeed);
+  const stars = all.map(s => ruleStarOf(s.host, s.positionPc));
   const cradles = stars.filter((_, i) => evaluateHostSuitability(all[i]!.host, ask.how, lethalBar).canOriginateShelledLife);
   let earliest: SpreadArrival | undefined, landed = Infinity;
   for (const origin of found.value) {

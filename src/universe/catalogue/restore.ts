@@ -1,3 +1,4 @@
+import { readHead } from '../../core/memory/headed';
 import { attempt, failed, succeeded, type Result } from '../../core/result';
 import { TILE, type Vec3 } from '../interface';
 import { isCellIndex } from '../rows';
@@ -5,18 +6,16 @@ import { COARSEST, spacing } from '../address/field';
 import { DEEPEST, SUBS, type HostTile } from './hosts';
 
 export type SavedTileFault = { kind: 'format'; message: string } | { kind: 'universe'; message: string; seed: number };
-export function restoreTiles(saved: ArrayBuffer, seed: number): Result<HostTile[], SavedTileFault> {
+export function restoreTiles(saved: ArrayBuffer, seed: number, key: string, legacy: boolean): Result<HostTile[], SavedTileFault> {
   const damaged = { kind: 'format', message: 'The saved galaxies are damaged' } as const;
-  if (saved.byteLength < 4) return failed(damaged);
-  const n = new DataView(saved).getUint32(0, true);
-  if (n > saved.byteLength - 4) return failed(damaged);
-  const header = attempt(() => JSON.parse(new TextDecoder().decode(new Uint8Array(saved, 4, n))) as unknown, () => damaged);
-  if (!header.ok) return header;
-  if (!Array.isArray(header.value) || header.value[0] !== 1 || !Array.isArray(header.value[2])) return failed(damaged);
-  const [, original, head] = header.value;
-  if (original !== seed) return failed({ kind: 'universe', message: 'The saved galaxies belong to another universe', seed });
+  const headed = readHead(saved);
+  if (!headed.ok) return failed(damaged);
+  const { head: header, dataAt } = headed.value;
+  if (!Array.isArray(header) || ![1, 2].includes(header[0]) || !Array.isArray(header[2])) return failed(damaged);
+  const [version, original, head, recipe] = header;
+  if (original !== seed || (version === 1 ? !legacy : recipe !== key)) return failed({ kind: 'universe', message: 'The saved galaxies belong to another universe', seed });
   const tiles: HostTile[] = [];
-  let o = 4 + n;
+  let o = dataAt;
   const decoded = attempt((): Result<HostTile[], SavedTileFault> => {
     const take = <T>(Make: { new(b: ArrayBuffer): T; BYTES_PER_ELEMENT: number }, count: number) => {
       const start = o;

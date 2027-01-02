@@ -8,7 +8,6 @@ import type { GpuContext } from '../../../../src/engine/render/gpu/context.gpu';
 import { Hosts, type FlatFrame } from '../../../../src/engine/render/frame/hosts';
 import { BareRenderer } from '../../../../src/engine/render/frame/render.gpu';
 import { openWeb } from '../../engine/render/web/open';
-import { GLYPHS } from '../../../../src/engine/render/glyphs/dots';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { simulated } from '../device';
 
@@ -20,7 +19,7 @@ async function flight() {
   const hosts = new Hosts<FlatFrame>();
   hosts.add(host);
   const gpu = { submitted: vi.fn(), lease: { device: sim.device } } as unknown as GpuContext;
-  const flat = new BareRenderer(host, gpu, { font: GLYPHS, worker: () => new Worker('test'), learn() {} }, hosts);
+  const flat = new BareRenderer(host, gpu, { worker: () => new Worker('test'), learn() {} }, hosts);
   const world = new BareSelection(undefined, undefined, undefined, openWeb());
   const visit = { address: 'a', camera: defaultCamera(1512, 945),
     clock: { now: 0n }, debug: { ...DEBUG }, flightFrames: () => flightFrames(1) };
@@ -50,12 +49,14 @@ it('sends the moving eye without a scene or a generation number', async () => {
 
 it('counts an answer as late until it comes, though no frame is drawn after it', async () => {
   const { visit, render, reply, flat } = await flight();
+  const heldLate = flat.answer!.late;
   visit.camera.azDeg += 90;
   render();
-  const { late } = flat.numbers;
-  expect(late).toBeGreaterThan(0);
+  expect(flat.host.lightWaiting).toBe(true);
+  expect(flat.numbers.late).toBe(heldLate + 2);
   reply(1);
-  expect(flat.numbers.late).toBe(late - 1);
+  expect(flat.host.lightWaiting).toBe(true);
+  expect(flat.numbers.late).toBe(flat.answer!.late + 1);
 });
 
 it('draws still frames without reserving a row and counts page, worker and device capacities on request', async () => {
@@ -97,4 +98,30 @@ it('sends the latest moving eye when a reply lands, without waiting for another 
   expect(flat.numbers.replies).toBe(3);
   expect(flat.numbers.skipped).toBe(4);
   expect(sent).toHaveLength(3);
+});
+
+it.each(['lightGathers', 'lightTableComes'] as const)('asks a standing eye for the next answer only when the last one stands whole and on the chip, and a moved eye at once: %s', async held => {
+  const { visit, render, reply, sent, flat, deliver } = await flight();
+  for (let known = -1; known !== sent.length;) {
+    known = sent.length;
+    render();
+    if (sent.length > known) reply(known);
+  }
+  const comes = vi.spyOn(flat.host, held, 'get').mockReturnValue(true);
+  render();
+  const asked = sent.length;
+  deliver({ wake: true } as never);
+  render();
+  render();
+  expect(sent).toHaveLength(asked);
+  comes.mockReturnValue(false);
+  render();
+  expect(sent).toHaveLength(asked + 1);
+  reply(asked);
+  render();
+  comes.mockReturnValue(true);
+  deliver({ wake: true } as never);
+  visit.camera.azDeg += 10;
+  render();
+  expect(sent).toHaveLength(asked + 2);
 });

@@ -1,8 +1,18 @@
 import { permitted } from './guard.mjs';
 
-export const bareGuard = (job, build) => ({ probing: true, march: false, job, build, lane: process.env.GPU_LANE });
+// GPU_COSTS=Ground: says each new longest time of the passes whose name holds that word
+function longestOf(word) {
+  if (!word) return {};
+  const longest = new Map(), began = performance.now();
+  return { piece(what, ms) {
+    if (!what.includes(word) || ms <= 1.1 * (longest.get(what) ?? 0)) return;
+    longest.set(what, ms);
+    console.log(`GPU COST ${ms.toFixed(1)} ms at ${((performance.now() - began) / 1000).toFixed(1)} s: ${what}`);
+  } };
+}
+export const bareGuard = (job, build) => ({ probing: true, march: false, job, build, lane: process.env.GPU_LANE, ...longestOf(process.env.GPU_COSTS) });
 
-const drawn = page => page.evaluate(async () => { await window.almagest.ask(['view', 'bare']); await globalThis.paced?.idle(); });
+const drawn = page => page.evaluate(async () => { await globalThis.paced?.idle(); });
 
 export async function barePage({ page, chip, size, url, flags, close, state, lock, browser }, tools) {
   await page.setViewportSize(size);

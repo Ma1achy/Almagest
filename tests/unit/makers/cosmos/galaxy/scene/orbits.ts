@@ -1,8 +1,9 @@
+import { galaxyLightPlan } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/places';
 import { valueOf } from '../../../../names/value';
 import { describe, expect, it } from 'vitest';
 import { cameraRotationMatrix, defaultCamera, enterFlyFromOrbit, stepFlyCamera, zoomOrbitAtScreenPoint } from '../../../../../../src/engine/render/camera/flight/state';
 import { compileLensAndSkyUniforms } from '../../../../../../src/engine/render/light/lens/lensing';
-import { defaultParams, generateProceduralSplats, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { defaultParams, makeGalaxyPopulation, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { ciottiSersicBn, evalMgeSurfaceBrightness, solveSersicMge15 } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/diffuse/profile';
 import { barTipRadius, buildGalaxyStructureContext, spiralArmAngleAtR } from '../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { barTipAngle } from '../../../../../../src/makers/cosmos/galaxy/subsystems/disc/features';
@@ -216,16 +217,20 @@ export function checkOrbits() {
         return rngState / 4294967296;
       };
       const surprise = valueOf(generateSurpriseGalaxy(rng));
-      const gSurprise = generateProceduralSplats({ ...surprise.params, nStellar: 96, nDustEmit: 24 });
-      expect(gSurprise.count).toBeGreaterThan(0);
+      const gSurprise = makeGalaxyPopulation({ ...surprise.params, nStellar: 96, nDustEmit: 24 });
+      expect(galaxyLightPlan(gSurprise.structureCtx).totalStellarLum1e6LsunR).toBeGreaterThan(0);
 
       for (const sc of ORIGIN_SCENARIOS) {
-        const g = generateProceduralSplats({
+        const g = makeGalaxyPopulation({
           ...sc.params,
           nStellar: Math.min(sc.params.nStellar, 96),
           nDustEmit: sc.params.nDustEmit > 0 ? 24 : 0,
         });
-        expect(g.splats.every((v) => Number.isFinite(v))).toBe(true);
+        if ((sc.params.subjectMode ?? 'galaxy') === 'galaxy') {
+          const contexts = g.galaxies?.map(galaxy => galaxy.ctx) ?? [g.structureCtx];
+          for (const ctx of contexts) expect(Number.isFinite(galaxyLightPlan(ctx).totalStellarLum1e6LsunR)).toBe(true);
+        }
+        expect(g.foreground?.every(Number.isFinite) ?? true).toBe(true);
       }
     });
   });

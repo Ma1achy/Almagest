@@ -66,7 +66,7 @@ fn polynomials(c: &Column, m: usize, lmax: usize, mu: f64, mut f: impl FnMut(usi
     }
 }
 pub fn synthesise(alm: &Alm, mu: &[f64], nlon: usize) -> Vec<f64> {
-    let (lmax, rows) = (alm.lmax, mu.len());
+    let (lmax, rows) = (alm.lmax.min(nlon.saturating_sub(1) / 2), mu.len());
     let mut fr = vec![0.0; rows * (lmax + 1)];
     let mut fi = fr.clone();
     for m in 0..=lmax {

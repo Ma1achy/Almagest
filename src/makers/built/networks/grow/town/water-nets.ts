@@ -1,3 +1,4 @@
+import { partSpecOf } from '../../kinds';
 import type { LocalPoint2 } from '../../../settlements/units';
 import type { NetLink, NetNode } from '../../types';
 import type { TownBuildContext } from './context';
@@ -8,7 +9,7 @@ export function buildTownWaterHub(
   nodes: NetNode[],
   links: NetLink[],
   reasons: string[],
-): string {
+): string | undefined {
   const {
     town,
     site,
@@ -20,8 +21,7 @@ export function buildTownWaterHub(
     industryYear,
     maxPlotStoreys,
     maxPlotElevM,
-    springPt,
-    springZ,
+    grid,
     outfallPt,
     wellPt,
     wellZ,
@@ -31,58 +31,58 @@ export function buildTownWaterHub(
     makeLink,
   } = ctx;
 
-  const springId = `${netId}/source/spring-0`;
-  const wellId = `${netId}/source/well-0`;
-  nodes.push(
-    makeNode({
+  const well = town.works.find(work => work.kind === 'well-house');
+  const source = well ?? grid.nearestSurfaceWater(site.centre);
+  if (!source) return undefined;
+  const intake = 'wellDepthM' in source ? undefined : source;
+  const wellId = well ? `${netId}/source/well-0` : `${netId}/junction/distribution`;
+  nodes.push(makeNode({
+    id: wellId,
+    netKind: 'water',
+    role: well ? 'source' : 'junction',
+    subkind: well ? 'well' : 'ditch',
+    at: wellPt,
+    elevationM: wellZ,
+    capacity: well ? partSpecOf('water', 'well').baseCapacity : 0,
+    builtYear: 0,
+    why: well?.why ?? 'distribution point for the surface intake',
+  }));
+  if (well) reasons.push(well.why, 'Sustainable groundwater yield is not in yet. Flows use the installed well rating.');
+  if (intake) {
+    const springId = `${netId}/source/spring-0`;
+    nodes.push(makeNode({
       id: springId,
       netKind: 'water',
       role: 'source',
       subkind: 'spring',
-      at: springPt,
-      elevationM: springZ,
-      headM: 2,
-      capacity: 38 + site.suitability.water * 45,
+      at: intake.at,
+      elevationM: intake.elevationM,
+      capacity: partSpecOf('water', 'spring').baseCapacity,
       builtYear: 0,
-      why: 'founding upland spring feeding downhill water channel',
-    }),
-    makeNode({
-      id: wellId,
-      netKind: 'water',
-      role: 'source',
-      subkind: 'well',
-      at: wellPt,
-      elevationM: wellZ,
-      headM: 4,
-      capacity: 22 + site.suitability.water * 18,
-      builtYear: 0,
-      why: 'central town well tapped at founding market nucleus',
-    }),
-  );
-  links.push(
-    makeLink({
+      why: 'intake at the nearest surveyed surface fresh water',
+    }));
+    links.push(makeLink({
       id: `${netId}/link/ditch-0`,
       netKind: 'water',
       subkind: 'ditch',
       fromNodeId: springId,
       toNodeId: wellId,
       bidirectional: false,
-      points: [springPt, wellPt],
-      elevationsM: [springZ, wellZ],
+      points: [intake.at, wellPt],
+      elevationsM: [intake.elevationM, wellZ],
       widthM: 1.4,
       builtYear: 0,
       keeper: industryYear !== null ? 'household' : undefined,
       follows: 'spring-slope',
-      why: 'first open gravity leat from spring to founding well',
-    }),
-  );
+      why: 'open water channel to the town centre',
+    }));
+    reasons.push('Fresh surface water feeds the channel. Flows use the installed intake rating.');
+  }
   let hubNodeId = wellId;
-  reasons.push('year 0 spring and ditch feed central well by gravity');
-
-  if (masonryYear !== null) {
+  if (masonryYear !== null && intake) {
     const damId = `${netId}/source/dam`;
-    const damPt: LocalPoint2 = [springPt[0] - 45, springPt[1] + 35];
-    const damZ = springZ + 8;
+    const damPt = intake.at;
+    const damZ = intake.elevationM;
     nodes.push(
       makeNode({
         id: damId,
@@ -92,7 +92,7 @@ export function buildTownWaterHub(
         at: damPt,
         elevationM: damZ,
         headM: 8,
-        capacity: 190,
+        capacity: partSpecOf('water', 'dam').baseCapacity,
         builtYear: masonryYear,
         why: 'masonry headwater weir and settling basin added as town outgrew its first ditch',
       }),
@@ -105,15 +105,15 @@ export function buildTownWaterHub(
         fromNodeId: damId,
         toNodeId: wellId,
         bidirectional: false,
-        points: [damPt, springPt, wellPt],
-        elevationsM: [damZ, springZ + 3, wellZ + 4],
+        points: [damPt, wellPt],
+        elevationsM: [damZ, wellZ],
         widthM: 2.6,
         builtYear: masonryYear,
         follows: 'river',
         why: 'arched stone aqueduct carrying clean upland water beside the older ditch',
       }),
     );
-    reasons.push('masonry dam and aqueduct stand beside founding ditch');
+    reasons.push('masonry dam and aqueduct at the surface intake');
   }
 
   if (
@@ -161,8 +161,8 @@ export function buildTownWaterHub(
   if (industryYear !== null) {
     const pumpId = `${netId}/change/pump`;
     const towerId = `${netId}/store/water-tower`;
-    const riverIntakePt = town.waterChannel.points[Math.floor(town.waterChannel.points.length / 2)] ?? wellPt;
-    const riverIntakeZ = Math.min(wellZ, elevAt(riverIntakePt));
+    const riverIntakePt = intake?.at ?? wellPt;
+    const riverIntakeZ = 'wellDepthM' in source ? source.elevationM - source.wellDepthM : source.elevationM;
     const towerPt: LocalPoint2 = [town.centre[0] - 32, town.centre[1] + 34];
     const towerZ = Math.max(town.baseElevationM, elevAt(towerPt));
     const towerHeadM = Math.max(32, maxPlotElevM - towerZ + maxPlotStoreys * 3.2 + 8);
@@ -179,7 +179,7 @@ export function buildTownWaterHub(
         capacity: Math.max(420, townWaterLps * 1.6),
         builtYear: industryYear,
         coupledPowerNodeId: choice.activeKinds.includes('power') ? pumpPowerUserNodeId : undefined,
-        why: 'powered river intake pump lifting water into elevated storage tower',
+        why: 'powered intake pump lifting water into elevated storage tower',
       }),
       makeNode({
         id: towerId,

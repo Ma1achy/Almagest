@@ -1,6 +1,13 @@
 import { cbrt, exp, log } from '../../math/det.ts';
+import { PHASE_DENSITIES_KG_M3 } from './substances/tables/phase-density.ts';
+
+// source: CRC Handbook, carbon dioxide triple point and heat of sublimation.
+export const carbonDioxideIce = { triplePressurePa: 5.18e5, triplePointK: 216.58, latentHeatJKg: 5.71e5, gasConstantJKgK: 188.9 };
 
 export interface VapourRecord {
+  readonly frost?: { readonly traceLimit?: number; readonly mesosphericIce?: boolean } & (
+    { readonly substance: string } | { readonly densityKgM3: number }
+  );
   readonly name: string;
   readonly normalBoilingK?: number;
   readonly triplePointK: number;
@@ -14,6 +21,8 @@ export interface VapourRecord {
 // source: CRC Handbook of Chemistry and Physics; whole-weather state.rs
 export const WATER_VAPOUR: VapourRecord = {
   name: 'water',
+  // source: ESTIMATE cold trap in a wet atmosphere, 3–6 ppmv lower stratospheric water (SPARC WAVAS).
+  frost: { substance: 'clear ice', traceLimit: 5e-6, mesosphericIce: true },
   triplePointK: 273.16,
   triplePressurePa: 611.657,
   latentHeatJKg: 2.501e6,
@@ -25,6 +34,7 @@ export const WATER_VAPOUR: VapourRecord = {
 // source: NIST WebBook; whole-weather state.rs (Titan methane)
 export const METHANE_VAPOUR: VapourRecord & { readonly normalBoilingK: number } = {
   name: 'methane',
+  frost: { densityKgM3: PHASE_DENSITIES_KG_M3.methaneIce },
   normalBoilingK: 111.7,
   triplePointK: 90.69,
   triplePressurePa: 11696,
@@ -37,6 +47,7 @@ export const METHANE_VAPOUR: VapourRecord & { readonly normalBoilingK: number } 
 // source: NIST WebBook; whole-weather state.rs
 export const AMMONIA_VAPOUR: VapourRecord & { readonly normalBoilingK: number } = {
   name: 'ammonia',
+  frost: { densityKgM3: PHASE_DENSITIES_KG_M3.ammoniaIce },
   normalBoilingK: 239.8,
   triplePointK: 195.4,
   triplePressurePa: 6060,
@@ -108,6 +119,12 @@ const EPS_CBRT = cbrt(Number.EPSILON);
 export function pressureSlopePaK(temperatureK: number) {
   const stepK = temperatureK * EPS_CBRT;
   return (waterPressurePa(temperatureK + stepK) - waterPressurePa(temperatureK - stepK)) / (2 * stepK);
+}
+
+// source: Priestley & Taylor 1972 equilibrium evaporation (1.26 factor), the part of the heat of the light that goes into vapour where water is not short; 66 Pa/K at one bar
+export function vapourShare(kelvin: number, pressurePa: number): number {
+  const slope = pressureSlopePaK(kelvin);
+  return 1.26 * slope / Math.max(slope + 66 * (pressurePa / 101325), 1e-6);
 }
 
 // source: integrated Clausius–Clapeyron. Fit the effective L/R through triple and normal boiling points when both are known.

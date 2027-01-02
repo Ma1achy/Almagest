@@ -1,5 +1,15 @@
 import { parsecM } from '../../../../core/physics/constants';
 import { AU, EARTH_KG, EARTH_M, SUN_K, SUN_KG, SUN_M } from '../../../../universe/systems/record';
+import {
+  fireEmitter,
+  groundEmitter,
+  livingBodyEmitter,
+  seaEmitter,
+  shipEmitter,
+  swarmEmitter,
+  townEmitter,
+  worldEmitter,
+} from '../adapters/emit';
 import { type FamilyId } from '../face';
 import type { PhysicalLightRecord } from '../records';
 
@@ -58,8 +68,7 @@ export function representativeRecordForFamily(family: FamilyId, seed = 1): Physi
         heatingU: 1.0,
       };
     case 'worlds-day-night':
-      return {
-        kind: 'worlds-day-night',
+      return worldEmitter({
         address: 'audit:earth',
         seed,
         worldMake: 'sea',
@@ -73,7 +82,7 @@ export function representativeRecordForFamily(family: FamilyId, seed = 1): Physi
         starRadiusM: SUN_M,
         starDistanceM: AU,
         gases: { o2: 0.21, co2: 0.0004 },
-      };
+      });
     case 'air-windows':
       return {
         kind: 'air-windows',
@@ -87,8 +96,7 @@ export function representativeRecordForFamily(family: FamilyId, seed = 1): Physi
         wetSurface: true,
       };
     case 'seas':
-      return {
-        kind: 'seas',
+      return seaEmitter({
         address: 'audit:ocean',
         areaM2: 1.0,
         depthM: 200,
@@ -96,47 +104,42 @@ export function representativeRecordForFamily(family: FamilyId, seed = 1): Physi
         liquid: 'water',
         incidentIrradianceWm2: 500,
         incidentStarK: SUN_K,
-      };
+      });
     case 'ground':
-      return {
-        kind: 'ground',
+      return groundEmitter({
         address: 'audit:basalt-ground',
         areaM2: 1.0,
         material: 'basalt',
         temperatureK: 290,
         incidentIrradianceWm2: 500,
         incidentStarK: SUN_K,
-      };
+      });
     case 'living-bodies':
-      return {
-        kind: 'living-bodies',
+      return livingBodyEmitter({
         address: 'audit:warm-deer',
         organism: 'warm-animal',
         areaM2: 1.8,
         massKg: 80,
         temperatureK: 304,
-      };
+      });
     case 'towns':
-      return {
-        kind: 'towns',
+      return townEmitter({
         address: 'audit:town',
         areaM2: 3.6e7,
         population: 120000,
         ambientTemperatureK: 287,
         incidentIrradianceWm2: 200,
-      };
+      });
     case 'fires':
-      return {
-        kind: 'fires',
+      return fireEmitter({
         address: 'audit:wildfire',
         fireKind: 'wildfire',
         areaM2: 100,
         flameTemperatureK: 1380,
         sootOpticalDepthV: 1.2,
-      };
+      });
     case 'ships':
-      return {
-        kind: 'ships',
+      return shipEmitter({
         address: 'audit:ship',
         hullAreaM2: 450,
         hullMaterial: 'aluminium',
@@ -145,16 +148,15 @@ export function representativeRecordForFamily(family: FamilyId, seed = 1): Physi
         radiatorTemperatureK: 620,
         driveKind: 'fusion',
         thrustPowerW: 1e8,
-      };
+      });
     case 'swarms':
-      return {
-        kind: 'swarms',
+      return swarmEmitter({
         address: 'audit:dyson-swarm',
         coverageFraction: 0.15,
         orbitRadiusM: AU,
         starTemperatureK: SUN_K,
         starRadiusM: SUN_M,
-      };
+      });
     case 'the-web':
       return {
         kind: 'the-web',

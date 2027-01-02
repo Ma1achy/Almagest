@@ -8,7 +8,8 @@ import { momentFromDeltaGyr } from '../../universe/ages/cosmic-time';
 import { stateAt, type AgeAddress, type AgeFault } from '../../universe/ages/face';
 import { kinOf, type Kin } from '../../universe/ages/galaxy';
 import { seenAt } from '../../universe/ages/seen';
-import { catalogueKey, openCatalogue, type Sky } from '../../universe/catalogue';
+import { catalogueKey } from '../../universe/catalogue/key';
+import { openCatalogue, type Sky } from '../../universe/catalogue';
 import { read, written, type Moment } from '../../universe/time/clock';
 import { elapsedGyr, timeLimitWords } from '../../universe/time/now';
 import { NONE, type Common } from '../../universe/common';
@@ -36,6 +37,7 @@ function saysOf(error: AgeFault): string {
     case 'beyond-law': return timeLimitWords(error);
     case 'not-in-yet': return `Not in yet: ${error.what}`;
     case 'address-not-found': return error.why;
+    case 'no-reader': return error.message;
     case 'body-not-found': return `There is no body ${error.body} here`;
     default: return unhandled(error);
   }

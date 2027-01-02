@@ -28,7 +28,9 @@ export function sharedPhase(body: CompiledBody, env: EnvironmentSpec, gravityMps
   const { chains } = body.record;
   if (body.legs.length || chains.some(c => c.role === 'swim')) return way.stride.phase;
   const wing = chains.find(c => c.role === 'wing');
-  return wing ? phase(t, wingRate(body, env, gravityMps2, wing)) : phase(t, wind.waves[0]!.turnRate);
+  if (wing) return phase(t, wingRate(body, env, gravityMps2, wing));
+  const windWave = wind.waves[0];
+  return windWave ? phase(t, windWave.turnRate) : 0;
 }
 
 export const wingRate = (body: CompiledBody, env: EnvironmentSpec, gravityMps2: number, wing: WingChainRecord) =>

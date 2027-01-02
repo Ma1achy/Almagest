@@ -82,15 +82,14 @@ fn scanGlare(p:vec2i,phase:f32) -> vec3f {
   var sum=vec3f(0);
   for(var i=0;i<16;i++) {
     let angle=2.399963*f32(i)+6.2831853*phase;
-    let r=450./cfg[0].z*sqrt(-2.*log((f32(i)+.5)/16.));
+    let r=450./cfg[0].z*normal_radius((f32(i)+.5)/16.);
     let delta=vec2i(round(r*vec2f(cos(angle),sin(angle))));
     sum+=src[idx(p+delta)].rgb;
   }
   return sum/16.;
 }
 
-@fragment
-fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+fn scan_pixel(pos: vec4f) -> vec4f {
   let key = vec3u(vec2u(pos.xy),u32(cfg[9].w)^0xf381937bu);
   let u = (vec3f(hash(hash(key)))+0.5)/4294967296.0;
   let v = vec3f(hash(key.zxy))/4294967296.0;
@@ -156,4 +155,16 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
                   vec3f(0,0,.910520))*rgb;
   }
   return vec4f(encodeRGB(rgb),1);
+}
+
+@fragment
+fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  return scan_pixel(pos);
+}
+
+@compute @workgroup_size(8,8)
+fn scan_buffer(@builtin(global_invocation_id) gid: vec3u) {
+  let p = vec2i(gid.xy);
+  if (any(p >= size())) { return; }
+  dst[idx(p)] = scan_pixel(vec4f(vec2f(p),0.0,1.0));
 }

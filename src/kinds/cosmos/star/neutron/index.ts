@@ -3,6 +3,7 @@ import { gravityM3KgS2, lightSpeedMS } from '../../../../core/physics/constants'
 import { broken } from '../../../../core/result';
 // source: cloud/compact-look-4 compact-look/star3.cpp
 import { Table } from '../../../../core/memory/table';
+import rayStepWgsl from '../../../../core/math/integration/ray-step.wgsl?raw';
 import noiseWgsl from '../../../../engine/render/shaders/star-noise.wgsl?raw';
 import windWgsl from './pulsar-wind.wgsl?raw';
 import neutronWgsl from './index.wgsl?raw';
@@ -32,9 +33,24 @@ const G_C2 = gravityM3KgS2 / lightSpeedMS ** 2;
 export const compactness = (s: Sphere) => G_C2 * s.compact!.mass / s.radiusM;
 const on = (colat: number, lon: number): Vector3 => [Math.sin(colat) * Math.cos(lon), Math.sin(colat) * Math.sin(lon), Math.cos(colat)];
 export const keV = (bands: Bands, c: number) => { let a = 0, b = 0; for (const [um, w] of bands.channels[c]!) { a += w * 1.239842e-3 / um; b += w; } return a / Math.max(b, 1e-30) * (1 + bands.z); };
-export function glowRows(bands: Bands): Float32Array<ArrayBuffer> {
+export function glowLogShift(bands: Bands): number {
+  let maxLn = -Infinity;
+  for (let c = 0; c < 3; c++) {
+    const peak = bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(LIGHT_FROM * LIGHT_SPAN, um, bands.z), 0);
+    maxLn = Math.max(maxLn, Math.log(Math.max(peak, 1e-37)));
+  }
+  return maxLn > 75 ? Math.ceil(maxLn - 65) : 0;
+}
+export function glowRows(bands: Bands, logShift = 0): Float32Array<ArrayBuffer> {
   const out = new Float32Array(4 * LIGHT);
-  for (let i = 0; i < LIGHT; i++) { const T = LIGHT_FROM * LIGHT_SPAN ** (i / (LIGHT - 1)); for (let c = 0; c < 3; c++) out[4 * i + c] = Math.min(87, Math.log(Math.max(bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(T, um, bands.z), 0), 1e-37))); }
+  const cap = logShift > 0 ? 80 : 87;
+  for (let i = 0; i < LIGHT; i++) {
+    const T = LIGHT_FROM * LIGHT_SPAN ** (i / (LIGHT - 1));
+    for (let c = 0; c < 3; c++) {
+      const raw = Math.log(Math.max(bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(T, um, bands.z), 0), 1e-37));
+      out[4 * i + c] = Math.min(cap, Math.max(-85, raw - logShift));
+    }
+  }
   return out;
 }
 export const plasmaOf = (c: CompactLook, t: Moment): Plasma | null => (c.star.plasma ? plasmaAt(c.star.plasma, c.star.plasma.age + seconds(t - c.since)) : null) ?? flareAt(c.star, c.seed, t);
@@ -50,7 +66,7 @@ export function skinOf(c: Compact, p: Plasma, seed: number): Vector3[] {
   }
   return out;
 }
-export function neutronRows(s: Sphere, row: number, view: (v: readonly number[]) => Vector3, bands: Bands, t: Moment, smear = 0, crust = false, eye?: readonly number[], least = .002): Float32Array<ArrayBuffer> {
+export function neutronRows(s: Sphere, row: number, view: (v: readonly number[]) => Vector3, bands: Bands, t: Moment, smear = 0, crust = false, eye?: readonly number[], least = .002, logShift = 0): Float32Array<ArrayBuffer> {
   const out = new Float32Array(4 * LAYER_TEXELS), c = s.compact!, star = c.star, m = compactness(s), axis = (i: number) => { const v = view(c.axes.slice(3 * i, 3 * i + 3)); return { x: v[0], y: v[1], z: v[2] }; }, a = on(star.lean, star.leanAt), fire = plasmaOf(c, t);
   const E = [0, 1, 2].map(i => keV(bands, i)), rank = E.map(x => E.filter(y => y < x).length), G = star.field / 1e12, skin = fire ? skinOf(star, fire, c.seed) : [];
   // source: ESTIMATE, cyclotron resonance (11.6 keV at 1e12 G, 0.73x)
@@ -64,7 +80,7 @@ export function neutronRows(s: Sphere, row: number, view: (v: readonly number[])
   // source: cloud/compact-look-4 wind.py (wind_unit)
   const cylinder = lightSpeedMS * c.day / (2 * Math.PI); if (eye && star.kind === 'neutron star' && star.field / c.day ** 2 > 1.7e11 && !fire && 6 * cylinder / Math.hypot(...eye) > least) {
     const own = (v: readonly number[]) => [0, 1, 2].map(i => { const a = view(c.axes.slice(3 * i, 3 * i + 3)); return a[0] * v[0]! + a[1] * v[1]! + a[2] * v[2]!; }), e = own(eye.map(x => -x / cylinder));
-    NeutronRows.writeSome({ wind: { x: e[0]!, y: e[1]!, z: e[2]!, light: 1.3e-5 * spinPower(c.day, star.field) / 3.2e14 / (4 * Math.PI) / (1.6 * cylinder * cylinder) / 3.631e-32 }, lean: { sin: Math.sin(star.lean), cos: Math.cos(star.lean), at: star.leanAt, ball: s.radiusM / cylinder }, turns: { t: 2 * Math.PI * (Number(BigInt.asUintN(5, turns(t, rate(c.day)))) + phase(t, rate(c.day))) } }, out);
+    NeutronRows.writeSome({ wind: { x: e[0]!, y: e[1]!, z: e[2]!, light: 1.3e-5 * spinPower(c.day, star.field) / 3.2e14 / (4 * Math.PI) / (1.6 * cylinder * cylinder) / 3.631e-32 / Math.exp(logShift) }, lean: { sin: Math.sin(star.lean), cos: Math.cos(star.lean), at: star.leanAt, ball: s.radiusM / cylinder }, turns: { t: 2 * Math.PI * (Number(BigInt.asUintN(5, turns(t, rate(c.day)))) + phase(t, rate(c.day))) } }, out);
   }
   star.caps.slice(0, CAPS).forEach((k, i) => out.set([...on(...k.at), k.radius, ...(k.cut ? [...on(...k.cut.at), k.cut.radius] : [0, 0, 0, 0]), k.kelvin ** 4, k.edge ?? .012, k.rim ?? .25, 0], NeutronRows.float('cap') + 12 * i));
   skin.forEach((p, i) => out.set(p, NeutronRows.float('point') + 4 * i));
@@ -72,7 +88,7 @@ export function neutronRows(s: Sphere, row: number, view: (v: readonly number[])
 }
 const CRUST_LAYERS = Math.ceil(CRUST.rows * CRUST.columns / 4 / LAYER_TEXELS);
 export const crustAsk = (c: CompactLook, t: Moment): CrustAsk | null => c.star.buried ? { seed: c.seed, buried: c.star.buried, fault: Math.round(20 * (c.star.slipped === undefined ? slipAt(c.star, c.seed, c.day, t) : slipHeat(c.star.slipped + seconds(t - c.since) / 86400))) / 20, rows: CRUST.rows } : null;
-export const neutronPart: TracePart = { id: 'neutron', shares: [latticeWgsl, noiseWgsl], module: `${neutronWgsl}\n${windWgsl}`, tables: 2 + CRUST_LAYERS, at: {
+export const neutronPart: TracePart = { id: 'neutron', shares: [latticeWgsl, noiseWgsl, rayStepWgsl], module: `${neutronWgsl}\n${windWgsl}`, tables: 2 + CRUST_LAYERS, at: {
   ball: `if (b.star > 0.5 && ns_here(b)) {
   let seen = ns_look(b, p, d, ahead, id.xy);
   light += through * seen.light;

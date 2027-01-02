@@ -20,6 +20,12 @@ export interface PlaceGround {
   heightM(xM: number, yM: number): number;
   foodShare(xM: number, yM: number): number;
   openAt(xM: number, yM: number): boolean;
+  drinkingPlaces?(homeM: Vec3M, reachM: number, time: Moment): readonly DrinkingPlace[];
+}
+
+export interface DrinkingPlace {
+  readonly name: string;
+  readonly bankM: readonly [number, number];
 }
 
 export interface Blocked { readonly placeM: readonly [number, number]; readonly radiusM: number }

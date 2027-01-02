@@ -41,6 +41,7 @@ function birthField(key: string, name: string, unit: string, valueOf: (snapshot:
   }, reads);
   return {
     ...field,
+    faces: ['births'],
     async from(asked: PlaceAsked, take: Take): Promise<Result<Sample, AnswerFault>> {
       const births = await take('births');
       if (!births.ok) return births;

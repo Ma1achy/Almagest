@@ -1,4 +1,4 @@
-import type { Mineral } from './minerals.ts';
+import type { Mineral } from '../../../../core/physics/matter/substances/tables/minerals/light';
 type Mix = Partial<Record<Mineral, number>>;
 export interface Stone {
     of: Mix; rest: Mix;

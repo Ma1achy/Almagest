@@ -17,6 +17,12 @@ export const nearStars = (p: { generator?: Generator }): { older: boolean; short
 
 // source: ESTIMATE, .15 chosen by eye and face-on thread contrast
 export const SCATTERED = .15;
-export const scatteredLight = (p: { generator?: Generator; scatteredLight?: number }) => p.scatteredLight ?? (isAccepted(p) ? SCATTERED : 1);
+// source: cloud/galaxy-real preview.py dims light by .7 of the extinction and leaves 85, 79 and 76 % of its tilted spiral in I, V and B;
+// with this share of the scattered light the same galaxy keeps 86, 79 and 76 %
+export const SCATTERED_SEEN = .34;
+export const scatteredLight = (p: { generator?: Generator; scatteredLight?: number }) => p.scatteredLight ?? (isAccepted(p) ? SCATTERED : SCATTERED_SEEN);
+
+export type BirthSites = 'ridge' | 'column';
+export const birthSites = (p: { birthSites?: BirthSites }): BirthSites => p.birthSites ?? 'column';
 
 export const cloudThreads = (p: { generator?: Generator; cloudThreads?: boolean }) => p.cloudThreads ?? isAccepted(p);

@@ -1,8 +1,9 @@
+import { liftOf, wet } from '../wet';
 import type { ClimateSky } from '../../climate';
 import { nitrogen, seaAir, type Gases } from '../../../../universe/systems/air/sea';
 export { nitrogen, seaAir, type Gases };
 import { gravity } from '../../../../universe/systems/record';
-import { exp, hypot, log10, whole } from '../../../../core/math/det';
+import { exp, hypot, whole } from '../../../../core/math/det';
 import { childOf, draw } from '../../../../core/random/chain';
 import type { Pigment } from '../../../../core/physics/light/colour/pigment';
 import type { Water } from './water';
@@ -10,6 +11,7 @@ import type { Air } from '../air';
 import type { StandJob, Sun, Ground } from '../standing';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 
+export type PlanetSort = Omit<Planet, 'seed'>;
 export interface Planet {
   crust?: import('../../../../universe/elements').Inventory;
   solution?: import('../../../../universe/systems/air/layers').PlanetMix['solution'];
@@ -45,7 +47,7 @@ export interface Planet {
   rivers?: boolean;
 }
 
-export const wet = (p: Planet) => !p.giant && p.water > 0 && p.pressure > 1000 && p.warmth > 235 && p.warmth < 372 + 28 * log10(p.pressure / 101325);
+export { wet, liftOf };
 
 export function molar(g: Gases): number {
   const n2 = nitrogen(g);
@@ -59,7 +61,7 @@ export function rayleigh(g: Gases): number {
 /** The old makers of alien places gave a grain its middle radius, um, and its spread as a log-normal has them (studio-worlds/airs.py `MIE`): here as effective radius and variance (Hansen and Travis 1974). */
 const spread = (um: number, wide: number, index: number, absorbs: readonly (readonly [number, number])[] | number): Omit<Air['dust'], 'depth'> => ({ radiusUm: um * exp(2.5 * wide * wide), variance: exp(wide * wide) - 1, index, absorbs: typeof absorbs === 'number' ? [[0.3, absorbs], [3, absorbs]] : absorbs });
 // source: ESTIMATE, typical salt/dust/tar/ice aerosol indices
-const HAZE: Record<Planet['hazeKind'], Omit<Air['dust'], 'depth'>> = {
+export const HAZE: Record<Planet['hazeKind'], Omit<Air['dust'], 'depth'>> = {
   salt: { radiusUm: 0.35, variance: 0.25, index: 1.42, absorbs: [[0.3, 0.002], [0.55, 0.001], [1, 0.002], [2.5, 0.01], [3, 0.15], [3.5, 0.02], [6, 0.06], [9, 0.25], [12, 0.1], [20, 0.2]] },
   dust: { radiusUm: 1.5, variance: 0.3, index: 1.5, absorbs: [[0.38, 0.0145], [0.44, 0.0095], [0.5, 0.006], [0.55, 0.004], [0.6, 0.0024], [0.67, 0.0014], [0.75, 0.0011], [1, 0.001], [2.5, 0.002], [3, 0.03], [6, 0.05], [8, 0.2], [9.5, 0.9], [12, 0.3], [20, 0.6], [30, 0.4]] },
   tar: { radiusUm: 0.45, variance: 0.2, index: 1.65, absorbs: [[0.3, 0.2], [0.4, 0.11], [0.5, 0.045], [0.6, 0.017], [0.7, 0.009], [0.9, 0.005], [2, 0.004], [3, 0.08], [3.4, 0.12], [5, 0.02], [7, 0.06], [12, 0.04]] },
@@ -72,7 +74,8 @@ export function airOf(p: Planet): Air | undefined {
 }
 export const DROWNED_KM = -0.06;
 export const wetGround = (l: { planet?: Planet }) => !!l.planet && wet(l.planet);
-export const landOf = (p: Planet) => p.giant ? undefined : { ...p.crust && { crust: p.crust }, seed: p.seed, gravity: p.gravity, oldestGyr: Math.min(3.9, p.age), close: true, ...(wet(p) || p.pressure > 2e4 ? { planet: p } : {}) };
+export const bearsLife = (p: PlanetSort): boolean => !p.giant && (wet(p) || p.pressure > 2e4);
+export const landOf = (p: Planet, field = 0) => p.giant ? undefined : { ...liftOf(p, field), ...p.crust && { crust: p.crust }, seed: p.seed, gravity: p.gravity, oldestGyr: Math.min(3.9, p.age), close: true, ...bearsLife(p) && { planet: p } };
 
 export interface BodyLike { mix?: import('../../../../universe/systems/air/layers').PlanetMix; make: string; mass: number; radius: number; warmth: number; air: number; day: number; tilt: number;   still?: boolean }
 export interface Past { world: number; star: number; light: number }
@@ -95,6 +98,8 @@ export const WORLDS = {
   thick: { seed: 23, gravity: 12.5, age: 3, water: 0.35, warmth: 318, pressure: 6e5, gases: { co2: 0.55, ch4: 0.001 }, haze: 0.35, hazeKind: 'tar', day: 210000, tilt: 0.2 },
   giant: { seed: 7, gravity: 10.44, age: 4.5, water: 0, warmth: 95, pressure: 1e5, gases: { h2: 0.86, he: 0.136, ch4: 0.003 }, haze: 0, hazeKind: 'tar', day: 38362, tilt: 0.466, lean: 1.12, giant: true, like: 'saturn' },
 } as const satisfies Record<string, Planet>;
+// source: von Zahn et al. 1998 (helium), Wong et al. 2004 (methane), Seiff et al. 1998 (165 K at the 1 bar of `pressure`), NASA Jupiter fact sheet
+export const JUPITER = { seed: 5, gravity: 24.8, age: 4.5, water: 0, warmth: 165, pressure: 1e5, gases: { h2: 0.862, he: 0.136, ch4: 0.002 }, haze: 0, hazeKind: 'tar', day: 35730, tilt: 0.0546, lean: 0, giant: true, like: 'jupiter' } as const satisfies Planet;
 export type WorldName = keyof typeof WORLDS;
 
 export function sunsOf(job: Pick<StandJob<unknown>, 'ways' | 'lights' | 'dayS'>): (t: number) => Sun[] {

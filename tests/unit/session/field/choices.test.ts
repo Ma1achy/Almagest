@@ -1,6 +1,7 @@
 import { valueOf } from '../../names/value';
+import { broken } from '../../../../src/core/result';
 import { UniverseChanges } from '../../../../src/names/change/updates';
-import { beforeAll, expect, it } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
 import { findPlace } from '../../../../src/app/measure/routes/places.dev';
 import { resolveStar } from '../../../../src/search/distance/far';
 import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
@@ -10,16 +11,15 @@ import { WebTree } from '../../../../src/engine/render/web/tree';
 import { workerCrew } from '../../../../src/engine/run/jobs/crew';
 import { SCREEN } from '../../../../src/engine/render/debug-picture/scene';
 import { Jobs } from '../../../../src/engine/run/jobs/queue';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS, Word } from '../../../../src/makers/cosmos/galaxy/types';
 import { chooseFields, fieldList, findFields, sciences } from '../../../../src/search/field/list.dev';
-import { fieldService, type FieldRequest } from '../../../../src/search/field/service';
+import { addressedFieldService, type FieldRequest } from '../../../../src/search/field/service';
 import { fields } from '../../../../src/search/fields';
-import { makePage } from '../../../../src/kinds/land/planet/land/page/index';
-import type { Page } from '../../../../src/makers/land/planet-sites/land/pack';
+import { samplePatch, type Patch } from '../../../../src/kinds/land/planet/land/ground/patch';
 import type { PageMaker } from '../../../../src/kinds/land/planet/land/page/maker';
-import { world as landWorld, type Land } from '../../../../src/makers/land/planet-sites/land/ground/relief';
-import type { PageName } from '../../../../src/kinds/land/planet/land/page/table';
+import { world as landWorld } from '../../../../src/makers/land/planet-sites/land/ground/relief';
 import { FlatBodies } from '../../../../src/session/bodies';
+import { SIDE } from '../../../../src/session/things/ground';
 import { FieldViews } from '../../../../src/session/field/view';
 import { OpenGalaxies } from '../../../../src/session/galaxy/galaxies';
 import { OpenUniverse } from '../../../../src/session/world';
@@ -33,7 +33,6 @@ import { keyOf, NOW, openCatalogue } from '../../../../src/universe/catalogue/in
 import { UniverseClock } from '../../../../src/universe/time/clock';
 import { NONE } from '../../../../src/universe/common';
 import { fieldCommand } from '../../../../src/ui/commands/fields.dev';
-import { GLYPHS } from '../../../../src/engine/render/glyphs/dots';
 
 it('lists every field once, by scale and science, and takes a choice of up to six', () => {
   expect(fieldList.map(f => f.id)).toEqual(fields.map(f => f.id));
@@ -50,8 +49,9 @@ it('lists every field once, by scale and science, and takes a choice of up to si
 
 it('answers the console and the command line by one verb', () => {
   const debug = { ...DEBUG }, shown: string[] = [];
-  const engine = { session: { debug, obs: { shaderDebugMode: 0 }, markDirty: () => {} }, changed: () => shown.push('changed') };
+  const engine = { session: { debug, obs: { shaderDebugMode: 0 }, anticipate() {}, markDirty: () => {} }, changed: () => shown.push('changed') };
   expect(fieldCommand(engine as never, 'field galaxy.HI,planet.height height')).toBe('Fields: galaxy.HI, planet.height');
+  expect(debug.system).toBe('bare');
   expect(debug.fields!.layout).toBe('height');
   expect(fieldCommand(engine as never, 'fields geology planet')).toContain('planet.height');
   expect(fieldCommand(engine as never, 'field nothing.here')).toContain('No field nothing.here');
@@ -65,7 +65,7 @@ const sky = openCatalogue({ seed: place.seed }), star = resolveStar(place, sky, 
 const address = keyOf(place.where.galaxy);
 
 function world(asked: FieldRequest[], failures: string[] = []) {
-  const camera = defaultCamera(640, 480), record = new Float32Array(RADIATIVE_SPLAT_3D_FLOATS);
+  const camera = defaultCamera(640, 480), record = new Float32Array(STELLAR_POINT_FLOATS);
   record.set(star.at);
   new Uint32Array(record.buffer)[Word.seed_id] = wordOf(star.in!);
   Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
@@ -73,37 +73,43 @@ function world(asked: FieldRequest[], failures: string[] = []) {
   sky.around(stands, .1, NOW, LEAST[2], (key, rows) => { tree.addTile(key, rows); });
   const galaxies = new OpenGalaxies(sky, universeFrame());
   const session = { camera, clock: new UniverseClock(), params, address, changes: new UniverseChanges({ seed: place.seed }),
-    flightFrames: () => ({ scene, known: [scene] }), gpu: { bodies: null }, flat: { heldStars: () => [record] }, markDirty: () => {} };
+    flightFrames: () => ({ scene, known: [scene] }), gpu: { bodies: null }, flat: { heldStars: () => [record] }, anticipate() {}, markDirty: () => {},
+    notice(message: string) { failures.push(message); } };
   const trip = new BareTravel(session as unknown as BareSession, place.seed);
   const jobs = new Jobs(workerCrew(() => { throw Error('No worker of the crew samples fields'); }, 2));
-  const service = fieldService();
+  const service = addressedFieldService(session.changes);
   const views = new FieldViews(() => jobs, async request => {
     asked.push(request);
-    const reply = service(structuredClone(request));
+    const reply = await service(structuredClone(request));
     if (!reply.ok) failures.push(request.field + ': ' + reply.error.message);
     return reply;
   }, () => {});
-  const maker = { stop() {}, ask: ({ land, radiusM, face, level, i, j }: PageName & { land: Land; radiusM: number }, done: (page: Page) => void) =>
-    queueMicrotask(() => done(makePage(landWorld(land, radiusM), face, level, i, j))) };
-  const selection = new BareSelection(new FlatBodies(() => {}, () => maker as unknown as PageMaker<Page>), undefined, views, new OpenUniverse({ tree, space: { frame: universeFrame(), cell: stands.cell } }, galaxies));
+  const maker: PageMaker<Patch> = { stop() {}, ask: (job, done) =>
+    queueMicrotask(() => done(samplePatch(landWorld(job.land, job.radiusM), job, SIDE), 0)) };
+  const selection = new BareSelection(new FlatBodies(() => {}, () => maker), undefined, views, new OpenUniverse({ tree, space: { frame: universeFrame(), cell: stands.cell } }, galaxies));
   let first = true, sent: unknown;
   const frame = (text: string | undefined, bodies = false) => {
-    const data = { camera, frames: trip.flightFrames(), debug: { ...DEBUG, fields: text ? valueOf(chooseFields(text)) : undefined },
+    const data = { camera, frames: trip.flightFrames(), debug: { ...DEBUG, system: 'bare', fields: text ? valueOf(chooseFields(text)) : undefined },
       address, time: session.clock.now, viewChanged: true, seed: place.seed, ...bodies && sent !== trip.stars.scene && { bodies: trip.stars.scene },
-      ...first && { font: GLYPHS } };
+      ...first && { afresh: true } };
     first = false;
     if (bodies) sent = trip.stars.scene;
     let { result } = selection.answer(data);
-    while (galaxies.make(Infinity)) ({ result } = selection.answer({ ...data, font: undefined }));
+    while (galaxies.make(Infinity)) ({ result } = selection.answer({ ...data, afresh: undefined }));
     return result;
   };
   const settle = async (text: string, bodies = false) => {
-    let result = frame(text, bodies);
+    let result = frame(text, bodies), still = 0, lastPatches = selection.out.patches.count;
     for (let turn = 0; turn < 400; turn++) {
       await new Promise(resolve => setTimeout(resolve, 0));
       const before = asked.length;
       result = frame(text, bodies);
-      if (!views.waiting && asked.length === before) return result;
+      const groundLate = bodies && result.reading.late.some(what => what.startsWith('ground') || what === 'globes');
+      const count = selection.out.patches.count;
+      if (!views.waiting && asked.length === before && !groundLate && count === lastPatches) {
+        if (++still >= 2) return result;
+      } else still = 0;
+      lastPatches = count;
     }
     throw Error('Pages did not stop coming');
   };
@@ -153,9 +159,13 @@ it('says of a field not in yet that it is not, and asks nothing for it', async (
 
 it('hangs numbers, orbits and a ball\'s own field on the nodes of an opened system', async () => {
   at.trip.stars.open({ ...star, star: true, mass: 1 });
-  at.trip.go(place.where.body!);
-  expect(at.trip.stars.scene!.of).toEqual(star.in);
-  at.frame(undefined, true);
+  const ready = await at.trip.stars.ready;
+  if (!ready) broken('An opened star has a date');
+  valueOf(ready);
+  expect(at.trip.go(place.where.body!)).toBe(true);
+  expect(at.trip.stars.scene?.of).toEqual(star.in);
+  const landed = () => at.trip.stars.scene?.spheres.find(({ id }) => id === place.where.body)?.land;
+  await vi.waitFor(() => { at.frame(undefined, true); expect(landed(), 'the land of a world comes after its star').toBeDefined(); }, { timeout: 300_000, interval: 50 });
   const before = at.triangles(), lines = at.selection.out.lines.count, n = asked.length;
   const result = await at.settle('star.mass,system.axis,planet.range,planet.height', true);
   expect(result.error).toBe('');
@@ -167,7 +177,7 @@ it('hangs numbers, orbits and a ball\'s own field on the nodes of an opened syst
   const screen = at.selection.out.letters;
   expect(screen.words.slice(0, screen.count * 16).some((word, i) => i % 16 === 7 && word !== SCREEN)).toBe(true);
   at.frame(undefined, true);
-});
+}, 600000);
 
 it('colours the ground\'s own patches by a field of the ground, and by a second one as height', async () => {
   const flat = await at.settle('planet.radius', true);
@@ -196,5 +206,13 @@ it('takes a field of every other shape to its node and samples it without a faul
   };
   await sampled('universe.density,galaxy.stars,nebula.photons,universe.growth', false);
   await sampled('system.beltMass,system.flux,system.age', true);
+  expect(at.failures).toEqual([]);
+}, 900000);
+
+it('draws first-light microwave power opened through the light face', async () => {
+  const before = asked.length, id = 'universe.firstLightMicrowave';
+  await at.settle(id);
+  expect(asked.slice(before).some(request => request.field === id)).toBe(true);
+  expect(at.letters()).toBeGreaterThan(bare);
   expect(at.failures).toEqual([]);
 }, 900000);

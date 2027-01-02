@@ -5,9 +5,9 @@
 use crate::{
     math::*,
     noise::*,
-    weather::{dot, frame, V},
+    weather::{add, dot, frame, unit, V},
 };
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Seed {
     pub d: V,
     pub base: f32,
@@ -27,9 +27,12 @@ pub struct Feet {
     pub out: f32,
     pub least: f32,
     pub vary: f32,
+    pub lobe0: f32,
+    pub max_lobes: usize,
 }
-// source: cloud/planet-clouds-4, cloud/whole-weather c5066c406
-pub const WHOLE: Feet = Feet { n: 18, out: 1.02, least: 0.24, vary: 0.24 };
+// source: cloud/planet-clouds-4 grow.rs, cloud/whole-weather c5066c406
+pub const CUMULUS: Feet = Feet { n: 11, out: 0.92, least: 0.20, vary: 0.26, lobe0: 2.4, max_lobes: 400_000 };
+pub const WHOLE: Feet = Feet { n: 18, out: 1.02, least: 0.24, vary: 0.24, lobe0: 1.35, max_lobes: 36_000 };
 #[derive(Clone, Copy)]
 pub struct Puff {
     pub p: [f32; 3],
@@ -43,6 +46,13 @@ fn h01(h: u32, i: u32, k: i32) -> f32 {
     (hash(h as i32, i as i32, k, 0x71) & 0xffff) as f32 / 65535.0
 }
 
+impl Seed {
+    pub fn lean_at(&self, z: f32) -> [f32; 2] {
+        let k = z * (0.35 + 0.65 * z / self.top.max(0.1));
+        [self.lean[0] * k, self.lean[1] * k]
+    }
+}
+
 pub fn thermals(s: &Seed, out: &mut Vec<Puff>) {
     let big = s.kind == 1;
     let n = if big { 34 } else { (5.0 + 5.0 * (s.rad / 0.5).min(2.2)) as u32 };
@@ -50,10 +60,6 @@ pub fn thermals(s: &Seed, out: &mut Vec<Puff>) {
     let r1 = s.rad;
     let t = s.life;
     let rise = if big { 0.16 } else { 0.20 };
-    let lean = |z: f32| -> [f32; 2] {
-        let k = z * (0.35 + 0.65 * z / s.top.max(0.1));
-        [s.lean[0] * k, s.lean[1] * k]
-    };
     let fed = smooth(0.0, 0.16, t) * smooth(1.0, 0.68, t);
     let f = s.feet;
     let m = if big { 30 } else { f.n };
@@ -102,9 +108,7 @@ pub fn thermals(s: &Seed, out: &mut Vec<Puff>) {
                 * if first { 1.0 } else { 0.62 + 0.20 * h01(h ^ i, (zz * 7.0) as u32, 9) };
             let w = 0.20 * r0;
             let k = zz / r1.max(0.05) * 1.3;
-            let o = lean(zz);
-            let e = lean(zz);
-            let _ = e;
+            let o = s.lean_at(zz);
             let head = zz >= z * 0.999;
             let zc = s.base + (zz - r * 0.55).max(0.25 * r);
             if zc - s.base < s.top {
@@ -127,7 +131,7 @@ pub fn thermals(s: &Seed, out: &mut Vec<Puff>) {
     if big {
         for p in out.iter_mut() {
             if p.p[2] + p.r > s.base + s.top * 1.02 {
-                p.p[2] = s.base + s.top * 1.02 - p.r
+                p.p[2] = s.base + s.top * 1.02 - p.r;
             }
         }
     }
@@ -204,11 +208,7 @@ fn skirts(s: &Seed, out: &mut Vec<Puff>) {
 fn collar(s: &Seed, out: &mut Vec<Puff>) {
     let [ux, uy] = s.wind;
     let zt = s.base + s.top;
-    let l = |z: f32| {
-        let k = z * (0.35 + 0.65 * z / s.top.max(0.1));
-        [s.lean[0] * k, s.lean[1] * k]
-    };
-    let o = l(s.top * 0.8);
+    let o = s.lean_at(s.top * 0.8);
     for i in 0..64u32 {
         let far = (0.25 + 0.75 * h01(s.id, i, 51)).sqrt();
         let a = std::f32::consts::PI + (h01(s.id, i, 52) - 0.5) * 3.9;
@@ -283,9 +283,10 @@ impl Vox {
             for g in 0..3 {
                 let to = all.len();
                 let mut more = vec![];
+                let min_r = (if g == 0 { s.feet.lobe0 } else { 2.4 }) * cell as f32;
                 for j in from..to {
                     let q = all[j];
-                    if q.r > 2.4 * cell as f32 && q.dry < 0.9 && q.q > 0.5 {
+                    if q.r > min_r && q.dry < 0.9 && q.q > 0.5 {
                         lobes(
                             &q,
                             hash(j as i32, s.id as i32, g, 5),
@@ -294,7 +295,7 @@ impl Vox {
                         );
                     }
                 }
-                if more.len() > 400_000 {
+                if more.len() > s.feet.max_lobes {
                     break;
                 }
                 from = to;
@@ -483,4 +484,101 @@ impl Vox {
         }
         Some((r[0], r[1], self.foot[j * n + i]))
     }
+    pub fn axes(&self) -> (V, V) {
+        (self.e, self.n)
+    }
+    pub fn raw(&self) -> (&[[f32; 2]], &[f32]) {
+        (&self.d, &self.foot)
+    }
+    #[inline]
+    pub fn way(&self, p: V) -> f64 {
+        let room = 0.75 * self.cell + 0.05;
+        match self.read(p) {
+            Some((s, _, _)) => (-s as f64 - room).max(0.0),
+            None => {
+                let rr = dot(p, p).sqrt();
+                let z = rr - self.r;
+                let over = z - (self.nz as f64 - 1.0) * self.cell;
+                if dot(p, self.c) < 0.9 * rr {
+                    return 50.0;
+                }
+                let (x, y) = self.xy(sc(p, 1.0 / rr));
+                let out = (x.abs().max(y.abs())) as f64 - self.half + self.cell;
+                over.max(out).max(0.02)
+            }
+        }
+    }
+    #[inline]
+    pub fn ext(&self, p: V, foot: f64, flow: V) -> Option<(f32, f32)> {
+        let (s, dry, base) = self.read(p)?;
+        let c = self.cell as f32;
+        let room = 0.75 * c + 0.05;
+        if s < -room {
+            return Some((0.0, -s - room));
+        }
+        let blk = Block::get();
+        let rr = dot(p, p).sqrt();
+        let z = (rr - self.r) as f32;
+        let hz = z - base;
+        let q = add(p, flow, -1.0);
+        let mut l = 3.4 * self.cell;
+        let mut t = 0f32;
+        let mut lost = 0f32;
+        let calm = smooth(0.0, 0.25, hz);
+        let mut fray = 0f32;
+        let ice = smooth(8.0, 11.0, z);
+        let dry = dry.max(0.55 * ice);
+        for o in 0..7 {
+            let k = ((l / foot - 2.0) / 2.4).clamp(0.0, 1.0) as f32;
+            let a = 0.36 * l as f32;
+            if k > 0.0 {
+                let g = 1.0 / l;
+                let b = blk.read([
+                    (0.8 * q[0] + 0.6 * q[1]) * g + 5.1 * o as f64,
+                    (0.8 * q[1] - 0.6 * q[0]) * g,
+                    q[2] * g - 3.3 * o as f64,
+                ]);
+                t += k * a * (b[0] - 0.02) * 3.0;
+                fray += k * a * b[1 + o % 3];
+            } else {
+                lost += a * a;
+            }
+            l /= 2.05;
+            if (l as f32) < 0.006 {
+                break;
+            }
+        }
+        let g = s + t * (0.60 + 0.40 * calm) * (1.0 - 0.5 * dry) + 2.6 * dry * fray
+            - 1.5 * dry * dry * c.max(0.05);
+        let soft = (0.008 + 0.35 * foot as f32 + 0.5 * lost.sqrt() + 0.4 * dry * c.max(0.05)).min(0.6);
+        let e = smooth(-0.7 * soft, soft, g)
+            * smooth(-0.01, 0.05, hz + 0.06 * (t / c.max(0.02)).clamp(-1.0, 1.0));
+        if e <= 0.0 {
+            return Some((0.0, 0.0));
+        }
+        let e = e * (1.0 - smooth(0.42, 0.72, dry) * (1.0 - ice));
+        let w = 22.0 + 112.0 * smooth(0.0, 1.5, hz).powf(0.55);
+        let heart = 0.70 + 0.30 * smooth(0.0, 0.25, g);
+        Some((
+            e * (w * heart * (1.0 - 0.96 * smooth(0.0, 0.85, dry) * (1.0 - ice))).min(140.0),
+            0.0,
+        ))
+    }
+}
+
+pub struct Hold {
+    pub c: V,
+    pub r: f64,
+    pub near: f64,
+    pub far: f64,
+    pub least: f32,
+}
+impl Hold {
+    pub fn has(&self, d: V, big: bool, rad: f32) -> bool {
+        let a = dot(d, self.c).clamp(-1.0, 1.0).acos() * self.r;
+        a < if big { self.far } else { self.near } && (big || rad > self.least)
+    }
+}
+pub fn spot(d: V, dv: V, r: f64) -> V {
+    unit(add(d, dv, -1.0 / r))
 }

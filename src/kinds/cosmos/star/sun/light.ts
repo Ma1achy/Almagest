@@ -8,7 +8,7 @@ export interface SurfaceAsk { teff: number; logg: number; feh: number; elements?
 export interface SurfaceLight { light: Float32Array }
 export const starLight = {
   id: 'star-light', jobs: { surface: {
-    estimateMs: 800, remember: true, keep: 'star-light-1',
+    estimateMs: 800, sliceMs: () => 8, remember: true, keep: 'star-light-1',
     run: (r: SurfaceAsk): SurfaceLight => ({ light: Float32Array.from(atmosphere(r.teff, r.logg, r.elements ?? r.feh).light) }),
     *steps(r: SurfaceAsk): Generator<void, SurfaceLight> {
       const made = yield* atmosphereSteps(r.teff, r.logg, r.elements ?? r.feh);
@@ -30,10 +30,19 @@ function sample(um: number, weight: number) {
   const fraction = a === b ? 0 : (um - LAM[a]!) / (LAM[b]! - LAM[a]!);
   return { low: a * ANGLES, high: b * ANGLES, fraction, weight };
 }
+// source: cloud/stars-look-3 stars-close/star.py `visible`, the whole curve of the eye is summed; a node of a band speaks for the slice around it, as the bands of titanium oxide are narrower than a slice
+const SLICE_STEPS = 24;
+function slices(channel: Bands['channels'][number], z: number) {
+  const um = channel.map(([at]) => at / (1 + z)), last = um.length - 1;
+  return channel.flatMap(([, weight], i) => {
+    const below = i ? (um[i]! - um[i - 1]!) / 2 : last ? (um[1]! - um[0]!) / 2 : 0, above = i < last ? (um[i + 1]! - um[i]!) / 2 : below;
+    return below + above ? Array.from({ length: SLICE_STEPS }, (_, k) => sample(um[i]! - below + (below + above) * (k + .5) / SLICE_STEPS, weight / SLICE_STEPS)) : [sample(um[i]!, weight)];
+  });
+}
 export function lightTable(all: readonly SurfaceLight[], bands: Bands): Float32Array {
   const out = new Float32Array(all.length * ANGLES * 4);
   for (let c = 0; c < 3; c++) {
-    const samples = bands.channels[c]!.map(([um, weight]) => sample(um / (1 + bands.z), weight));
+    const samples = slices(bands.channels[c]!, bands.z);
     for (let i = 0; i < all.length; i++) {
       const { light } = all[i]!;
       for (let m = 0; m < ANGLES; m++) {
@@ -54,8 +63,10 @@ export function atAngle(table: ArrayLike<number>, asks: readonly SurfaceAsk[], k
   return table[4 * (i * ANGLES + angleIndex) + channel]! * (1 - fu) + table[4 * ((i + 1) * ANGLES + angleIndex) + channel]! * fu;
 }
 
-export function overDisc(all: readonly SurfaceLight[], asks: readonly SurfaceAsk[], kelvin: number, bands: Bands): Float32Array {
-  const t = lightTable(all, bands), n = 400;
+export const overDisc = (all: readonly SurfaceLight[], asks: readonly SurfaceAsk[], kelvin: number, bands: Bands): Float32Array => overMeanDisc(lightTable(all, bands), asks, kelvin);
+
+export function overMeanDisc(table: Float32Array, asks: readonly SurfaceAsk[], kelvin: number): Float32Array {
+  const t = table.slice(), n = 400;
   for (let c = 0; c < 3; c++) {
     const col = ANGLE_COSINES.map((_, j) => atAngle(t, asks, kelvin, j, c));
     let mean = 0;

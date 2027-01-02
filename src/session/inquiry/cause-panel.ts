@@ -18,9 +18,10 @@ export function formatCauseLines(chain: CauseChain): string[] {
 type FactPanel = Pick<Facts, 'name'> & { readonly steps: readonly FactStep[] };
 
 export function formatFactLines({ name, steps }: FactPanel): string[] {
-  return [name.full, ...steps.map(({ stage, value, moment, numbers }) => [
+  return [name.full, ...steps.map(({ stage, value, moment, numbers, from, reasons }) => [
     `${stage}   ${value}   ${moment} ticks`,
     ...numbers.map(({ what, value, unit }) => `${what} ${fmt(value)} ${unit}`),
+    ...reasons, ...from.length ? ['From ' + from.join(', ')] : [],
   ].join('   '))];
 }
 

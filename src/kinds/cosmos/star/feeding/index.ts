@@ -1,6 +1,6 @@
 import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
 import { broken } from '../../../../core/result';
-import type { FeedingLook } from '../../../../universe/systems/stars/feeding-look';
+import type { FeedingLook } from '../../../../universe/systems/stars/feeding/look';
 // source: cloud/compact-look-4 compact-look/feed2.py, scenes3.py
 import { Table } from '../../../../core/memory/table';
 import type { Jobs, JobSource } from '../../../../engine/run/jobs/queue';
@@ -13,8 +13,8 @@ import { phase, rate, seconds, type Moment } from '../../../../universe/time/clo
 import type { Vector3 } from '../../../../core/physics/orbits/roche';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { BodyFrame } from '../../../../engine/simulate/worlds/frame';
-import { FLOW_TEXELS, makeFlow, SPAN, FLOW, type FlowAsk, type FlowMade } from './flow';
-import { makeStar, type StarAsk, type StarMaps } from './star';
+import { FLOW_TEXELS, flowSteps, makeFlow, SPAN, FLOW, type FlowAsk, type FlowMade } from './flow';
+import { makeStar, starSteps, type StarAsk, type StarMaps } from './star';
 import { HYDROGEN, lineShare } from '../../../../core/physics/light/emission/lines';
 import { glowRows } from '../neutron/index';
 import type { PartLayer, TracePart } from '../../../../engine/render/worlds/trace-part.gpu';
@@ -37,14 +37,16 @@ export function ringTable(p: Pair, seed: number, orbits: number): { head: number
   if (out.length / 4 > 484) broken('The disc has more rings than its table', RangeError);
   return { head, rows: Float32Array.from(out) };
 }
-export const feedingJobs: JobSource & { jobs: { flow: { estimateMs: number; keep: string; run(r: FlowAsk): FlowMade }; star: { estimateMs: number; keep: string; run(r: StarAsk): StarMaps } } } = {
-  id: 'feeding', jobs: { flow: { estimateMs: 25000, keep: 'feeding-flow-1', run: makeFlow }, star: { estimateMs: 12000, keep: 'feeding-star-1', run: makeStar } },
+export const feedingJobs: JobSource & { jobs: { flow: { estimateMs: number; keep: string; sliceMs(): number; run(r: FlowAsk): FlowMade; steps(r: FlowAsk): Generator<void, FlowMade> }; star: { estimateMs: number; keep: string; sliceMs(): number; run(r: StarAsk): StarMaps; steps(r: StarAsk): Generator<void, StarMaps> } } } = {
+  id: 'feeding', jobs: { flow: { estimateMs: 25000, keep: 'feeding-flow-1', sliceMs: () => 8, run: makeFlow, steps: flowSteps }, star: { estimateMs: 12000, keep: 'feeding-star-1', sliceMs: () => 8, run: makeStar, steps: starSteps } },
 };
 const FLOWS = 4;
 export const askFlow = (seed: number): FlowAsk => ({ seed: 1 + seed % FLOWS });
+export const coarser = <T extends FlowAsk | StarAsk>(ask: T): T => ({ ...ask, small: true });
 
-export function feedingRows(p: Pair, look: FeedingLook, rowOf: [number, number], view: (v: readonly number[]) => Vector3, eyeKm: readonly number[], bands: Bands, t: Moment, rays = 2): Float32Array<ArrayBuffer> {
-  const out = new Float32Array(4 * LAYER_TEXELS), km = p.a / 1e5, axes = [0, 1, 2].map(i => view(look.axes.slice(3 * i, 3 * i + 3))), eye = axes.map(a => -(a[0]! * eyeKm[0]! + a[1]! * eyeKm[1]! + a[2]! * eyeKm[2]!) / km), light = innerLight(p, bands), s = p.set, r = rate(look.period);
+export function feedingRows(p: Pair, look: FeedingLook, rowOf: [number, number], view: (v: readonly number[]) => Vector3, eyeKm: readonly number[], bands: Bands, t: Moment, rays = 2, logShift = 0): Float32Array<ArrayBuffer> {
+  const invShift = logShift > 0 ? Math.exp(-logShift) : 1;
+  const out = new Float32Array(4 * LAYER_TEXELS), km = p.a / 1e5, axes = [0, 1, 2].map(i => view(look.axes.slice(3 * i, 3 * i + 3))), eye = axes.map(a => -(a[0]! * eyeKm[0]! + a[1]! * eyeKm[1]! + a[2]! * eyeKm[2]!) / km), light = innerLight(p, bands).map(v => v * invShift) as Vector3, s = p.set, r = rate(look.period);
   const share1 = phase(t, r), orbits = seconds(t) / look.period, T = TAU * orbits, { head, rows } = ringTable(p, look.seed, orbits), wrap = (x: number) => x % 4000, xyz = (v: readonly number[]) => ({ x: v[0]!, y: v[1]!, z: v[2]! });
   const pick = <K extends string>(...k: K[]) => Object.fromEntries(k.map(n => [n, s[n]!])) as Record<K, number>;
   FeedingRows.writeSome({ x: { ...xyz(axes[0]!), eater: rowOf[0] }, y: { ...xyz(axes[1]!), giver: rowOf[1] }, z: { ...xyz(axes[2]!), km }, a: pick('q', 'rd', 'hr', 'tau'), b: pick('tex', 'heat', 'shock', 'bulge'), c: pick('phi', 'ri', 'spot', 'spray'), d: pick('warp', 'warpAt', 'wind', 'line'), e: { r: light[0], g: light[1], b: light[2], stW: s.stW! }, f: pick('stTau', 'stT', 'rin', 'rwd'), g: pick('twd', 'pot0', 'xl1', 'lit'),

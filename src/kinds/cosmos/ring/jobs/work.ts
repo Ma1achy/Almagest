@@ -22,13 +22,13 @@ function* ringSteps(j: RingJob): Generator<void, RingWork> {
   return { rings, sheets, commons, slabs: layers };
 }
 
-function layRings(j: RingJob): RingWork {
+export function layRings(j: RingJob): RingWork {
   return atOnce(ringSteps(j));
 }
 
 // source: tools/perf/arrivals.test.ts, Saturn
-const ringPlan = { id: 'ring', jobs: {
-  rings: { estimateMs: 400, remember: true },
+export const ringPlan = { id: 'ring', jobs: {
+  rings: { estimateMs: 400, keep: 'rings-1', remember: true },
 } } satisfies Plan;
 
 export async function ringsLaid(j: RingJob): Promise<RingWork> {

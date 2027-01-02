@@ -1,0 +1,60 @@
+import { expect, it } from 'vitest';
+import { scale } from '../../../../../src/core/math/vec';
+import { atPlace } from '../../../../../src/engine/run/fields/addressed';
+import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
+import { channelsOf, powerW } from '../../../../../src/engine/render/picture/bands';
+import { disc } from '../../../../../src/engine/render/picture/disc';
+import { Picture, pixelSr } from '../../../../../src/engine/render/picture/target';
+import { plugs } from '../../../../../src/session/plug/cards';
+import { facesFor } from '../../../../../src/session/plug/faces';
+import { NONE } from '../../../../../src/universe/common';
+import { steps } from '../../../../../src/universe/time/clock';
+import { valueOf } from '../../../names/value';
+
+const channels = valueOf(channelsOf(visibleBands));
+
+it('integrates one dated stellar spectrum over a point and a resolved disc at the same distance', async () => {
+  const address = '10/297/449/222/0>14/11264/0/0/1>A';
+  const take = facesFor(plugs, { seed: 1, how: NONE })(plugs.find(p => p.id === 'light')!);
+  const asked = { address, moment: 0n };
+  const light = valueOf(await atPlace(take, 'light', asked));
+  const { radius: radiusM } = valueOf(await atPlace(take, 'ages', asked)).body!;
+  const watts = valueOf(powerW(light, channels));
+  const distanceM = radiusM * 100;
+  const irradianceWm2 = scale(watts, 1 / (4 * Math.PI * distanceM ** 2));
+  for (const focalPx of [10, 600]) {
+    const view = { width: 17, height: 17, focalPx };
+    const picture = new Picture(view, visibleBands);
+    disc(picture, { address, centreM: [0, 0, distanceM], radiusM, irradianceWm2 });
+    const target = picture.advance(Infinity)!;
+    const count = target.samples.filter(x => x > 0).length;
+    if (focalPx === 10) expect(count).toBe(1);
+    else expect(count).toBeGreaterThan(100);
+    for (let c = 0; c < 3; c++) {
+      let sum = 0;
+      for (let i = 0; i < target.samples.length; i++) sum += target.radianceWm2Sr[3 * i + c]! * pixelSr(view, i % 17, Math.floor(i / 17));
+      expect(sum / irradianceWm2[c]!).toBeCloseTo(1, 6);
+    }
+  }
+});
+
+it('uses the light face at dusk for the air in front of a surface', async () => {
+  const { surface } = await import('../../../../../src/engine/render/picture/surface');
+  const { LightRay } = await import('../../../../../src/engine/render/picture/ray');
+  const asked = { address: '10/273/448/247/0>11/0/0/0/39>A1', moment: steps(1748739) };
+  const take = facesFor(plugs, { seed: 1, how: NONE })(plugs.find(p => p.id === 'light')!);
+  const light = valueOf(await atPlace(take, 'light', asked));
+  const { radius } = valueOf(await atPlace(take, 'ages', asked)).body!;
+  const direction: [number, number, number] = [-0.131944557565111, 0.243903639879515, 0.960781790097248];
+  const beam = valueOf(light.incident({ direction, cellM: 1, eyeM: scale(direction, radius + 1000) }, visibleBands));
+  const path = beam.path!;
+  expect(path.transmission[0]).toBeLessThan(1);
+  const ray = new LightRay(1);
+  const leavingNmgySr: [number, number, number] = [1, 2, 3];
+  surface(ray, channels, { address: asked.address, distanceM: 1000, leavingNmgySr, transmission: [0, 0, 0], path });
+  const read = ray.resolve();
+  for (let i = 0; i < 3; i++) {
+    const expected = leavingNmgySr[i]! * path.transmission[i]! + path.scatteredNmgySr[i]!;
+    expect(read.radianceWm2Sr[i]! / (channels.wm2PerNmgy[i]! * expected)).toBeCloseTo(1, 10);
+  }
+});

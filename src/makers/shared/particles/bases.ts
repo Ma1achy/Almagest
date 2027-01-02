@@ -1,12 +1,11 @@
-import { log } from '../../../core/math/det';
+import { len } from '../../../core/math/vec';
+import { frictionSpeedMS } from './shear';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { type ParticleFault } from './faults';
 import { draw } from '../../../core/random/chain';
 import { PARTICLE_DESIGNS } from './designs';
 import type { ParticleCauses, ParticleDesign, ParticleParts, ParticlePlaceCauses, RangePair } from './types';
 import { validateParticleDesign } from './validate';
-
-const lengthOf = (...parts: readonly number[]): number => Math.sqrt(parts.reduce((sum, part) => sum + part * part, 0));
 
 const withinRange = (range: RangePair, share: number): number =>
   range[0] + (range[1] - range[0]) * Math.min(1, Math.max(0, share));
@@ -171,9 +170,8 @@ export function blendParticleDesigns(
 
 export function unmetCausesForDesign(causes: ParticleCauses, place: ParticlePlaceCauses): string[] {
   const reasons: string[] = [];
-  const windSpeed = lengthOf(place.windMps[0], place.windMps[1], place.windMps[2]);
-  // source: von Karman constant kappa = 0.40, neutral log profile u_* = kappa * U_10 / ln(10 / z_0) with z_0 = 0.02 m
-  const windFriction = 0.4 * windSpeed / log(10 / 0.02);
+  const windSpeed = len(place.windMps);
+  const windFriction = frictionSpeedMS(place.windMps);
   if (causes.requiresImaginedLife && !place.imaginedLife) reasons.push('imaginedLife is off');
   if (causes.minCo2ColumnKgM2 !== undefined && (place.co2ColumnKgM2 ?? 0) < causes.minCo2ColumnKgM2) reasons.push('insufficient CO2 column');
   if (causes.minFluidDensityKgM3 !== undefined && place.fluidDensityKgM3 < causes.minFluidDensityKgM3) reasons.push('fluid too thin');

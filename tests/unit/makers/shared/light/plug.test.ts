@@ -189,3 +189,44 @@ it('checks every reported watt against the named parts and refuses noncanonical 
   const missing = validateGivesReading({ ...emitted.value, parts: [] });
   expect(missing).toMatchObject({ ok: false, error: { kind: 'unattributed-power', address, bandId: 'visible' } });
 });
+
+it('answers for the same local receiver in lamps, why and doctor and reports unavailable feeds', async () => {
+  const { ask, plug, take } = lightTools();
+  const state = stateAt({ spec }, 0n);
+  assert.isTrue(state.ok);
+  const planet = state.value.system!.system.bodies.find(b => b.kind === 'planet')!;
+  const world = placeKey({ galaxy, star, body: planet.id });
+  const flags = { direction: '1,0,0', cell: '10', height: '80000', pixel: '0.001', band: 'visible' };
+  const lamps = await ask(['lamps', world], flags);
+  assert.isTrue(lamps.ok, JSON.stringify(lamps.ok ? null : lamps.error));
+  const { bands } = lamps.value as { bands: { lamps: { beams: { address: string }[] }; totalIrradianceWm2: number }[] };
+  expect(bands[0]!.lamps.beams.every(beam => beam.address.startsWith(galaxy))).toBe(true);
+  const { totalIrradianceWm2 } = bands[0]!;
+  expect(await ask(['why', world], flags)).toMatchObject({ ok: true, value: { bands: [{ totalIrradianceWm2, paths: expect.any(Array) }] } });
+  expect(await ask(['doctor', world], flags)).toMatchObject({ ok: true, value: { state: 'healthy', bands: [{ totalIrradianceWm2 }] } });
+  expect(await ask(['lamps', world], { ...flags, direction: '0,0,0' })).toMatchObject({ ok: false, error: { kind: 'usage' } });
+  expect(await ask(['lamps', world], { ...flags, from: 'fire' })).toMatchObject({ ok: false, error: { kind: 'not-in-yet', face: 'crust' } });
+  const field = (await plug.fields!.open()).find(f => f.id === 'ground.lamps.visible')!;
+  expect(await field.from!({ address: world, moment: 0n }, take)).toMatchObject({ ok: false, error: { kind: 'not-in-yet', face: 'ground' } });
+  const glowField = (await plug.fields!.open()).find(f => f.id === 'ground.glow.flux')!;
+  assert.isDefined(glowField);
+  expect(glowField.unit).toBe('W/m²');
+  expect(await glowField.from!({ address: world, moment: 0n }, take)).toMatchObject({ ok: false, error: { kind: 'not-in-yet', face: 'ground' } });
+});
+
+it('registers reads, glow verb, glow-sources view and live doctor with zero plug faults', async () => {
+  expect(plugFaults(plugs)).toEqual([]);
+  const found = verbNamed('glow', plugs);
+  assert.isDefined(found);
+  expect(found.plug.id).toBe('light');
+  for (const face of ['ground', 'crust', 'weather', 'life', 'peoples', 'works', 'climate', 'ages', 'stars', 'star-life', 'magnetism'] as const) {
+    expect(found.plug.reads).toContain(face);
+    expect(found.plug.gives?.light?.from).toContain(face);
+  }
+  const { take } = lightTools();
+  const toolPlug = plugs.find(p => p.id === 'light')!;
+  const doc = await toolPlug.doctor?.({ ...universe, address: WHOLE_UNIVERSE, moment: 0n }, take);
+  expect(doc).toMatchObject({ state: 'healthy' });
+  const hot = await toolPlug.doctor?.({ ...universe, address, moment: 0n }, take);
+  expect(hot).toMatchObject({ state: 'healthy' });
+});

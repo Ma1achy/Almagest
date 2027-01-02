@@ -58,11 +58,13 @@ export class PanelBox {
     const heading = document.createElement('strong'), most = new Map<string, number>();
     heading.textContent = title;
     for (const { unit, value } of panel.rows) most.set(unit, Math.max(most.get(unit) ?? 0, Math.abs(value)));
+    const note = panel.note === undefined ? undefined : document.createElement('div');
+    if (note) { note.style.whiteSpace = 'pre-line'; note.textContent = panel.note!; }
     this.box.replaceChildren(heading, ...panel.line?.length ? [lineOf(panel.line)] : [], ...panel.rows.map(({ label, value, unit, note }) => {
       const row = document.createElement('section'), share = Math.round(100 * Math.abs(value) / (most.get(unit) || 1));
       row.style.cssText = `padding:0 4px;background:linear-gradient(to right,#3f7fd066 ${share}%,transparent ${share}%)`;
       row.textContent = `${label}   ${said(value, unit)}${note ? '   ' + note : ''}`;
       return row;
-    }), ...panel.note ? [panel.note] : []);
+    }), ...note ? [note] : []);
   }
 }

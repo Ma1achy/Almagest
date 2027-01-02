@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WgslReflect, WgslScanner } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { roughEdges } from './edges.mjs';
+import { mixedOperators } from './operators.mjs';
+import { lostBits } from './shifts.mjs';
 import { resolveWgslImports } from '../../../src/engine/render/gpu/wgsl-imports.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -41,7 +44,12 @@ function validateIdentifiers(source, filename) {
 function resolveImports(filePath) {
   return resolveWgslImports(path.resolve(filePath), (abs) => {
     const src = fs.readFileSync(abs, 'utf8');
-    validateIdentifiers(src, path.relative(shadersRoot, abs));
+    const name = path.relative(shadersRoot, abs);
+    validateIdentifiers(src, name);
+    const [mixed] = mixedOperators(src);
+    if (mixed) throw new Error(`${name}:${mixed.line}: Put parentheses where '${mixed.pair[0]}' and '${mixed.pair[1]}' meet. Chrome refuses the shader without them`);
+    const [rough] = roughEdges(src, name);
+    if (rough) throw new Error(`${name}:${rough.line}: Give ${rough.call} ${rough.use}. A chip may answer with no number here`);
     return src;
   });
 }
@@ -66,7 +74,7 @@ function reflectWhole(code) {
 }
 
 const EXPECTED_STRUCT_SIZES = {
-  RadiativeSplat3D: 64,
+  StellarPoint: 64,
   TileProjectedPrim: 80,
   PreppedSpike: 32,
   SplatResidual: 64,
@@ -96,9 +104,11 @@ for (const f of files) {
   const rel = path.relative(shadersRoot, f);
   try {
     const code = resolveImports(f);
+    const [lost] = lostBits(code);
+    if (lost) throw new Error(`Shifting the constant '${lost.word}' left by ${lost.by} loses its upper bits. Write the constant with its bits where they belong; Chrome refuses the shader`);
     const reflect = reflectWhole(code);
     for (const s of reflect.structs) {
-      if (s.name === 'RadiativeSplat3D') {
+      if (s.name === 'StellarPoint') {
         // Independent ABI assertion, including the scalar following each vec3.
         const layout = s.members.map(({ name, offset, type }) =>
           [name, offset, type.format ? `${type.name}<${type.format.name}>` : type.name]);
@@ -191,4 +201,4 @@ if (native && modules.length) {
 if (failed > 0) {
   process.exit(1);
 }
-console.log(`Validated ${files.length} WGSL files with 0 errors.`);
+console.log(`${files.length} WGSL files read by ${native ? 'the reflection parser and compiled by Chrome on a software adapter' : 'the reflection parser alone, which knows neither all types nor all rules. Ask naga.mjs and chrome.mjs beside it for those'}. 0 errors.`);

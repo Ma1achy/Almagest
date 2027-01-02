@@ -63,6 +63,24 @@ fn hy_floor(n: vec3f, mu: f32, foot: f32) -> f32 {
   let plage = sn_smooth(28.0, 330.0, abs(a.bz)) * (1.0 - a.pen) * clamp(0.62 + 0.4 * sn_fbm(n * (1.0 / (0.22 * sun.super_)), s + 44u, 3u, 0.5), 0.0, 1.0);
   return 0.165 * (0.45 + 0.55 * mu) * exp(0.36 * hair * (1.0 - 0.75 * a.um) + 0.13 * big - 0.10) * (1.0 + 0.22 * cell * mu) * (1.0 + 1.5 * plage * exp(0.25 * hair)) * (1.0 + 0.38 * web) * (1.0 - 0.42 * a.pen - 0.30 * a.um);
 }
+// source: Leenaarts, Carlsson & Rouppe van der Voort, ApJ 749, 136 (2012); Vernazza, Avrett & Loeser, ApJS 45, 635 (1981)
+fn hy_jbar(r: f32) -> f32 {
+  let rr = max(r, 1.0);
+  let c = sqrt(max(1.0 - 1.0 / (rr * rr), 0.0));
+  let W = 0.5 * (1.0 - c);
+  let a2 = max(rr * rr - 1.0, 0.0);
+  let jMu = select(0.25, 0.25 * (1.0 - 0.5 * (a2 / rr) * log((rr + 1.0) / max(rr - 1.0, 1e-6))), a2 > 1e-5);
+  return 0.168 * (0.45 * W + 0.55 * jMu);
+}
+fn hy_source(r: f32, heightMm: f32, spic: f32) -> f32 {
+  let ne = 1.0e11 * exp(-min(max(heightMm, 0.0) / max(1.6 * spic, 0.1), 40.0));
+  let c32 = ne * 1.4e-5;
+  let eps = c32 / (c32 + 4.41e7);
+  let t0 = max(sun.t0, 2500.0);
+  let tChrom = max(t0 * 1.09, 6300.0);
+  let bRatio = (exp(min(21927.0 / t0, 40.0)) - 1.0) / max(exp(min(21927.0 / tChrom, 40.0)) - 1.0, 1e-6);
+  return (1.0 - eps) * hy_jbar(r) + eps * bRatio;
+}
 fn hy_sphere(o: vec3f, d: vec3f, r: f32) -> vec2f { let b = dot(o, d); let c = o - d * b; let h2 = r * r - dot(c, c); if (h2 <= 0.0) { return vec2f(1.0, 0.0); } let s = sqrt(h2); return vec2f(-b - s, s - b); }
 fn hydrogen_ray(o: vec3f, d: vec3f, jit: f32, pixel: f32) -> vec2f {
   let t = hy_sphere(o, d, 1.0); let on = t.x <= t.y && t.x > 0.0; let mm = sun.mm; let spic = sun_line.spic; let curves = sun_line.curves > 0.5; let top = hy_sphere(o, d, 1.0 + select(14.0, 5.5, curves) * spic / mm); let end = select(top.y, t.x, on); let px = select(-dot(o, d), t.x, on) * pixel;
@@ -77,17 +95,21 @@ fn hydrogen_ray(o: vec3f, d: vec3f, jit: f32, pixel: f32) -> vec2f {
       let N = min(i32((b1 - b0) / clamp(P.wide * 0.20, 0.0004, 0.01)) + 1, 420); let ds = (b1 - b0) / f32(N);
       for (var k = 0; k < N; k++) {
         let p = o + d * (b0 + (f32(k) + jit) * ds); let den = hy_prominence(P, p, px); if (den <= 0.0) { continue; } let rest = exp(-den * ds * mm * 0.16);
-        light += through * (1.0 - rest) * 0.10 * (1.0 - sqrt(max(1.0 - 1.0 / dot(p, p), 0.0))); through *= rest; if (through < 0.01) { break; }
+        let rp = length(p);
+        light += through * (1.0 - rest) * hy_source(rp, (rp - 1.0) * mm, spic); through *= rest; if (through < 0.01) { break; }
       }
     }
   }
   if (top.x <= top.y) {
     let b = max(top.x, 0.0); let nm = normalize(o + d * select(-dot(o, d), end, on)); let mu = select(0.0, -dot(nm, d), on);
     if (mu < 0.45) {
-      var lean = vec3f(0.0); if (!curves) { lean = hy_canopy(nm, 0.006 * 696.0 / mm); lean *= 1.0 / (length(lean) + 12.0); } let N = i32(clamp((end - b) / max(select(0.30, 1.1, curves) * spic / mm, 0.8 * px), 8.0, 620.0)); let ds = (end - b) / f32(N); let fade = sn_smooth(0.40, 0.10, mu);
+      var lean = vec3f(0.0); if (!curves) { lean = hy_canopy(nm, 0.006 * 696.0 / mm); lean *= 1.0 / (length(lean) + 12.0); } let N = i32(clamp((end - b) / max(select(0.30, 1.1, curves) * spic / mm, 0.8 * px), 8.0, 620.0)); let ds = (end - b) / f32(N);
       for (var k = 0; k < N; k++) {
-        let p = o + d * (b + (f32(k) + jit) * ds); let den = hy_spicules(p, px, lean); if (den <= 0.0) { continue; } let rest = exp(-den * ds * mm / spic * select(0.16, 0.030, on) * fade);
-        light += through * (1.0 - rest) * (0.085 + 0.035 * exp(-(length(p) - 1.0) * mm / (3.0 * spic))); through *= rest; if (through < 0.01) { break; }
+        let p = o + d * (b + (f32(k) + jit) * ds); let den = hy_spicules(p, px, lean); if (den <= 0.0) { continue; }
+        let rp = length(p); let absCos = abs(dot(p / max(rp, 1e-6), d));
+        let doppler = exp(-sn_sq((25.0 / 12.0) * absCos));
+        let rest = exp(-den * ds * mm / spic * 0.16 * doppler);
+        light += through * (1.0 - rest) * hy_source(rp, (rp - 1.0) * mm, spic); through *= rest; if (through < 0.01) { break; }
       }
     }
   }

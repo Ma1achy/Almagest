@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { keepChanges } from '../../../../src/app/change-db';
+import { keepChanges } from '../../../../src/app/storage/changes';
 import type { ChangeDb } from '../../../../src/names/change/keeper';
 import { BareChanges } from '../../../../src/session/saving/kept-changes';
 import type { BareSession } from '../../../../src/session/index';
@@ -8,6 +8,8 @@ import { addressKey } from '../../../../src/names/change/address';
 import { UniverseChanges } from '../../../../src/names/change/updates';
 import { makeGroundTile } from '../../../../src/names/place/ground-tile';
 import { HOME } from '../../../../src/session/universe';
+import { visitFaces } from '../../../../src/session/plug/visit-faces';
+import { NONE } from '../../../../src/universe/common';
 import { askBare } from '../../../../src/ui/agent/serve.dev';
 import { savesOf } from '../../../../src/ui/saving/door';
 import { changeVerb } from '../../../../src/ui/saving/changes-verbs.dev';
@@ -29,14 +31,16 @@ it('change, undo, redo, changes and universes answer on the bare page, and only 
   const appended: unknown[] = [];
   let release = () => {};
   const db: ChangeDb = { lane: async () => 1, read: async () => ({ entries: [] }), append: async (_, e) => { await new Promise<void>(done => { release = done; setTimeout(done, 20); }); appended.push(e); }, compact: async () => {}, remove: async () => {} };
+  const openFaces = visitFaces();
   const session = {
-    camera: { width: 1, height: 1 }, obs: { universeSeed: 1, shaderDebugMode: 0 }, clock: { now: 40n }, debug: {}, saveOf: () => 0,
+    camera: { width: 1, height: 1 }, obs: { universeSeed: 1, shaderDebugMode: 0 }, clock: { now: 40n }, debug: {}, gpu: { faults: {} }, saveOf: () => 0,
     travel: undefined as unknown, changesMoved() {}, markDirty() {}, keeping: async () => kept,
+    faces: async () => openFaces({ seed: 1, how: NONE }, kept.store),
     flat: { answer: { reading: { late: [], eye: { address: null } } }, numbers: { late: 0 }, waiting: false, host: { stats: {} } }, wantsFrame: () => false, uncapped: false,
   };
   const kept = new BareChanges(session as never as BareSession, 1);
   keepChanges(kept.shelf, () => {}, () => {}, db);
-  session.travel = { target: '', targets: [], stars: { system: seeded, address: null, saved: null, edit: (c: Record<string, number | string>) => { editSystem(kept.store, HOME, star, c, seeded); } } };
+  session.travel = { target: '', targets: [], stars: { focus: {}, system: seeded, address: null, saved: null, edit: (c: Record<string, number | string>) => { editSystem(kept.store, HOME, star, c, seeded); } } };
   const ask = async (...words: string[]) => (await askBare(session as never as BareSession, words, undefined, { turn: async () => {} })).value as never;
 
   await ask('change', world + '.name', 'Home');

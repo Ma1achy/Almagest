@@ -1,3 +1,4 @@
+// #import ../../../../core/math/integration/ray-step.wgsl
 // source: cloud/inner-zoom draw/hide.cpp; mm
 struct Hide {
   eye: vec3f, px: f32,
@@ -49,7 +50,7 @@ fn scene(p: vec3f) -> Met {
   return s;
 }
 fn normal_at(p: vec3f, e: f32) -> vec3f { let x = vec3f(e, 0.0, 0.0); return normalize(vec3f(scene(p + x).d - scene(p - x).d, scene(p + x.yxy).d - scene(p - x.yxy).d, scene(p + x.yyx).d - scene(p - x.yyx).d)); }
-// #import ../../../../core/physics/light/ratio.wgsl
+// #import ../../../../core/physics/light/emission/ratio.wgsl
 fn glow(T: f32) -> vec3f {
   let l = vec3f(0.61, 0.55, 0.465);
   return pow(l / 0.6, vec3f(-5.0)) * radiation_ratio(vec3f(RADIATION_UM_K / (0.6 * 1500.0)), RADIATION_UM_K / (l * T));
@@ -62,7 +63,7 @@ fn path(o0: vec3f, d0: vec3f) -> vec3f {
     var t = 0.0; var s = Met(0.0, 0, 0.0, 0.0); var hit = false;
     for (var i = 0; i < 300 && t < reach; i++) {
       s = scene(o + d * t); let f = select(s.d, -s.d, inn); if (f < FP * 0.3 && i > 0) { hit = true; break; }
-      t += max(f, FP * 0.35); if (!inn && o.z + d.z * t > 45.0 && d.z > 0.0) { break; }
+      t += ray_step(t, f, FP * 0.35); if (!inn && o.z + d.z * t > 45.0 && d.z > 0.0) { break; }
     }
     if (!hit) { if (!inn) { L += T * dusk(d); } break; }
     let p = o + d * t; if (inn) { T *= exp(vec3f(0.05, 0.035, 0.06) * -t); } var n = normal_at(p, FP * 0.8); if (inn) { n = -n; } if (dot(n, d) > 0.0) { n = normalize(n - d * (dot(n, d) * 1.02)); } let c = -dot(n, d);
@@ -73,7 +74,7 @@ fn path(o0: vec3f, d0: vec3f) -> vec3f {
     }
     if (s.m == 2) { L += T * glow(760.0 + 700.0 * clamp(-s.u / 2.2, 0.0, 1.0)) * 0.8; }
     let x = beside(n);
-    if (chance() < fresnel(c, 1.41)) { let a = 6.2831853 * chance(); let q = 0.10 * sqrt(-log(max(chance(), 1e-7))); let m = normalize(n + x.t * (q * cos(a)) + x.b * (q * sin(a))); d -= m * (2.0 * dot(d, m)); if (dot(d, n) < 0.0) { d = normalize(d - n * (2.0 * dot(d, n))); } }
+    if (chance() < fresnel(c, 1.41)) { let a = 6.2831853 * chance(); let q = 0.10 * sqrt(0.5) * normal_radius(chance()); let m = normalize(n + x.t * (q * cos(a)) + x.b * (q * sin(a))); d -= m * (2.0 * dot(d, m)); if (dot(d, n) < 0.0) { d = normalize(d - n * (2.0 * dot(d, n))); } }
     else { let u = chance(); let a = 6.2831853 * chance(); d = sqrt(u) * (x.t * cos(a) + x.b * sin(a)) + n * sqrt(1.0 - u); let w = 0.5 + 0.5 * octaves(p, 6.0, 0.3, 0.8, FP, 21); let v = 0.5 + 0.5 * noise(p / 1.1, 22); T *= mix(vec3f(0.05, 0.032, 0.028), vec3f(0.38, 0.20, 0.09), clamp(w * 0.9 + 0.25 * v - 0.3, 0.0, 1.0)); }
     o = p + n * (FP * 1.5); inn = false; if (k > 3) { let q = max(T.x, max(T.y, T.z)); if (chance() > q) { break; } T /= q; }
   }

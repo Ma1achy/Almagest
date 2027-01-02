@@ -1,8 +1,12 @@
+#[path = "look/sea.rs"]
+mod sea;
+#[path = "look/sight.rs"]
+mod sight;
+pub use sea::SkyDome;
 use crate::{
     base::*,
     field::*,
     grid::*,
-    truth::{fresnel, glint},
 };
 pub struct Lit<'a> {
     pub sc: &'a Scene,
@@ -17,37 +21,6 @@ pub struct Lit<'a> {
 struct Src {
     a: B,
     b: B,
-}
-// source: Snell ice-plate optics; plate share/wobble ESTIMATE; 4pi sr^-1
-fn plates(d: V, s: V) -> B {
-    let c = dot(d, s);
-    if !(0.55..0.94).contains(&c) || s[2] <= 0.0 {
-        return B0;
-    }
-    let ch = (1.0 - s[2] * s[2]).max(1e-6).sqrt();
-    let dz = d[2].asin() - s[2].asin();
-    let da = {
-        let l = (d[0] * d[0] + d[1] * d[1]).sqrt().max(1e-6);
-        (((d[0] * s[0] + d[1] * s[1]) / (l * ch)).clamp(-1.0, 1.0)).acos()
-    };
-    bmap(|b| {
-        let n = [1.3175f32, 1.3143, 1.3104, 1.3078][b];
-        let mut v = 0.0;
-        let m = 0.5 * (n * n - s[2] * s[2]).sqrt() / ch;
-        if m < 1.0 && dz.abs() < 0.06 {
-            let a = 2.0 * m.asin() - PI / 3.0;
-            let x = da - a;
-            let along = if x < 0.0 { (-(x / 0.007).powi(2)).exp() } else { (-x / 0.030).exp() };
-            v += 0.0025 * 4.0 * PI * along * (-(dz / 0.022).powi(2)).exp() / (2.0 * 0.037 * 0.039 * ch)
-        }
-        let u = n * n - ch * ch;
-        if u < 1.0 {
-            let e = u.sqrt().asin();
-            let x = d[2].asin() - e;
-            v += 0.004 * 4.0 * PI * (-(x / 0.006).powi(2)).exp() * smooth(1.5, 0.6, da) / (0.0106 * 2.0)
-        }
-        v
-    })
 }
 impl<'a> Lit<'a> {
     #[inline]
@@ -105,14 +78,14 @@ impl<'a> Lit<'a> {
         }
         (m, c)
     }
-    fn toward(&self, p: V, q: V, foot: f32, jit: f32, hills: bool, here: f32) -> M3 {
-        let s = self.sc.suns[0].d;
+    fn toward(&self, lamp: usize, p: V, q: V, foot: f32, jit: f32, hills: bool, here: f32) -> M3 {
+        let s = self.sc.suns[lamp].d;
         let Some((i, _)) = self.level(q) else { return [0.0; KINDS] };
         let l = &self.levels[i];
         let reach = 1.7 * l.cell.min(l.cz / s[2].abs().max(0.05));
         let mut a = [0f32; KINDS];
         let mut t = 0f32;
-        let near = if here * reach < 0.12 { 0 } else { self.near };
+        let near = if self.sc.clouds.is_empty() && self.sc.live.is_empty() && here * reach < 0.12 { 0 } else { self.near };
         let w_: &[f32] = match near {
             0 => &[],
             1 => &[0.4],
@@ -135,7 +108,7 @@ impl<'a> Lit<'a> {
             }
             t += d
         }
-        let far = l.depth_(self.sc.arc(mad(p, s, reach)), hills);
+        let far = l.depth_(self.sc.arc(mad(p, s, reach)), hills, lamp);
         self.tally(3, w_.len() as u64 + 1);
         for z in 0..KINDS {
             a[z] += far[z]
@@ -146,64 +119,62 @@ impl<'a> Lit<'a> {
         let sc = self.sc;
         let sky = &sc.sky;
         let k0 = sky.k;
-        let sun = &sc.suns[0];
-        let c = dot(d, sun.d);
         let mut a = B0;
         let mut b = B0;
-        let air = sky.sun(p, sun.d);
-        let e = bmul(air, sun.e);
         let f = self.field(q, self.dense).0;
         let all: f32 = m.iter().sum();
         self.tally(2, 1);
-        let day = bmax(e) > 0.0;
-        let t = if day { self.toward(p, q, foot, jit, true, all) } else { [90.0; KINDS] };
-        let ts = t[0] + t[1] + t[RAIN];
-        for z in 0..KINDS {
-            if m[z] <= 0.0 {
-                continue;
-            }
-            let ph = &sky.phase[k0 + z];
-            let col = if z == MIST { sky.mist } else { B1 };
-            let v = |less: bool| {
-                if z == MIST {
-                    bk(ph.at(c), ex(-ts * (1.0 - sky.phase[k0].f[1])))
-                } else {
-                    ph.seen(c, ts, less)
-                }
-            };
-            let (va, vb) = (if plain > 0.0 { v(false) } else { B0 }, if plain < 1.0 { v(true) } else { B0 });
-            let flat = if z == 1 && ts < 12.0 && day { bmul(plates(d, sun.d), bk(B1, ex(-ts))) } else { B0 };
-            let (va, vb) = (bmap(|x| va[x] + flat[x]), bmap(|x| vb[x] + flat[x]));
-            for x in 0..4 {
-                let s = m[z] * col[x] * ph.omega[x];
-                let mist = ex(-t[2] * sky.mist[x] * (1.0 - sky.phase[k0 + 2].f[x]));
-                let one = s * e[x] * mist * (0.25 / PI);
-                let fl = -(f[1][x] * d[0] + f[2][x] * d[1] + f[3][x] * d[2]);
-                a[x] += plain * (one * va[x] + s * (f[0][x] + 3.0 * ph.g[x] * fl).max(0.0));
-                b[x] += (1.0 - plain)
-                    * (one * vb[x]
-                        + s * ((1.0 - ph.f[x]) * f[0][x] + 3.0 * (ph.g[x] - ph.f[x]) * fl).max(0.0))
-            }
-        }
-        for sun in &sc.suns[1..] {
-            let e = bmul(sky.sun(p, sun.d), sun.e);
-            if bmax(e) <= 0.0 {
-                continue;
-            }
+        for (lamp, sun) in sc.suns.iter().enumerate() {
             let c = dot(d, sun.d);
-            let ph = &sky.phase[k0];
-            let t = self.level(q).map_or(0.0, |x| self.levels[x.0].march(q, sun.d));
-            let (va, vb) = (ph.seen(c, t, false), ph.seen(c, t, true));
-            for x in 0..4 {
-                let y = all * e[x] * (0.25 / PI);
-                a[x] += plain * va[x] * y;
-                b[x] += (1.0 - plain) * vb[x] * y
+            let e = bmul(sky.sun(p, sun.d), sun.e);
+            let day = bmax(e) > 0.0;
+            let t = if day { self.toward(lamp, p, q, foot, jit, true, all) } else { [90.0; KINDS] };
+            let ts = t[0] + t[1] + t[RAIN];
+            for z in 0..KINDS {
+                if m[z] <= 0.0 {
+                    continue;
+                }
+                let ph = &sky.phase[k0 + z];
+                let col = if z == MIST { sky.mist } else { B1 };
+                let v = |less: bool| {
+                    if z == MIST {
+                        bk(ph.at(c), ex(-ts * (1.0 - sky.phase[k0].f[1])))
+                    } else {
+                        ph.seen(c, ts, less)
+                    }
+                };
+                let (va, vb) = (if plain > 0.0 { v(false) } else { B0 }, if plain < 1.0 { v(true) } else { B0 });
+                let (va, vb) = if z == ICE && !ph.bent.is_empty() && ts < 12.0 && day {
+                    if let Some(Some(plate)) = sc.plates.get(lamp) {
+                        // source: planet-air view.rs, 18% horizontal hexagonal plate share.
+                        let flat = bk(plate.at(d, sun.d), ex(-ts));
+                        (
+                            bmap(|x| 0.82 * va[x] + 0.18 * flat[x]),
+                            bmap(|x| 0.82 * vb[x] + 0.18 * flat[x]),
+                        )
+                    } else {
+                        (va, vb)
+                    }
+                } else {
+                    (va, vb)
+                };
+                for x in 0..4 {
+                    let s = m[z] * col[x] * ph.omega[x];
+                    let mist = ex(-t[2] * sky.mist[x] * (1.0 - sky.phase[k0 + 2].f[x]));
+                    let one = s * e[x] * mist * (0.25 / PI);
+                    let fl = -(f[1][x] * d[0] + f[2][x] * d[1] + f[3][x] * d[2]);
+                    let diffuse = if lamp == 0 { s } else { 0.0 };
+                    a[x] += plain * (one * va[x] + diffuse * (f[0][x] + 3.0 * ph.g[x] * fl).max(0.0));
+                    b[x] += (1.0 - plain)
+                        * (one * vb[x]
+                            + diffuse * ((1.0 - ph.f[x]) * f[0][x] + 3.0 * (ph.g[x] - ph.f[x]) * fl).max(0.0))
+                }
             }
         }
         Src { a, b }
     }
 
-    fn air(&self, p: V, q: V, d: V, foot: f32, near_haze: bool) -> (B, B) {
+    fn air(&self, p: V, q: V, d: V) -> (B, B) {
         let sc = self.sc;
         let sky = &sc.sky;
         let h = q[2].max(0.0);
@@ -222,11 +193,7 @@ impl<'a> Lit<'a> {
             if bmax(e) > 0.0 {
                 let mut sh = B1;
                 if let Some((a, k)) = self.level(q) {
-                    let t = if i == 0 {
-                        self.levels[a].depth(q)
-                    } else {
-                        [self.levels[a].march(q, sun.d), 0.0, 0.0, 0.0]
-                    };
+                    let t = self.levels[a].depth_(q, true, i);
                     self.tally(4, 1);
                     let v = if t[0] > 85.0 {
                         0.0
@@ -240,8 +207,9 @@ impl<'a> Lit<'a> {
                             1.0 - k * (1.0 - v * ex(-t[2] * sky.mist[x] * (1.0 - sky.phase[sky.k + 2].f[x])))
                     }
                 }
+                let depth = sky.haze_depth(p, sun.d, e);
                 for z in 0..sky.k {
-                    let v = sky.phase[z].at(c);
+                    let v = sky.phase_at(z, c, depth);
                     for x in 0..4 {
                         l[x] += node.sca[z][x] * v[x] * (0.25 / PI) * e[x] * sun.e[x] * sh[x]
                     }
@@ -273,6 +241,50 @@ impl<'a> Lit<'a> {
         }
         (l, thin)
     }
+    pub fn surface_light(&self, p: V) -> (B, B) {
+        let sc = self.sc;
+        let sky = &sc.sky;
+        let u = sky.up(p);
+        let p1 = mad(p, u, 5e-3);
+        let q = sc.arc(p1);
+        let mut direct = B0;
+        let mut diffuse = B0;
+        for (i, s) in sc.suns.iter().enumerate() {
+            let c = dot(u, s.d);
+            let e = bmul(sky.sun(p, s.d), s.e);
+            if bmax(e) > 0.0 && c > 0.0 {
+                let seen = sc.over(p1, s.d, s.radius_rad, 0.0);
+                if seen > 0.0 {
+                    let t = self.toward(i, p1, q, 0.0, 0.5, false, 1e3);
+                    let k = seen
+                        * ex(-t[0] * (1.0 - sky.phase[sky.k].f[1])
+                            - t[1] * (1.0 - sky.phase[sky.k + 1].f[1])
+                            - t[3] * (1.0 - sky.phase[sky.k + 3].f[1])
+                            - 0.5 * t[2]);
+                    for x in 0..4 {
+                        direct[x] += e[x] * c * k
+                    }
+                }
+            }
+            if let Some(a) = &sky.solved {
+                let g = a.ground_sky(c);
+                for x in 0..4 {
+                    diffuse[x] += g[x] * s.e[x]
+                }
+            }
+        }
+        for x in 0..4 {
+            diffuse[x] += PI * sc.night[x]
+        }
+        if self.level(q).is_some() {
+            let (f, c) = self.field(q, false);
+            for x in 0..4 {
+                let k = (0..3).map(|a| (f[a + 1][x] - c[a + 1][x]) * u[a]).sum::<f32>();
+                diffuse[x] = (diffuse[x] + PI * (f[0][x] - c[0][x]) - 2.0 * PI * k).max(0.0);
+            }
+        }
+        (direct, diffuse)
+    }
     fn ground(&self, p: V, d: V, foot: f32, jit: f32, deep: u32) -> B {
         let sc = self.sc;
         let sky = &sc.sky;
@@ -282,7 +294,9 @@ impl<'a> Lit<'a> {
         let q = sc.arc(p1);
         let mut o = B0;
         let v = mul(d, -1.0);
-        let mut down = B0;
+        let waves = if wet { Some(sea::Waves::at(p, sc.arc(p), d, n, foot, sc.waves)) } else { None };
+        let mut direct = B0;
+        let mut diffuse = B0;
         let mut gl = B0;
         if let Some(g) = &sc.ground {
             let a = g.shine(q[0], q[1]);
@@ -293,20 +307,23 @@ impl<'a> Lit<'a> {
         for (i, s) in sc.suns.iter().enumerate() {
             let c = dot(n, s.d);
             let e = bmul(sky.sun(p, s.d), s.e);
-            if bmax(e) > 0.0 && c > 0.0 {
-                let seen = sc.over(p1, s.d, sky.solved.as_ref().map_or(4.6e-3, |a| a.sun as f32), foot);
+            if bmax(e) > 0.0 && (c > 0.0 || (wet && c > -0.012)) {
+                let seen = sc.over(p1, s.d, s.radius_rad, foot);
                 if seen > 0.0 {
-                    let t = if i == 0 { self.toward(p1, q, foot, jit, false, 1e3) } else { [0.0; KINDS] };
+                    let t = self.toward(i, p1, q, foot, jit, false, 1e3);
                     let k = ex(-t[0] * (1.0 - sky.phase[sky.k].f[1])
                         - t[1] * (1.0 - sky.phase[sky.k + 1].f[1])
                         - t[3] * (1.0 - sky.phase[sky.k + 3].f[1])
                         - 0.5 * t[2]);
                     let k = k * seen;
                     let sharp = seen * ex(-t[0] - t[1] - t[2] - t[3]);
+                    let glitter = waves.as_ref().map_or(0.0, |w| w.glitter(v, s.d, n) * sharp);
                     for x in 0..4 {
-                        down[x] += e[x] * c * k;
+                        if c > 0.0 {
+                            direct[x] += e[x] * c * k;
+                        }
                         if wet {
-                            gl[x] += e[x] * glint(v, s.d, n, sc.waves + 2e-3) * sharp
+                            gl[x] += e[x] * glitter;
                         }
                     }
                 }
@@ -314,74 +331,27 @@ impl<'a> Lit<'a> {
             if let Some(a) = &sky.solved {
                 let g = a.ground_sky(dot(u, s.d));
                 for x in 0..4 {
-                    down[x] += g[x] * s.e[x]
+                    diffuse[x] += g[x] * s.e[x]
                 }
             }
         }
         for x in 0..4 {
-            down[x] += PI * sc.night[x]
+            diffuse[x] += PI * sc.night[x]
         }
         if self.level(q).is_some() {
             let (f, c) = self.field(q, false);
             for x in 0..4 {
-                let of = |m: &Mom| {
-                    (PI * m[0][x] - 2.0 * PI * (0..3).map(|a| m[a + 1][x] * n[a]).sum::<f32>()).max(0.0)
-                };
-                let (a, b) = (of(&f), of(&c));
-                if b > 1e-9 {
-                    let r = (a / b).min(1.0);
-                    if down[x] < 1e3 * b {
-                        down[x] = a * (1.0 - r) + down[x] * (a / b) * r
-                    }
-                } else {
-                    down[x] += a
-                }
+                let k = (0..3).map(|a| (f[a + 1][x] - c[a + 1][x]) * n[a]).sum::<f32>();
+                diffuse[x] = (diffuse[x] + PI * (f[0][x] - c[0][x]) - 2.0 * PI * k).max(0.0);
             }
         }
-        let fs = if wet { fresnel(dot(v, n)) } else { 0.0 };
+        let down = bmap(|x| direct[x] + diffuse[x]);
+        let (reflected, fs) = match &waves {
+            Some(w) => w.reflect(self, p1, d, n, jit, deep),
+            None => (B0, 0.0),
+        };
         for x in 0..4 {
-            o[x] += al[x] / PI * down[x] * (1.0 - fs) + gl[x]
-        }
-        if wet && deep == 0 {
-            let m2 = sc.waves + 2e-3;
-            let (a, b) = around(n);
-            let mut w_ = 0.0;
-            let mut r = B0;
-            let q0 = sc.arc(p);
-            let s = (0.010f32).max(2.0 * foot);
-            let near = smooth(0.10, 0.9, s * dot(n, v).abs() / foot.max(1e-6));
-            let nz = |k: f32, o: f64| {
-                crate::noise::noise([(q0[0] / (s * k)) as f64, (q0[1] / (s * k)) as f64, o], 311)
-            };
-            let jit = (0.5
-                + near
-                    * (0.62 * nz(1.0, 0.3)
-                        + 0.5 * nz(0.4, 0.8)
-                        + 0.45 * smooth(1.0, 3.0, 0.13 * s / foot) * nz(0.13, 1.3)
-                        + 0.40 * smooth(1.0, 3.0, 0.045 * s / foot) * nz(0.045, 1.8))
-                + 0.06 * jit)
-                .rem_euclid(1.0);
-            for i in 0..3 {
-                let rad = (m2 * -(1.0 - (i as f32 + 0.5) / 3.0).ln()).sqrt();
-                let (s, c) = (2.0 * PI * (jit + i as f32 * 0.381966)).sin_cos();
-                let h = unit(mad(mad(n, a, rad * c), b, rad * s));
-                let x = dot(v, h);
-                if x <= 0.0 {
-                    continue;
-                }
-                let y = mad(mul(v, -1.0), h, 2.0 * x);
-                if dot(y, n) < 5e-3 {
-                    continue;
-                }
-                let w = fresnel(x) * (x / (dot(n, v).max(1e-3) * dot(h, n))).min(1.3);
-                let l = self.ray(p1, unit(y), 0.03, jit, 1).0;
-                badd(&mut r, l, w / 3.0);
-                w_ += 1.0
-            }
-            let _ = w_;
-            for x in 0..4 {
-                o[x] += r[x]
-            }
+            o[x] += al[x] / PI * down[x] * (1.0 - fs) + gl[x] + reflected[x]
         }
         o
     }
@@ -394,17 +364,17 @@ impl<'a> Lit<'a> {
         self.tally(0, 1);
         let mut p0 = o;
         let mut dist = 0f32;
+        let mut far = 0f32;
         if sky.alt(o) > sky.top {
-            match sky.ends(o, d, 0.0).1 {
-                Some((a, _)) => {
-                    p0 = mad(o, d, a);
-                    dist = a
-                }
-                None => return (sc.night, B1),
+            if let Some((a, b)) = sky.ends(o, d, 0.0).1 {
+                p0 = mad(o, d, a);
+                dist = a;
+                far = (b - a).max(0.0);
             }
+        } else {
+            far = sky.ends(p0, d, 0.0).1.map_or(0.0, |x| x.1);
         }
-        let far = sky.ends(p0, d, 0.0).1.map_or(0.0, |x| x.1);
-        let ground = sc.hit(p0, d, far);
+        let ground = if far > 0.0 { sc.hit(p0, d, far) } else { None };
         let end = ground.unwrap_or(far);
         let k0 = sky.k;
         let fr = sky.phase[(k0 + 3).min(sky.phase.len() - 1)].f[1];
@@ -446,27 +416,37 @@ impl<'a> Lit<'a> {
             let mut e = [0f32; KINDS];
             let mut x = p;
             let mut qx = q;
+            let only_dense = sc.clouds.is_empty() && sc.live.is_empty();
             if m > 0.0 {
                 let way = sc.way(q);
-                let near = ((0.010 + 0.7 * foot).max(if sc.clouds.is_empty() && sc.live.is_empty() {
-                    0.12 / m.max(1.0)
+                let near = ((0.010 + 0.7 * foot).max(if only_dense {
+                    let cell = sc
+                        .dense
+                        .iter()
+                        .map(|c| c.size[0].min(c.size[2]))
+                        .fold(f32::MAX, f32::min);
+                    (0.12 / m).min(0.5 * cell)
                 } else {
                     (0.12 / m.max(1.0)).min(0.016)
                 }) * (1.0 + 0.35 * t1.min(8.0))
                     * grain)
-                    .min(0.25);
+                    .min(if only_dense { 2.0 } else { 0.25 });
                 ds = ds.min(way.max(near));
-                x = mad(p, d, ds * hz);
+                if only_dense {
+                    x = mad(p, d, 0.5 * ds);
+                } else {
+                    x = mad(p, d, ds * hz);
+                }
                 qx = sc.arc(x);
                 e = sc.ext_q(qx, foot.max(0.25 * ds))
             }
-            if n == 1 {
+            if n == 1 && !only_dense {
                 ds *= (jit + 0.05).min(1.0)
             }
-            if t >= next || t - last > da {
+            if t >= next || t - last > da || (only_dense && t + 0.5 * ds > next && ds > 1.6 * (next - last)) {
                 let c = mad(p, d, 0.5 * ds.max(0.5 * da));
                 let qc = sc.arc(c);
-                air = self.air(c, qc, d, foot, false);
+                air = self.air(c, qc, d);
                 last = t;
                 next = t + 0.7 * da
             }
@@ -511,21 +491,14 @@ impl<'a> Lit<'a> {
             t += ds
         }
         let c1 = ex(-t1);
-        let c2 = bmap(|b| ex(-t2[b]));
         let tr = bk(ta, c1);
         if let Some(tg) = ground {
             if !(tg <= 0.0 && false) {
                 let p = mad(p0, d, tg);
                 let g = self.ground(p, d, (dist + tg) * px, jit, deep);
-                let blur = if plain < 1.0 && t1 > 0.02 {
-                    let q = sc.arc(p);
-                    let (f, _) = self.field([q[0], q[1], q[2] + 0.02], false);
-                    bmap(|b| (f[0][b] - 3.0 * (f[1][b] * d[0] + f[2][b] * d[1] + f[3][b] * d[2])).max(0.0))
-                } else {
-                    B0
-                };
+                // source: sky-light round 5, small-angle forward scatter in fog sees nearby ground rather than sky above
                 for b in 0..4 {
-                    l[b] += ta[b] * (g[b] * c1 + (1.0 - plain) * blur[b] * (c2[b] - c1).max(0.0))
+                    l[b] += ta[b] * dim(t1, t2[b]) * g[b]
                 }
             }
             return (l, B0);
@@ -533,11 +506,11 @@ impl<'a> Lit<'a> {
         for b in 0..4 {
             l[b] += ta[b] * dim(t1, t2[b]) * sc.night[b]
         }
-        if sc.shells && deep == 0 {
+        if !sc.shells.is_empty() && deep == 0 {
             let f = |v: V| v.map(|x| x as f64 * 1e3);
             let mut p = f(o);
             p[2] += sky.r as f64 * 1e3;
-            let g = crate::glow::along(sky.r as f64 * 1e3, p, d.map(|x| x as f64), 1e12);
+            let g = crate::glow::along(&sc.shells, sky.r as f64 * 1e3, p, d.map(|x| x as f64), 1e12);
             let m = &sky.rgb;
             let mut a = [[0f32; 4]; 3];
             for i in 0..3 {
@@ -565,17 +538,7 @@ impl<'a> Lit<'a> {
             }
         }
         if self.disc && deep == 0 {
-            for s in &sc.suns {
-                let r = (sky.solved.as_ref().map_or(4.6e-3, |a| a.sun as f32)).max(1e-4);
-                let c = dot(d, s.d);
-                let a = (2.0 * (1.0 - c).max(0.0)).sqrt();
-                if a < r {
-                    let w = 1.0 / (PI * r * r) * (0.4 + 0.9 * (1.0 - (a / r).powi(2)).sqrt());
-                    for b in 0..4 {
-                        l[b] += tr[b] * s.e[b] * w
-                    }
-                }
-            }
+            sight::discs(sc, o, d, c1, ta, &mut l);
         }
         (l, tr)
     }
@@ -598,9 +561,8 @@ impl Scene {
         }
         for d in &self.dense {
             let r = if d.ground { [q[0], q[1], q[2] - self.floor(q)] } else { q };
-            let s = d.size[0].min(d.size[2]);
             if d.near(r) {
-                w = w.min(0.8 * s)
+                return 0.0;
             }
         }
         if w >= 1e3 {

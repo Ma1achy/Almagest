@@ -78,7 +78,8 @@ export class ChangeIndex {
     for (const [field, rec] of this.galaxy(g) ?? []) if (rec.op === 'set' && rec.value !== undefined && !registeredField(field)) into[field] = rec.value;
     return into;
   }
-  starKeys(g: GalaxyAt, s: StarKeyed): ReadonlySet<string> | undefined { return this.stars.get(starAddrKey(g, s))?.keys; }
+  starKeys(g: GalaxyAt, s: StarKeyed): ReadonlySet<string> | undefined { return this.starKeysAt(starAddrKey(g, s)); }
+  starKeysAt(address: string): ReadonlySet<string> | undefined { return this.stars.get(address)?.keys; }
   starsIn(g: GalaxyAt, into = new Map<string, StarAt>()) {
     for (const s of this.starsOf.get(galaxyAddrKey(g)) ?? []) into.set(s, this.stars.get(s)!.star);
     return into;

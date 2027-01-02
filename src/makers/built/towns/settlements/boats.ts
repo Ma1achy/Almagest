@@ -1,6 +1,7 @@
 // source: cloud/settlements d2f53bc62 settlements/boats.ts
+import { lotRoll as rnd } from '../../settlements/town/variation';
 import { Mesh, type Scene, type Vector3, spin } from '../ground/kit.ts';
-import { type Mats, Pen, rnd } from './pen.ts';
+import { type Mats, Pen } from './pen.ts';
 const lib = new WeakMap<Scene, Map<string, number>>();
 function hull(
   P: Pen, L: number, B: number, D: number, draft: number, c: Vector3,

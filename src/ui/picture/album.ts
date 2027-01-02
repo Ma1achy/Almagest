@@ -2,28 +2,14 @@ import { attempt, failed, succeeded, type Result } from '../../core/result';
 import { readDoor, readDoorLink } from '../../names/picture/doors/codec';
 import { decodeBase64 } from '../../names/picture/doors/save-place';
 import { DESIGNS, type Design } from '../../names/print/index';
+import type { AlbumEntry } from '../../names/picture/gives';
+export type { AlbumEntry } from '../../names/picture/gives';
 import type { UniverseSave } from '../../names/saving/write';
 import { validMoment } from '../../universe/time/clock';
 import { zip, type Packed } from './zip';
 
 export const ALBUM_KEY = 'almagest.pictures';
 export const MOST_PICTURES = 200;
-
-export interface AlbumEntry {
-  readonly id: number;
-  readonly name: string;
-  readonly place: string;
-  readonly seed: number;
-  readonly moment: string;
-  readonly date: string;
-  readonly changesCount: number;
-  readonly widthPx: number;
-  readonly heightPx: number;
-  readonly whenMs: number;
-  readonly link: string;
-  readonly design?: Design;
-  readonly pngBase64?: string;
-}
 
 export type AlbumFault =
   | { readonly kind: 'storage full'; readonly message: string }

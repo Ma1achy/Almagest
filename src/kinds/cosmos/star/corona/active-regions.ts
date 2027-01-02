@@ -1,7 +1,7 @@
 import type { Sphere } from '../../../../engine/simulate/worlds/scene';
 import { type Moment, seconds } from '../../../../universe/time/clock';
-import { type Flare, flaresAt } from '../flares';
-import { sunSpots, SUN_POLES } from '../sun/sunspots';
+import { type Flare, flaresAt } from '../flare-law';
+import { spotsOf, SUN_POLES } from '../sun/sunspots';
 import { type SunNow, SOURCE } from '../../../../makers/cosmos/magnetism/star/sun-rows';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { ThreadAsk } from './threads/lines';
@@ -17,4 +17,4 @@ export function keptFlare(s: Sphere, now: SunNow, t: Moment): ThreadAsk['flare']
   const p = [...now.pairs].sort((a, b) => b.area - a.area)[0], age = s.star!.flare! + seconds(t - (s.star!.since ?? 0n)) / 3600; if (!p || age < 0 || age > 24) return undefined;
   const m = p.plus.map((x, i) => x + p.minus[i]!), l = Math.hypot(...m); return { at: m.map(x => x / l) as Vector3, age: Math.round(20 * age) / 20, size: .75 * Math.hypot(...p.plus.map((x, i) => x - p.minus[i]!)), strength: 1 };
 }
-export const sunFlares = (s: Sphere, t: Moment): Flare[] => flaresAt(s.star!, s.temperatureK, sunSpots(s, t), t);
+export const sunFlares = (s: Sphere, now: SunNow, t: Moment): Flare[] => flaresAt(s.star!, s.temperatureK, spotsOf(now), t);

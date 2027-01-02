@@ -3,21 +3,23 @@ import { type Vector3, dot, len } from '../../../surfaces/core.ts';
 import { EAST, NORTH, PLACE } from '../scene.ts';
 import { HOLDS_TOPS } from '../../hanging.ts';
 import type { Painting, SiteMaker } from '../../site.ts';
-import { DRY, type Region } from './region.ts';
+import { DRY, top, type Region } from './region.ts';
 import { Drawer, type RGB, prepare } from './view.ts';
+import { glacierCover } from './ice/cover';
 import { WATER } from './channels/scenes.ts';
 
 export const isWater = (id: string) => id.startsWith('water-') && id.slice(6) in WATER;
 const SHORE_M = 5;
-export interface WaterPlace extends SiteMaker { region: Region; lift: number }
+export interface WaterPlace extends SiteMaker { drawer: Drawer; region: Region; lift: number }
 let held: { id: string; place: WaterPlace } | null = null;
+export const heldRegion = () => held?.place;
 export function waterPlace(id: string): WaterPlace {
-  if (held?.id !== id) { held = null; const s = WATER[id.slice(6)]!, r = s.build(); held = { id, place: maker(r, new Drawer(r, prepare(r, s.look(r)), s.look(r))) }; }
+  if (held?.id !== id) { held = null; const s = WATER[id.slice(6)]!, r = s.build(), look = s.look(r); held = { id, place: maker(r, new Drawer(r, prepare(r, look), look)) }; }
   return held.place;
 }
 function maker(r: Region, q: Drawer): WaterPlace {
   const half = r.n * r.dx / 2, out: RGB = [0, 0, 0]; let least = Infinity;
-  for (let i = 0; i < r.n * r.n; i++) least = Math.min(least, Math.max(r.rock[i]! + r.soil[i]! + r.ice[i]!, r.water[i]!));
+  for (let i = 0; i < r.n * r.n; i++) least = Math.min(least, Math.max(top(r, i), r.water[i]!));
   const lift = SHORE_M - least, v = r.vol;
   const over = (x: number, y: number, fp: number): number => {
     if (!v || fp < HOLDS_TOPS || x < v.x0 || y < v.y0 || x > v.x0 + v.nx * v.s || y > v.y0 + v.ny * v.s) return DRY;
@@ -25,7 +27,7 @@ function maker(r: Region, q: Drawer): WaterPlace {
     return DRY;
   };
   const dry = (x: number, y: number, fp: number) => Math.max(q.ground(x, y, fp), over(x, y, fp));
-  return { region: r, lift,
+  return { drawer: q, region: r, lift, ...q.iceAt >= 0 && { soils: glacierCover(q) },
     ...(v ? { hangs: { gap: (x: number, y: number, z: number, fp: number) => { const s = q.rockAt(x, y, z - lift, fp); return s < -1e8 ? 1e3 : -s; }, scale: 0.7, R: r.R, from: [half, half] as const,
       range: (x: number, y: number) => x < v.x0 || y < v.y0 || x > v.x0 + v.nx * v.s || y > v.y0 + v.ny * v.s ? [0, 0] as const : [v.z0 + lift, v.z0 + (v.nz - 1) * v.s + lift] as const } } : {}),
     flat(d: Vector3) { const l = len(d); return [dot(d, EAST) * r.R / l + half, dot(d, NORTH) * r.R / l + half, dot(d, PLACE) > 0]; },

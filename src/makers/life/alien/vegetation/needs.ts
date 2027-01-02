@@ -1,3 +1,5 @@
+import type { Gases } from '../../../../universe/systems/air/sea';
+
 export type Range = readonly [from: number, best: number, till: number, to: number];
 export const within = ([a, b, c, d]: Range, x: number): number => x <= a || x >= d ? 0 : x < b ? (x - a) / (b - a) : x > c ? (d - x) / (d - c) : 1;
 
@@ -8,6 +10,7 @@ export interface Needs {
   still?: boolean;
   height?: Range;
   suns?: number;
+  gas?: keyof Gases;
   shore?: Range;
   displaces: number;
   soil: readonly [number, number, number];
@@ -29,7 +32,7 @@ export const NEEDS = {
   salina: { why: 'Salt and strong light: crusts and horns by the rims, out of the brine.', star: [4600, 5200, 7000, 8200], light: [0.7, 0.95, 2, 2.8], pull: [0.3, 0.5, 1.2, 1.7], air: [0.2, 0.35, 1.4, 2.6], T: [8, 16, 36, 46], wet: [0.02, 0.06, 0.24, 0.38], displaces: 1, soil: [0.44, 0.40, 0.34] },
   keel: { why: 'Twice the pull and three times the air: nothing stands taller than it is wide for long.', star: [3700, 4200, 5800, 6700], light: EVEN, pull: [1.15, 1.5, 2.6, 3.6], air: [1.3, 2, 6, 12], T: [2, 8, 23, 31], wet: [0.4, 0.55, 0.9, 1.01], displaces: 0.45, soil: [0.11, 0.085, 0.06] },
   halyard: { why: 'Eight bars of air at the heat of steam.', star: [4500, 5200, 6800, 8000], light: [0.8, 1.1, 2.2, 3], pull: [0.4, 0.6, 1.4, 2], air: [4, 6, 15, 40], T: [60, 80, 112, 122], wet: [0.4, 0.6, 1, 1.01], displaces: 0.9, soil: [0.10, 0.075, 0.055] },
-  mere: { why: 'Cold enough for methane to rain: low, waxy, and spread wide to catch what falls.', star: ANY, light: [0.001, 0.004, 0.06, 0.2], pull: [0.05, 0.1, 0.4, 0.8], air: [0.5, 1, 4, 9], T: [-191, -186, -172, -163], wet: [0.3, 0.5, 1, 1.01], displaces: 1, soil: [0.33, 0.27, 0.19] },
+  mere: { gas: 'ch4', why: 'Cold enough for methane to rain: low, waxy, and spread wide to catch what falls.', star: ANY, light: [0.001, 0.004, 0.06, 0.2], pull: [0.05, 0.1, 0.4, 0.8], air: [0.5, 1, 4, 9], T: [-191, -186, -172, -163], wet: [0.3, 0.5, 1, 1.01], displaces: 1, soil: [0.33, 0.27, 0.19] },
   nox: { why: 'No star: all light is living light.', star: [-1, -0.5, 0.5, 1], light: [-1, -0.5, 1e-4, 1e-3], pull: ANY, air: [20, 50, 120, 300], T: [0, 10, 30, 45], wet: [0.4, 0.6, 1, 1.01], displaces: 1, soil: [0.08, 0.065, 0.055] },
 } as const satisfies Record<string, Needs>;
 export type LandName = keyof typeof NEEDS;

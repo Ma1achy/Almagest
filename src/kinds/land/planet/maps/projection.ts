@@ -25,6 +25,7 @@ export function coloursOf(s: Scale): Colour[] {
 export function stepOf(s: Scale, v: number): number {
   if (!Number.isFinite(v)) return -1;
   if (s.of === 'kinds' || s.of === 'regions') return v >= 0 && v < stepsOf(s) ? Math.floor(v) : -1;
+  if (s.of === 'amount' && s.high === s.low || s.of === 'signed' && s.most === 0) return Math.floor(stepsOf(s) / 2);
   const t = s.of === 'shore' ? v < 0 ? Math.min(.5 - 1e-6, .5 - .5 * v / s.low) : .5 + .5 * v / s.high : s.of === 'signed' ? (v / s.most + 1) / 2 : s.log ? Math.log(Math.max(v, s.low) / s.low) / Math.log(s.high / s.low) : (v - s.low) / (s.high - s.low);
   const n = stepsOf(s); return Math.min(n - 1, Math.max(0, Math.floor(t * n + 1e-9)));
 }
@@ -36,6 +37,9 @@ export const underPoint = (x: number, y: number) => ({ lat: 90 - 180 * Math.min(
 export const pointOf = (lat: number, lon: number): [number, number] => [(((lon + 180) % 360 + 360) % 360) / 360, (90 - lat) / 180];
 
 export type Laying = 'plain' | 'poles';
+export const annulusAt = (x: number, y: number, { innerM, outerM }: { innerM: number; outerM: number }) => ({
+  angleRad: (2 * x - 1) * Math.PI, radiusM: outerM + y * (innerM - outerM),
+});
 export function placeAt(x: number, y: number, how: Laying = 'plain'): { lat: number; lon: number } | null {
   if (how === 'plain') return underPoint(x, y);
   const north = x < .5, X = 4 * (x - (north ? .25 : .75)), Y = 2 * (y - .5), r = Math.hypot(X, Y); if (r > 1) return null;
@@ -50,10 +54,26 @@ export const flat = (map: WorldMap, w: number, h: number, sea?: (d: Vector3) => 
 export function* flatSlices(map: WorldMap, w: number, h: number, sea?: (d: Vector3) => boolean, at = map.along?.first, how: Laying = 'plain'): Generator<void, Uint32Array<ArrayBuffer>> {
   const out = new Uint32Array(w * h), colours = coloursOf(map.scale).map(pack), none = NONE.map(pack), under = new Uint8Array(w * h), lines = !!map.courses, plain = how === 'plain';
   for (let y = 0; y < h; y++) {
+    const annulus = map.annulus;
+    const ring = annulus?.axisymmetric ? annulusAt(0.5, (y + 0.5) / h, annulus) : undefined;
+    if (ring && annulus) {
+      const k = stepOf(map.scale, annulus.read(ring.radiusM, ring.angleRad));
+      out.fill(k < 0 ? none[0]! : colours[k]!, y * w, (y + 1) * w);
+      if (y % 4 === 3) yield;
+      continue;
+    }
     for (let x = 0; x < w; x++) {
+      if (annulus) {
+        const { angleRad, radiusM } = annulusAt((x + 0.5) / w, (y + 0.5) / h, annulus);
+        const k = stepOf(map.scale, annulus.read(radiusM, angleRad));
+        out[y * w + x] = k < 0 ? none[0]! : colours[k]!;
+        continue;
+      }
       const p = placeAt((x + .5) / w, (y + .5) / h, how); if (!p) continue;
       const d = toward(p.lat, p.lon), o = y * w + x, wet = !!sea?.(d); under[o] = Number(wet);
-      const k = lines ? -1 : stepOf(map.scale, map.read(d, at)); out[o] = k < 0 ? none[Number(wet)]! : colours[k]!;
+      const k = lines ? -1 : stepOf(map.scale, map.read(d, at));
+      const ink = k < 0 ? none[Number(wet)]! : colours[k]!;
+      out[o] = map.landAt && !map.landAt(d, 0) ? dim(ink) : ink;
     }
     if (y % 4 === 3) yield;
   }
@@ -63,6 +83,7 @@ export function* flatSlices(map: WorldMap, w: number, h: number, sea?: (d: Vecto
   }
   lay(map, w, h, out, colours, how); return out;
 }
+const dim = (ink: number) => ((ink & 0x00fefefe) >>> 1 | 0xff000000) >>> 0;
 function between(from: Vector3, to: Vector3, w: number, h: number, how: Laying, dot: (x: number, y: number) => void): void {
   const a = placeOf(from), b = placeOf(to); if (how === 'poles' && a.lat >= 0 !== b.lat >= 0) return;
   const [x0, y0] = pointAt(a.lat, a.lon, how), [x1, y1] = pointAt(b.lat, b.lon, how); let dx = x1 - x0; if (how === 'plain') { if (dx > .5) dx -= 1; if (dx < -.5) dx += 1; }

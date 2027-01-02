@@ -6,7 +6,15 @@ import { crystal, ice, layered } from './rock';
 import { courses, sawn } from './laid';
 import { coat, leaf, metal } from './skins';
 
-export const FAMILIES: readonly Family[] = [plain, grains, crystal, layered, ice, courses, sawn, coat, metal, leaf];
+export interface SurfaceFamily extends Omit<Family, 'twin'> {
+  readonly weather?: 'weather' | 'grainWeather' | 'coatWeather';
+}
+
+export const FAMILIES: readonly SurfaceFamily[] = [
+  plain, { ...grains, weather: 'grainWeather' },
+  { ...crystal, weather: 'weather' }, { ...layered, weather: 'weather' }, { ...ice, weather: 'weather' },
+  courses, sawn, { ...coat, weather: 'coatWeather' }, metal, leaf,
+];
 export function family(id: string): number {
   const i = FAMILIES.findIndex(f => f.id === id);
   if (i < 0) broken(`No family '${id}'`);

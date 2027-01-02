@@ -39,7 +39,7 @@ function makeSeen(key: string, reachM: number, originM: number, point = false): 
   const entry: Entry = {
     key, reachM, kind: point ? template : stones,
     cell: { frame: 'g', level: 4, at: [0, 0, 0] },
-    item: stone('g', 0, reachM), came: -Infinity,
+    item: stone('g', 0, reachM),
   };
   return {
     entry, originM, at: [0, 0, -originM], offset: [0, 0, 0],
@@ -168,7 +168,7 @@ describe('R5 and R6 · detail, work queues and residency', () => {
     expect(batch1).toHaveLength(1);
     const batch2 = jobs.take(srcA, 1_000_000);
     const allKeys = [...batch1, ...batch2].map(d => d.key);
-    expect(allKeys).toEqual([5, 6, 8, 99].map(id => `trees|mesh|${JSON.stringify({ id })}`));
+    expect(allKeys).toEqual([8, 6, 5, 99].map(id => `trees|mesh|${JSON.stringify({ id })}`));
     expect(jobs.take(srcB, Infinity)).toHaveLength(1);
     expect(allKeys.some(k => /"id":[1234]\b/.test(k))).toBe(false);
   });
@@ -210,13 +210,13 @@ describe('R5 and R6 · detail, work queues and residency', () => {
       notes: async () => [], touch: async () => {} });
     const run = vi.fn(async () => ({}));
     const jobs = new Jobs({ size: 1, stop() {}, run }, undefined, shelf);
-    const source = { id: 'trees', jobs: { mesh: { keep: 'v1', run: () => ({}), estimateMs: 1 } } };
-    const through = vi.spyOn(shelf, 'through');
+    const source = { id: 'trees', jobs: { mesh: { keep: 'v1', run: () => ({}), estimateMs: 100 } } };
+    const take = vi.spyOn(shelf, 'take');
     jobs.ask(source, 'mesh', 1, 1);
     jobs.begin(source);
     jobs.stop();
-    expect(through).toHaveBeenCalledOnce();
-    await Promise.allSettled([through.mock.results[0]!.value]);
+    expect(take).toHaveBeenCalledOnce();
+    await Promise.allSettled([take.mock.results[0]!.value]);
     expect(run).not.toHaveBeenCalled();
     expect(jobs.idle(source)).toBe(true);
   });
@@ -288,7 +288,7 @@ describe('R5 and R6 · detail, work queues and residency', () => {
         body: 'earth', frame: 'sys/earth/ground', radiusM, gravity: 9.81, seed: 12345,
         eyeM: [(radiusM + 2) * Math.cos(theta), (radiusM + 2) * Math.sin(theta), 0],
       };
-      const update = () => placer.update([stones], [ground], () => ({ amount: 1 }), () => pJobs, source, km);
+      const update = () => placer.update([stones], [ground], () => ({ amount: 1 }), () => pJobs, source);
       update();
       const expected = cellsRound(ground, 64, 220);
       expect(expected.length).toBeGreaterThan(0);

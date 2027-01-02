@@ -173,7 +173,7 @@ export function combineFourCellRecords(dir: Vec3, records: readonly [WayCellReco
   const waterSurfaceM = wetSamples.length === corridorPool.length
     ? wetSamples.reduce((acc, s) => acc + s.waterSurfaceM!, 0) / wetSamples.length
     : null;
-  const heightM = corridorMean(s => s.heightM);
+  const heightM = corridorMean(s => s.heightM), figureRiseM = corridorMean(s => s.figureRiseM ?? 0);
   const waterDepthM = waterSurfaceM === null ? 0 : Math.max(0, waterSurfaceM - heightM);
   const wind = pool.every(s => s.windMS !== undefined)
     ? [meanOf(s => s.windMS![0]), meanOf(s => s.windMS![1]), meanOf(s => s.windMS![2])] as Vec3
@@ -189,6 +189,7 @@ export function combineFourCellRecords(dir: Vec3, records: readonly [WayCellReco
     blockedWallShare,
     sample: {
       heightM,
+      ...figureRiseM !== 0 && { figureRiseM },
       minHeightM,
       maxHeightM,
       slopeTan: Math.min(...corridorPool.map(s => s.slopeTan)) * 0.65 + corridorMean(s => s.slopeTan) * 0.35,

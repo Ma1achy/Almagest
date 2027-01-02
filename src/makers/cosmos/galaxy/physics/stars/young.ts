@@ -1,30 +1,8 @@
 /**
- * Stars of the last 100 Myr as groups, each born from the molecular gas and
- * carried to where it is now: the source of a disc's blue arms. Under 10 Myr
- * they are knots beside the gas; older ones make a smooth skirt, turned past
- * the arm by the rotation and spread by their own motions. One law for all ages.
- *
- *  * Births: molecular mass over its depletion time, at the sites of the same
- *    law as the clouds and the associations (makers/cosmos/galaxy/physics/gas/clouds.ts molecularSite).
- *  * The sites know the gas in 64 steps round a ring; the finer patches and
- *    cloud complexes of the gas maps (makers/cosmos/galaxy/physics/gas/flow/disc-structure.ts) weight each group,
- *    so knots gather where the dust does.
- *  * Young stars have no size of their own: they gather on every scale from some
- *    10 pc to .7 kpc, irregular and nested, with mass going as size to the power 1.5
- *    (LMC, Miller+2022 2202.09267; M33 1.6-2.0, Bastian+2007 0706.0495). So births come in complexes of
- *    dN/dM ~ M^-2 (no scale preferred), each split in four again and again
- *    down to groups of PIECE. The surface density, about 1 Msun/pc^2, is assumed.
- *  * Parts born close are close in age: 20 Myr over .2 kpc, going as size to
- *    the power .33 (Efremov & Elmegreen 1998, LMC).
- *  * A tenth of the stars are born in bound clusters (M31 4-8 %, Johnson+2016 1606.05349), dN/dM ~ M^-2 from 1e3 to
- *    1e5 Msun [assumed; R136 in the LMC has at least 2.2e4 inside 4.7 pc, Andersen+2009], which stay together.
- *  * Motion since birth, in the frame of the arm pattern: rotation, and an epicycle from
- *    the clouds' own random speed, 7.8 km/s (Stark & Brand 1989). Parts of a complex differ in speed as
- *    clouds do over their size: 1.1 km/s (size / pc)^.38 in three axes (Larson 1981), with size four
- *    times the scatter.
- *  * A group's stars leave it at 3 km/s [assumed; measured associations 2-5].
- *    Epicycles hold them within about 3 km/s / kappa across the disc; along it
- *    they shear into a stream.
+ * source: cloud/galaxy-real physics/young-stars.ts, the groups of the last 100 Myr.
+ * Kennicutt (1998), stars form as gas to the power 1.4. Nests of three with sizes falling by 2.08: dimension 1.5 +- .15 of young stars and clusters.
+ * Efremov and Elmegreen (1998), ages are close within a nest. Stark and Brand (1989), clouds move at 7.8 km/s.
+ * Andersen et al. (2009), R136 holds 2.2e4 suns inside 4.7 pc. ESTIMATE: the sizes of nests, columns of full and of poor gas, the haze, the parts.
  */
 import { gathered, molecularSite, random } from '../gas/clouds';
 import { KNOT_LIFE, lightPerFormed, youngPlace, YOUNG_LIFE } from '../galaxy-model';
@@ -33,20 +11,35 @@ import { evalSpiralKinematics, type GalaxyStructureContext } from '../../subsyst
 import { evalYoungMidplaneZ } from '../../subsystems/disc/warp';
 import { birthFactor } from '../../subsystems/stars/associations';
 import { SECH2_RMS, youngHeight } from '../stellar/layers';
-import { erf } from '../../../../../core/math/integration/erf';
+import { modulation, radialPair } from '../gas/structure/columns';
+import { pow, pow10, whole } from '../../../../../core/math/det';
+import { erf } from '../../../../../core/math/integration/erf.twin';
+import { atOnce } from '../../slices';
+import { memberPlace } from './member-place';
 
 export const GROUP_MIN = 1e3, GROUP_MAX = 1e5;
-const CLOUD_SPEED = 7.8, LEAVE_SPEED = 3;
-const apart = (s: number) => Math.min(1, (1.1 / Math.sqrt(3) * (4000 * s) ** .38 / CLOUD_SPEED) ** 2);
-export const PIECE = 1500;
-const MOST = 140000;
-export const BOUND = .1;
-const scatter = (mass: number) => .2 * (mass / 1.25e5) ** (1 / 1.5);
-const COMPLEX_MAX = 8e5;
+const CLOUD_SPEED = 7.8, LEAVE_SPEED = 3, BIRTH_SIZE = .011;
+const MOST = 40000, STREAMS = 4;
+const COMPLEX = 81, SCATTER = [.27, .13, .0625, .03] as const, DRAWN = 1.9;
+const FULL_COLUMN = 25, POOR_COLUMN = 5, HAZE = .22, PLACES = 4;
+const SPLIT = 1500, PARTS = 12, PARTS_ID = 60000;
+const birthSize = (mass: number, z: number) => BIRTH_SIZE * pow(mass / 1e4, .3) * Math.exp(.45 * z);
 
 export function epicycle(omega: number, kappa: number, u: number, v: number, t: number): [number, number] {
   const s = Math.sin(kappa * t), c = 1 - Math.cos(kappa * t), g = 2 * omega / kappa;
   return [(u * s + g * v * c) / kappa, v * t - g * u * c / kappa - g * g * v * (t - s / kappa)];
+}
+
+// source: OURS, a nest narrower than the layer lies at one height in it: each size of nest takes the share of the layer's spread that it covers, the smallest first, and the site the rest
+function standing(nests: readonly { readonly scatter: number; readonly drawn: number }[], site: number, layerKpc: number): number {
+  const deep = layerKpc * SECH2_RMS;
+  let left = 1, sum = 0;
+  for (let l = nests.length - 1; l >= 0; l--) {
+    const { scatter, drawn } = nests[l]!, part = Math.min(left, scatter / deep * scatter / deep);
+    left -= part;
+    sum += Math.sqrt(part) * drawn;
+  }
+  return Math.atanh(Math.max(-.999, Math.min(.999, erf((sum + Math.sqrt(left) * site) * Math.SQRT1_2))));
 }
 
 export const GROUP_LIGHT = (() => {
@@ -55,69 +48,82 @@ export const GROUP_LIGHT = (() => {
   return out;
 })();
 
-export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; stars: Float32Array; stand: Float32Array } | undefined {
+export interface YoungGroups { rows: Float32Array; parts: Float32Array; stars: Float32Array; stand: Float32Array }
+export const youngGroups = (ctx: GalaxyStructureContext): YoungGroups | undefined => atOnce(youngGroupsSteps(ctx));
+export function* youngGroupsSteps(ctx: GalaxyStructureContext): Generator<void, YoungGroups | undefined> {
   const gas = ctx.gas;
   if (!gas?.tables) return undefined;
   const seed = ctx.params.seed >>> 0, k = gas.kpcPerUnit;
-  const formed = gas.tables.mH2 / gas.tables.depletion * YOUNG_LIFE * 1e6;
-  const piece = Math.max(PIECE, formed / MOST), n = Math.ceil(formed / piece), rows: number[] = [], stars: number[] = [], stand: number[] = [], total = [0, 0];
-  const mean = GROUP_MIN * Math.log(GROUP_MAX / GROUP_MIN) / (1 - GROUP_MIN / GROUP_MAX), bound = BOUND * piece / (BOUND * piece + (1 - BOUND) * mean);
+  const formed = gas.tables.mH2 / gas.tables.depletion * YOUNG_LIFE * 1e6, mean = GROUP_MIN * Math.log(GROUP_MAX / GROUP_MIN) / (1 - GROUP_MIN / GROUP_MAX);
+  const n = Math.min(MOST, Math.ceil(formed / mean)), rows: number[] = [], stars: number[] = [], stand: number[] = [], total = [0, 0];
   const normal = (id: number, j: number) => Math.sqrt(-2 * Math.log(Math.max(1e-9, random(seed, id, j)))) * Math.cos(2 * Math.PI * random(seed, id, j + 1));
-  const height = youngHeight(ctx);
-  let site = { r: 0, phi: 0 };
+  const home = (ctx.params.localBubble ?? 0) > 0, height = youngHeight(ctx), sinPitch = ctx.tanPitch / Math.hypot(1, ctx.tanPitch), cosPitch = 1 / Math.hypot(1, ctx.tanPitch);
+  let site = { r: 0, phi: 0 }, wealth = 1, nest = COMPLEX;
   const rate = ctx.potential?.table ? 20 / MYR_PER_KPC_PER_KMS : 1, speed = 20 / MYR_PER_KPC_PER_KMS / k;
-  const levels: { own: number; s: number; x: number; y: number; z: number; t: number; u: number; v: number }[] = [];
-  let depth = 0, rich = 1;
-  for (let i = 0, first = 0, size = 0, complex = -1, born = 0; i < n; i++) {
-    if (i === first + size) {
-      complex++; first = i;
-      size = Math.max(1, Math.round(1 / (piece / COMPLEX_MAX + (1 - piece / COMPLEX_MAX) * random(seed, 200000 + complex, 11))));
-      const s = molecularSite(gas, 200000 + complex, seed);
-      site = { r: s.r, phi: s.phi };
-      born = YOUNG_LIFE * random(seed, 200000 + complex, 10);
-    }
-    let dx = 0, dy = 0, age = born, du = 0, dv = 0;
-    depth = 0;
-    for (let m = 1; m < size; depth++, m *= 4) {
-      const own = 1e6 * (depth + 1) + first + m * Math.floor((i - first) / m);
-      if (levels[depth]?.own !== own) {
-        const s = scatter(Math.min(4 * m, size) * piece);
-        const move = Math.sqrt(Math.max(0, apart(s) - (m > 1 ? apart(scatter(m * piece)) : 0)));
-        levels[depth] = {
-          own, s, u: move * normal(own, 26), v: move * normal(own, 28), x: s * normal(own, 20),
-          y: s * normal(own, 22), z: normal(own, 24), t: 20 * (s / .2) ** .33 * (random(seed, own, 16) - .5)
-        };
+  for (let i = 0; i < n; i++) {
+    const id = 200000 + i;
+    if (i % COMPLEX === 0) { yield; const q = random(seed, id, 61); nest = q < .08 ? COMPLEX : q < .3 ? COMPLEX / 3 : q < .65 ? COMPLEX / 9 : COMPLEX / 27; }
+    if (i % nest === 0) {
+      let sum = 0;
+      for (let place = 0; place < PLACES; place++) {
+        const at = molecularSite(gas, 200000 + PLACES * i / 3 + place, seed),
+          here = Math.max(.02, modulation(radialPair(gas.tables, at.r), 'H2', at.phi)), weight = pow(gathered(gas, at.r, at.phi) * here, 1.4) / here;
+        sum += weight;
+        if (random(seed, id, 50 + place) * sum <= weight) site = { r: at.r, phi: at.phi };
       }
-      const part = levels[depth]!;
-      dx += part.x; dy += part.y; age += part.t; du += part.u; dv += part.v;
+      const column = gas.sigma('H2', site.r, site.phi);
+      while (nest > 3 && nest / COMPLEX > 2 * column / FULL_COLUMN) nest /= 3;
+      wealth = Math.exp(.5 * normal(id, 60)) * Math.min(1, column / POOR_COLUMN);
     }
-    age = Math.abs(age);
-    if (age > YOUNG_LIFE) age = 2 * YOUNG_LIFE - age;
-    const id = 1e7 + i, cluster = random(seed, id, 10) < bound, t = age / 20;
+    let dx = 0, dy = 0;
+    const heights: { readonly scatter: number; readonly drawn: number }[] = [];
+    SCATTER.forEach((scatter, l) => {
+      if (whole(3, SCATTER.length - l) > nest) return;
+      const own = 300000 + 1e6 * (l + 1) + Math.floor(i / whole(3, SCATTER.length - 1 - l)), stretch = pow(Math.sqrt(DRAWN), 1 / (l + 1));
+      const a = scatter * stretch * normal(own, 20), b = scatter / stretch * normal(own, 22);
+      dx += a * sinPitch + b * cosPitch; dy += ctx.winding * (a * cosPitch - b * sinPitch);
+      heights.push({ scatter, drawn: normal(own, 24) });
+    });
     const bornR = Math.hypot(site.r + dx, dy), bornPhi = site.phi + Math.atan2(dy, site.r + dx), r0 = bornR / k, kin = evalSpiralKinematics(ctx, r0);
-    const mass = cluster ? GROUP_MIN / (1 - (1 - GROUP_MIN / GROUP_MAX) * random(seed, id, 11)) : piece;
-    const fast = CLOUD_SPEED * speed, whole = Math.sqrt(1 - (size > 1 ? apart(scatter(size * piece)) : 0));
-    du = fast * (du + whole * normal(200000 + complex, 26)); dv = fast * (dv + whole * normal(200000 + complex, 28));
-    const own = LEAVE_SPEED * speed * Math.sqrt(-2 * Math.log(Math.max(1e-9, random(seed, id, 14)))), a = 2 * Math.PI * random(seed, id, 15);
-    const om = kin.omega * rate, ka = kin.kappa * rate, old = age >= KNOT_LIFE;
-    const phase = bornPhi + kin.driftPerUnitTime * t, wide = scatter(piece) / k + (cluster ? 0 : LEAVE_SPEED * speed * Math.min(t, 1 / ka));
-    if ((i - first) % 4 === 0) rich = gathered(gas, bornR, bornPhi);
-    const [dr, ahead] = epicycle(om, ka, du + own * Math.cos(a), dv + own * Math.sin(a), t);
-    const r = Math.abs(r0 + dr), phi = phase - ctx.winding * ahead / Math.max(r0, .02), x = r * Math.cos(phi), y = r * Math.sin(phi);
-    const l = mass * rich * (1 - youngPlace(age).region) * lightPerFormed(age) * birthFactor(ctx, r0, x, y);
-    rows.push(x, y, wide, old ? 0 : l, old ? l : 0);
-    const layer = height(r)[0], deep = (layer * k * SECH2_RMS) ** 2;
-    let left = 1, g = 0;
-    for (let l = 0; l < depth; l++) {
-      const part = levels[l]!, share = Math.min(left, part.s * part.s / deep);
-      left -= share; g += Math.sqrt(share) * part.z;
+    const age = (YOUNG_LIFE * random(seed, 200000 + Math.floor(i / nest), 10 + nest) + 20 * random(seed, 200000 + Math.floor(i / 9), 16) + 7 * random(seed, id, 10)) % YOUNG_LIFE, t = age / 20;
+    const most = home ? GROUP_MAX : Math.max(10 * GROUP_MIN, GROUP_MAX * Math.min(1, gas.sigma('H2', bornR, bornPhi) / FULL_COLUMN));
+    const mass = 1 / (1 - (1 - GROUP_MIN / most) * random(seed, id, 11));
+    const fast = CLOUD_SPEED * speed * Math.sqrt(-2 * Math.log(Math.max(1e-9, random(seed, id, 12)))), way = 2 * Math.PI * random(seed, id, 13);
+    const om = kin.omega * rate, ka = kin.kappa * rate, old = age >= KNOT_LIFE, streams = old ? STREAMS : 1;
+    const phase = bornPhi + kin.driftPerUnitTime * t, size = birthSize(GROUP_MIN * mass, normal(id, 40)) / k + LEAVE_SPEED * speed * Math.min(t, 1 / ka);
+    const light = mass * wealth * Math.sqrt(gathered(gas, bornR, bornPhi)) * (1 - youngPlace(age).region) * lightPerFormed(age) / streams;
+    for (let part = 0; part < streams; part++) {
+      const own = old ? LEAVE_SPEED * speed * Math.sqrt(-2 * Math.log(Math.max(1e-9, random(seed, id, 14 + 2 * part)))) : 0, a = 2 * Math.PI * random(seed, id, 15 + 2 * part);
+      const [dr, ahead] = epicycle(om, ka, fast * Math.cos(way) + own * Math.cos(a), fast * Math.sin(way) + own * Math.sin(a), t);
+      const r = Math.abs(r0 + dr), phi = phase - ctx.winding * ahead / Math.max(r0, .02), x = r * Math.cos(phi), y = r * Math.sin(phi), l = light * birthFactor(ctx, r0, x, y);
+      const wide = old && part >= STREAMS / 2 ? Math.max(size, HAZE / k) : size, layer = height(r)[0];
+      const z = standing(heights, normal(200000 + Math.floor(i / nest), 64), layer * k);
+      rows.push(x, y, wide, old ? 0 : l, old ? l : 0);
+      stars.push(6 + Math.log10(Math.max(1, age)), evalYoungMidplaneZ(ctx, r, phi, x, y) + layer * z);
+      const spread = Math.min(wide / layer, SECH2_RMS);
+      stand.push(z, z * z + spread * spread);
+      total[old ? 1 : 0]! += l;
     }
-    g += Math.sqrt(left) * normal(200000 + complex, 24);
-    const z = Math.atanh(Math.max(-.999, Math.min(.999, erf(g * Math.SQRT1_2))));
-    stars.push(6 + Math.log10(Math.max(1, age)), evalYoungMidplaneZ(ctx, r, phi, x, y) + layer * z);
-    stand.push(z, z * z + Math.min(wide / layer, SECH2_RMS) ** 2);
-    total[old ? 1 : 0]! += l;
   }
   for (let i = 0; i < rows.length; i += 5) { rows[i + 3]! /= total[0]! || 1; rows[i + 4]! /= total[1]! || 1; }
-  return { rows: Float32Array.from(rows), stars: Float32Array.from(stars), stand: Float32Array.from(stand) };
+  const unsplit = Float32Array.from(rows);
+  split(rows, stars, stand, seed, k, ctx.hand);
+  return { rows: unsplit, parts: Float32Array.from(rows), stars: Float32Array.from(stars), stand: Float32Array.from(stand) };
+}
+
+function split(rows: number[], stars: number[], stand: number[], seed: number, kpc: number, hand: 1 | -1) {
+  const lightOf = (i: number) => rows[5 * i + 3]! + rows[5 * i + 4]!, order = Array.from({ length: rows.length / 5 }, (_, i) => i).sort((a, b) => lightOf(b) - lightOf(a));
+  const at: [number, number, number] = [0, 0, 0];
+  for (const i of order.slice(0, SPLIT)) {
+    const [x, y, sigma, knot, skirt] = rows.slice(5 * i, 5 * i + 5) as [number, number, number, number, number],
+      age = stars[2 * i]!, z = stars[2 * i + 1]!, [first, second] = [stand[2 * i]!, stand[2 * i + 1]!];
+    const w = Array.from({ length: PARTS }, (_, j) => pow10(1.3 * random(seed, 9e6 + i, 70 + j))), sum = w.reduce((a, b) => a + b, 0);
+    for (let j = 0; j < PARTS; j++) {
+      memberPlace(seed, PARTS_ID + i, j, sigma * 1000 * kpc, pow10(age - 6), at);
+      const o = j ? rows.length : 5 * i, q = j ? stars.length : 2 * i;
+      [x + sigma * at[0], y + hand * sigma * at[1], sigma * (.16 + .4 * random(seed, 9e6 + i, 90 + j)), knot * w[j]! / sum, skirt * w[j]! / sum].forEach((v, c) => { rows[o + c] = v; });
+      stars[q] = age; stars[q + 1] = z;
+      stand[q] = first; stand[q + 1] = second;
+    }
+  }
 }

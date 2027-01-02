@@ -1,7 +1,9 @@
+import { LOOSE_GRAINS } from '../families/grains';
 import { NONE, type Bed, type MaterialRow, type Solid, type SolidBody, type SolidHeat, type Stuff } from '../../../../core/physics/matter/types';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { FAMILIES } from '../families/index';
-import { isKindOfMatter, KINDS } from '../kinds';
+import { recipeNamed } from '../specimens';
+import type { SurfaceRecipe } from '../patterns';
 import { LOOSE_RATTLE } from '../../../../core/physics/matter/substances/tables/numbers';
 import { SUBSTANCES, hasSubstance, substance } from '../../../../core/physics/matter/substances/index';
 
@@ -71,10 +73,12 @@ function inWeather(body: SolidBody, state: GroundState): Solid {
 const UNDER_THE_COAT = 2, BETWEEN_THE_GRAINS = 3;
 // source: what fills the pores of a heap and does not lie loose itself, as bitumen between stones, binds it into one body.
 function binderOf(row: MaterialRow): SolidBody | undefined {
+  if (row.form === LOOSE_GRAINS) return undefined;
   const between = row.sub[BETWEEN_THE_GRAINS]!, body = FAMILIES[row.family]?.id === 'grains' && between !== NONE ? SUBSTANCES[between]!.body : undefined;
   return body?.looseHeap || body?.bed ? undefined : body;
 }
-function piecesOf(row: MaterialRow, binder: SolidBody | undefined): { share: number; body: SolidBody }[] {
+function piecesOf(row: SurfaceRecipe, binder: SolidBody | undefined): { share: number; body: SolidBody }[] {
+  if (row.parent) return piecesOf(row.parent, binder);
   const under = row.sub[UNDER_THE_COAT]!;
   if (FAMILIES[row.family]?.id === 'coat' && under !== NONE) return [{ share: 1, body: SUBSTANCES[under]!.body }];
   const pieces = row.sub.flatMap((s, i) => s !== NONE && row.share[i]! > 0 && !(binder && i === BETWEEN_THE_GRAINS)
@@ -99,7 +103,8 @@ export function solidOf(row: MaterialRow, state: GroundState = AS_IT_LIES): Roug
 export const solidFrom = (stuff: Stuff, state: GroundState = AS_IT_LIES): Result<RoughSolid, NoSuchMaterial> => typeof stuff === 'string' ? solidNamed(stuff, state) : succeeded(solidOf(stuff, state));
 
 export function solidNamed(name: string, state: GroundState = AS_IT_LIES): Result<RoughSolid, NoSuchMaterial> {
-  if (isKindOfMatter(name)) return succeeded(solidOf(KINDS[name](), state));
+  const recipe = recipeNamed(name, 1);
+  if (recipe) return succeeded(solidOf(recipe, state));
   if (!hasSubstance(name)) return failed({ kind: 'no-such-material', name });
   const { body } = SUBSTANCES[substance(name)]!;
   return succeeded({ ...mixed([{ share: 1, body: inWeather(body, state) }]), looseShare: Number(body.looseHeap), reliefM: 0, asperityM: POLISHED_ASPERITY_M });

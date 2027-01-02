@@ -1,8 +1,10 @@
-import { BLOCKS, BODIES, CELL, WIDTHS, cellLevel, chanceOf, covered } from '../../../engine/run/things/strewn';
+import { BLOCKS, BODIES, CELL, WIDTHS, cellLevel, chanceOf, covered } from '../../../engine/run/things/ground/strewn';
 import { faceOf } from '../../../core/math/geometry/cube';
 import { inCell } from '../../../engine/run/things/place';
 import { causeOf } from '../../../makers/land/planet-sites/living/ground/causes';
 import { closure } from '../../../makers/life/flora/sites/causes/cause';
+import { craftAt } from '../../catalogue/craft';
+import { succeeded } from '../../../core/result';
 import { LIFE_KEYS, LIFE_WORDS, lifeOn } from '../../catalogue/lives';
 import { entries, missing, share, withScience } from '../../field.ts';
 import type { FieldSite } from '../site';
@@ -42,13 +44,22 @@ export const thingFields = withScience([
   ...WIDTHS.slice(0, BODIES).map((width, i) =>
     stones('generation', 'stone' + i, 'Stone chance before water check, up to ' + width + ' m', 'share',
       s => stoneChance(s, width), [], share)),
-  ...LIFE_KEYS.flatMap(k => LIFE_WORDS[k].answered.length ? [
+  {
+    ...life('generation', 'stations', LIFE_WORDS.stations.label, 'status', () => undefined),
+    source: 'works → standing orbital stations',
+    faces: ['works'] as const,
+    async from(asked, take) {
+      const craft = await craftAt(take, asked);
+      return craft.ok ? succeeded(() => craft.value.length ? 'yes' : 'no') : craft;
+    },
+  },
+  ...LIFE_KEYS.filter(k => k !== 'stations').flatMap(k => LIFE_WORDS[k].answered.length ? [
     life('generation', k, LIFE_WORDS[k].label, 'status', s => {
       const found = lifeOn(s.system()!, s.body()!, s.source.how);
       if (found?.may?.includes(k)) return 'may';
       return LIFE_WORDS[k].answered.some(g => found?.[g]?.includes(k)) ? 'yes' : 'no';
     }),
-  ] : missing('things', 'body', 'generation', 'No generated world answer in LIFE_WORDS', { [k]: LIFE_WORDS[k].label })),
+  ] : missing('things', 'body', 'generation', k === 'ships' ? 'A catalogue of ships in flight is not in yet' : 'No generated world answer in LIFE_WORDS', { [k]: LIFE_WORDS[k].label })),
   ...missing('things', 'ground', 'generation', 'No placement on catalogue ground', {
     buildings: 'Building sites', animalSites: 'Animal sites',
   }),

@@ -1,13 +1,14 @@
 import { failed, succeeded } from '../../core/result';
 import type { Answer, PlaceAsked } from '../../universe/address/faces';
 import type { Eye } from '../../universe/ages/seen';
-import { openCatalogue, type Sky } from '../../universe/catalogue';
-import { galaxiesOf } from '../../universe/census/causes';
-import { nowAt, timeLimitWords, type Now, type TimeLimitFault } from '../../universe/time/now';
+import { openCatalogue, placeOf, type Sky } from '../../universe/catalogue';
+import { WHOLE_UNIVERSE } from '../../universe/address/place-key';
+import { catalogueCauses, recipeNow } from './recipe';
+import { timeLimitWords, type DarkTime, type Now } from '../../universe/time/now';
 import type { WebRequest } from '../../universe/web/gives';
 import { catalogueAddress } from '../galaxy/scene';
 
-export const outsideTime = (fault: TimeLimitFault): Answer<never> =>
+export const outsideTime = (fault: DarkTime): Answer<never> =>
   failed({ kind: 'outside-law', law: 'cosmology', says: timeLimitWords(fault) });
 
 export function galaxyPlace(sky: Sky, address: string, etaMpc: number): Answer<Eye['place']> {
@@ -19,14 +20,15 @@ export function galaxyPlace(sky: Sky, address: string, etaMpc: number): Answer<E
 }
 
 export function observation({ seed, how, mode = 'everywhere', stoppedAt }: WebRequest) {
-  const sky = openCatalogue({ seed, causes: galaxiesOf(how) });
+  const sky = openCatalogue({ seed, causes: catalogueCauses(how) });
   return (asked: PlaceAsked): Answer<{ sky: Sky; now: Now; eye: Eye }> => {
     const stopped = mode === 'light-stopped' ? stoppedAt : undefined;
     if (mode === 'light-stopped' && !stopped) return failed({ kind: 'part-not-in-yet', what: 'The place and date where light stopped' });
     const moment = stopped?.moment ?? asked.moment;
-    const now = nowAt(how, moment);
+    const now = recipeNow(how, moment, false);
     if (!now.ok) return outsideTime(now.error);
-    const origin = stopped ? succeeded(stopped.place) : galaxyPlace(sky, asked.address, now.value.eta);
+    // source: ages/seen.ts, a view of everywhere at one date takes no delay of light, so any origin gives the same web
+    const origin = stopped ? succeeded(stopped.place) : mode === 'everywhere' && asked.address === WHOLE_UNIVERSE ? succeeded(placeOf([0, 0, 0])) : galaxyPlace(sky, asked.address, now.value.eta);
     if (!origin.ok) return origin;
     const eye: Eye = { mode, moment, place: origin.value, how, stoppedAt: stopped };
     return succeeded({ sky, now: now.value, eye });

@@ -1,8 +1,11 @@
+import { chooseDriveForBase } from './preference';
+import { installationYears } from '../parts';
+import { jointRating } from '../../../kit/strain';
 import { succeeded, type Result } from '../../../../../core/result';
-import type { SpaceWorkFault } from '../../faults';
+import { unavailableWorkMaterial, type SpaceWorkFault } from '../../faults';
 import type { SpaceDesignBase } from '../bases';
 import { readBodyPath } from '../body-path';
-import { availableDrivesFor, driveForSpeed, type DriveSpec } from './drives';
+import { availableDrivesFor, type DriveSpec } from './drives';
 import { solvePowerSupply, solveRadiatorBalance } from '../laws';
 import type { StructuralMaterial } from '../materials';
 import {
@@ -12,61 +15,15 @@ import {
   type WorkPart,
 } from '../parts';
 import type { PeopleSmallFace } from '../people-face';
-import { solveRocketBudget } from './index';
+import { SUNLIGHT_WM2, rocketFittings, solveRocketBudget } from './index';
 import type { SynthesisEnvironment } from '../synthesize';
-import { RADIATOR_EMISSIVITY, STANDARD_GRAVITY_MS2, clampRange, type Kelvin, type SquareMetres, type Watts } from '../../units';
+import { RADIATOR_EMISSIVITY, STANDARD_GRAVITY_MS2, type Kelvin, type SquareMetres, type Watts } from '../../units';
 
 export interface DriveAndThermalResult {
   readonly propulsion: PropulsionSummary;
   readonly chosenDrive: DriveSpec;
   readonly propellantMassKg: number;
   readonly radiator: { readonly areaM2: SquareMetres; readonly radiatorTempK: Kelvin; readonly heatOutW: Watts };
-}
-
-function chooseDriveForBase(
-  base: SpaceDesignBase,
-  drives: readonly DriveSpec[],
-  deltaVAskedMs: number,
-  primaryFuelTag: string | undefined,
-): DriveSpec {
-  const requestedDriveTag = readBodyPath(base.body, 'craft.drive');
-  if (requestedDriveTag === 'anti') return drives.find(d => d.id === 'antimatter-pion') ?? driveForSpeed(drives, deltaVAskedMs) ?? drives[0]!;
-  if (requestedDriveTag === 'fusion') {
-    return (
-      drives.find(d => d.id === (deltaVAskedMs > 1.0e6 ? 'interstellar-fusion' : 'fusion-torch')) ??
-      drives.find(d => d.id === 'interstellar-fusion') ??
-      drives[drives.length - 1]!
-    );
-  }
-  if (requestedDriveTag === 'pulse') return drives.find(d => d.id === 'nuclear-pulse') ?? driveForSpeed(drives, deltaVAskedMs) ?? drives[0]!;
-  if (requestedDriveTag === 'nuclear') return drives.find(d => d.id === 'nuclear-thermal') ?? driveForSpeed(drives, deltaVAskedMs) ?? drives[0]!;
-  if (requestedDriveTag === 'electric') return drives.find(d => d.id === 'solar-electric') ?? driveForSpeed(drives, deltaVAskedMs) ?? drives[0]!;
-  if (requestedDriveTag === 'sail') return drives.find(d => d.id === 'solar-sail') ?? driveForSpeed(drives, deltaVAskedMs) ?? drives[0]!;
-  if (requestedDriveTag === 'beam') return drives.find(d => d.id === 'laser-beam-sail') ?? driveForSpeed(drives, deltaVAskedMs) ?? drives[0]!;
-  if (requestedDriveTag === 'bent') return drives.find(d => d.id === 'rule-bent') ?? driveForSpeed(drives, deltaVAskedMs) ?? drives[0]!;
-  if (primaryFuelTag === 'alcohol') return drives.find(d => d.id === 'alcohol-lox') ?? drives[0]!;
-  if (primaryFuelTag === 'kero') return drives.find(d => d.id === 'kerosene-lox') ?? drives[0]!;
-  if (primaryFuelTag === 'methane') return drives.find(d => d.id === 'methane-lox') ?? drives[0]!;
-  if (primaryFuelTag === 'hydrogen') return drives.find(d => d.id === 'hydrogen-lox') ?? drives[0]!;
-  if (primaryFuelTag === 'storable') return drives.find(d => d.id === 'storable-hypergolic') ?? drives[0]!;
-  if (primaryFuelTag === 'solid') return drives.find(d => d.id === 'solid-grain') ?? drives[0]!;
-  if (primaryFuelTag === 'nuclear') return drives.find(d => d.id === 'nuclear-thermal') ?? drives[0]!;
-  if (base.family !== 'ship') {
-    return (
-      drives.find(d => d.id === 'solar-electric') ??
-      drives.find(d => d.id === 'storable-hypergolic') ??
-      drives[0]!
-    );
-  }
-  if (deltaVAskedMs <= 12000) {
-    return (
-      drives.find(d => d.id === 'nuclear-thermal') ??
-      drives.find(d => d.id === 'methane-lox') ??
-      drives.find(d => d.id === 'kerosene-lox') ??
-      drives[0]!
-    );
-  }
-  return driveForSpeed(drives, deltaVAskedMs) ?? drives[0]!;
 }
 
 export function buildDriveAndThermalParts(
@@ -84,7 +41,6 @@ export function buildDriveAndThermalParts(
   mended: string[],
 ): Result<DriveAndThermalResult, SpaceWorkFault> {
   let order = initialOrder;
-  const stepYears = (idx: number, total: number) => (buildDurationYears * idx) / Math.max(1, total);
   const prePropSums = sumWorkParts(parts);
 
   // source: src/makers/built/made/rust/src/craft/size.rs Need.to == "high" sounding-rocket burnout speed and ship.rs need.speed / need.burn
@@ -99,7 +55,7 @@ export function buildDriveAndThermalParts(
       }
       return rawMore;
     }
-    if (base.family === 'ship') return 3400;
+    if (base.provisions.deltaVMps !== undefined) return base.provisions.deltaVMps;
     return Math.max(45, env.stationKeepingDeltaVMsPerYear * Math.min(designLifeYears, 10));
   })();
 
@@ -112,23 +68,24 @@ export function buildDriveAndThermalParts(
     if (typeof rawBurnDays === 'number' && rawBurnDays > 0) return Math.max(60, rawBurnDays * 86400);
     const rawDays = readBodyPath(base.body, 'need.days');
     if (typeof rawDays === 'number' && rawDays > 10) return Math.max(900, rawDays * 0.1 * 86400);
-    return base.family === 'ship' ? 900 : 7200;
+    return base.provisions.burnS;
   })();
 
   const drives = availableDrivesFor(people.techLevel, people.elements, allowImagined, false);
   const rawFuelList = readBodyPath(base.body, 'craft.fuel');
   const primaryFuelTag = Array.isArray(rawFuelList) && typeof rawFuelList[0] === 'string' ? rawFuelList[0] : undefined;
   const chosenDrive = chooseDriveForBase(base, drives, deltaVAskedMs, primaryFuelTag);
+  if (!chosenDrive) return unavailableWorkMaterial('propulsion', people.techLevel);
 
   // source: Stuhlinger 1964 Ion Propulsion for Space Flight power-limited rocket max acceleration a_max = 2 * alpha / ve
   const powerLimitedMinBurnS = chosenDrive.propellantless
     ? 60
     : (deltaVAskedMs * chosenDrive.vacExhaustMs) / Math.max(1, 0.55 * chosenDrive.enginePowerPerKgW);
   const burnDurationS =
-    chosenDrive.id === 'solar-sail'
-      ? Math.max(baseBurnDurationS, deltaVAskedMs / ((3e-4 * starFluxWm2) / 1361))
-      : chosenDrive.id === 'laser-beam-sail'
-        ? Math.max(baseBurnDurationS, deltaVAskedMs / 25)
+    chosenDrive.film
+      ? Math.max(baseBurnDurationS, deltaVAskedMs / ((chosenDrive.film.accelerationAtSunMS2 * starFluxWm2) / SUNLIGHT_WM2))
+      : chosenDrive.beamAccelerationMS2
+        ? Math.max(baseBurnDurationS, deltaVAskedMs / chosenDrive.beamAccelerationMS2)
         : Math.max(baseBurnDurationS, powerLimitedMinBurnS);
   const stageCountFromFuel = Array.isArray(rawFuelList) && rawFuelList.length > 0 ? rawFuelList.length : undefined;
   const payloadForPropKg = Math.max(120, prePropSums.massKg);
@@ -142,11 +99,10 @@ export function buildDriveAndThermalParts(
       surfaceLaunch: false,
       sinkTempK: env.sinkTempK,
       starFluxWm2,
-      hullTechFactor: clampRange(1.25 - 0.55 * people.techLevel, 0.55, 1.25),
-      radiatorKgPerM2: 7.5,
+      ...rocketFittings(people.techLevel),
       stages:
         stageCountFromFuel ??
-        (base.family === 'ship' && deltaVAskedMs > chosenDrive.vacExhaustMs * 1.9 ? 2 : 1),
+        (base.provisions.staged && deltaVAskedMs > chosenDrive.vacExhaustMs * 1.9 ? 2 : 1),
     },
     allowImagined,
   );
@@ -186,7 +142,7 @@ export function buildDriveAndThermalParts(
       areaM2: 2 * Math.PI * tankRadiusM * tankLenM,
       strengthLimitPa: hullMaterial.workingStressPa,
       installedOrder: ++order,
-      addedAtYears: stepYears(2, 8),
+      addedAtYears: installationYears(buildDurationYears, 2),
       joints: [],
     });
   }
@@ -204,14 +160,14 @@ export function buildDriveAndThermalParts(
     massKg: Math.max(18, rb.engineMassKg),
     powerInW: 0,
     powerOutW: 0,
-    heatInW: base.family === 'ship' ? rb.wasteHeatW * 0.05 : 0,
+    heatInW: rb.wasteHeatW * base.provisions.heatShare,
     heatOutW: 0,
     temperatureK: rb.radiatorTempK,
     volumeM3: Math.max(1.5, rb.engineMassKg / 450),
     areaM2: 8,
     strengthLimitPa: hullMaterial.workingStressPa,
     installedOrder: ++order,
-    addedAtYears: stepYears(2, 8),
+    addedAtYears: installationYears(buildDurationYears, 2),
     joints: [],
   });
 
@@ -225,8 +181,7 @@ export function buildDriveAndThermalParts(
       id: `truss-to-${p.id}`,
       toPartId: p.id,
       style: people.joinStyle,
-      loadN,
-      capacityN: Math.max(5000, hullMaterial.workingStressPa * 0.05, loadN * 1.8),
+      ...jointRating(loadN, hullMaterial.workingStressPa, 0.05, 5000),
     };
   });
   parts.push({
@@ -253,42 +208,20 @@ export function buildDriveAndThermalParts(
     joints: trussJoints,
   });
 
-  let totalHeatBeforeRadiatorW = 0;
-  let totalPowerConsumedW = 0;
-  for (const part of parts) {
-    totalHeatBeforeRadiatorW += part.heatInW;
-    totalPowerConsumedW += part.powerInW;
-  }
-
-  if (!powerPlan.useNuclearReactor && Math.abs(totalPowerConsumedW - powerPlan.powerOutW) > 1e-6) {
-    const idx = parts.findIndex(p => p.id === 'collector-0');
-    if (idx >= 0) {
-      const col = parts[idx]!;
-      const scale = totalPowerConsumedW / Math.max(1e-6, col.powerOutW);
-      const extraHeatW = col.heatInW * (scale - 1);
-      totalHeatBeforeRadiatorW += extraHeatW;
-      parts[idx] = {
-        ...col,
-        powerOutW: totalPowerConsumedW,
-        areaM2: col.areaM2 * scale,
-        massKg: Math.max(1, col.massKg * scale),
-        heatInW: col.heatInW * scale,
-      };
-    }
-  } else if (powerPlan.useNuclearReactor && Math.abs(totalPowerConsumedW - powerPlan.powerOutW) > 1e-6) {
-    const idx = parts.findIndex(p => p.id === 'collector-reactor-0');
-    if (idx >= 0) {
-      const core = parts[idx]!;
-      const scale = totalPowerConsumedW / Math.max(1e-6, core.powerOutW);
-      const extraHeatW = core.heatInW * (scale - 1);
-      totalHeatBeforeRadiatorW += extraHeatW;
-      parts[idx] = {
-        ...core,
-        powerOutW: totalPowerConsumedW,
-        massKg: Math.max(40, core.massKg * scale),
-        heatInW: core.heatInW * scale,
-      };
-    }
+  const demand = sumWorkParts(parts);
+  let totalHeatBeforeRadiatorW = demand.heatInW;
+  if (Math.abs(demand.powerInW - powerPlan.powerOutW) > 1e-6) {
+    const index = parts.findIndex(part => part.powerOutW > 0);
+    const source = parts[index];
+    if (!source) return unavailableWorkMaterial('power supply', people.techLevel);
+    const scale = demand.powerInW / source.powerOutW;
+    totalHeatBeforeRadiatorW += source.heatInW * (scale - 1);
+    parts[index] = {
+      ...source, powerOutW: demand.powerInW,
+      areaM2: powerPlan.useNuclearReactor ? source.areaM2 : source.areaM2 * scale,
+      massKg: Math.max(powerPlan.useNuclearReactor ? 40 : 1, source.massKg * scale),
+      heatInW: source.heatInW * scale,
+    };
   }
 
   const preferredRadK =
@@ -323,7 +256,7 @@ export function buildDriveAndThermalParts(
     areaM2: rad.areaM2,
     strengthLimitPa: hullMaterial.workingStressPa,
     installedOrder: ++order,
-    addedAtYears: stepYears(2, 8),
+    addedAtYears: installationYears(buildDurationYears, 2),
     joints: [],
   });
 

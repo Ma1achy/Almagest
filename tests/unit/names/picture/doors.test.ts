@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { succeeded } from '../../../../src/core/result';
 import { defaultCamera, type CameraState } from '../../../../src/engine/render/camera/flight/state';
 import type { ChangeRecord } from '../../../../src/names/change/record';
@@ -7,7 +7,7 @@ import { doorsDoctor, doorsFace, saveForPlace } from '../../../../src/names/pict
 import { doorFields } from '../../../../src/names/picture/doors/fields';
 import { drawMarksOverlay } from '../../../../src/names/picture/doors/overlay';
 import { addressFromSave, cameraToPlace, dateCaption, encodeBase64, placeToCamera } from '../../../../src/names/picture/doors/save-place';
-import { clearSessionAlbum, pictureAsked } from '../../../../src/names/picture/doors/verb';
+import { pictureAsked } from '../../../../src/names/picture/doors/verb';
 import doorsPlug from '../../../../src/names/picture/plug';
 import { decodePng, encodePng, type Picture } from '../../../../src/names/picture/png';
 import { answer, type Reply } from '../../../../src/names/picture/worker';
@@ -17,6 +17,7 @@ import type { UniverseSave } from '../../../../src/names/saving/write';
 import { FieldSource, fieldSite } from '../../../../src/search/field/site';
 import type { Plug, Visit } from '../../../../src/session/plug/contract';
 import { facesFor } from '../../../../src/session/plug/faces';
+import { PictureAlbum } from '../../../../src/ui/picture/album';
 import { HOME } from '../../../../src/universe/address/home';
 import { placeKey } from '../../../../src/universe/address/place-key';
 import { NONE } from '../../../../src/universe/common';
@@ -75,10 +76,6 @@ const sampleChange: ChangeRecord = {
   since: String(MOMENT),
   order: 1,
 };
-
-beforeEach(() => {
-  clearSessionAlbum();
-});
 
 describe('doors codec and face', () => {
   it('round-trips a UniverseSave through PNG, stripped pixels, QR code, dot strip, and short links', async () => {
@@ -159,7 +156,7 @@ describe('doors codec and face', () => {
       gives: {
         changes: {
           open: async () => ({
-            of: async () => succeeded({ version: 1, records: [sampleChange], value: () => 6100, tile: () => undefined }),
+            of: async () => succeeded({ version: 1, state: 'one', records: [sampleChange], value: () => 6100, tile: () => undefined }),
           }),
         },
       },
@@ -226,17 +223,35 @@ describe('doors codec and face', () => {
     let currentCamera: CameraState = { ...defaultCamera(640, 480), mode: 'fly', flyPos: [3, 4, 5], flyQuat: [0, 0, 0, 1], fovYDeg: 50 };
     let currentMoment = MOMENT;
     let currentAddress = ADDRESS;
-    const appliedChanges: Array<[string, string, number | string | boolean]> = [];
+    let appliedChanges: ChangeRecord[] = [];
+    const picture = canvas(480, 360);
+    const png = valueOf(await encodePng(picture));
     const visit: Visit = {
+      pictures: {
+        album: new PictureAlbum(),
+        nowMs: () => 0,
+        async capture() {
+          const save = sampleSave([sampleChange]);
+          return succeeded({ png, widthPx: picture.width, heightPx: picture.height,
+            save: { ...save, view: { ...save.view!, camera: cameraToPlace(currentCamera, 'A1') } } });
+        },
+        async open(save) {
+          currentAddress = addressFromSave(save);
+          currentMoment = save.moment;
+          currentCamera = placeToCamera(save.view!.camera, currentCamera.width, currentCamera.height);
+          appliedChanges = save.changes;
+          return succeeded(undefined);
+        },
+      },
       camera: () => currentCamera,
       look: next => { currentCamera = next; },
       setMoment: next => { currentMoment = next; },
       go: async next => { currentAddress = next; return succeeded(undefined); },
-      change: (where, key, value) => { appliedChanges.push([where, key, value]); return succeeded(undefined); },
+      change: async () => succeeded(undefined),
     };
     const changesGiver: Plug = {
       id: 'mock-changes', name: 'Mock changes', ticket: 'test',
-      gives: { changes: { open: async () => ({ of: async () => succeeded({ version: 1, records: [sampleChange], value: () => 6100, tile: () => undefined }) }) } },
+      gives: { changes: { open: async () => ({ of: async () => succeeded({ version: 1, state: 'one', records: [sampleChange], value: () => 6100, tile: () => undefined }) }) } },
     };
     const take = facesFor([doorsPlug, changesGiver], { seed: SEED, how: NONE })(doorsPlug);
     const ask = (args: string[], flags: Record<string, string> = {}) => pictureAsked({
@@ -247,7 +262,7 @@ describe('doors codec and face', () => {
     expect(status.doctor.state).toBe('healthy');
     expect(status.changesState).toBe('ready');
 
-    const taken = valueOf(await ask(['take', 'Lantern', 'Vista'], { size: '320x240' })) as { id: number; pngBase64: string; link: string; changesCount: number };
+    const taken = valueOf(await ask(['take', 'Lantern', 'Vista'], { size: '480x360' })) as { id: number; pngBase64: string; link: string; changesCount: number };
     expect(taken.id).toBe(1);
     expect(taken.changesCount).toBe(1);
     expect(taken.link).toContain('#save=');
@@ -263,16 +278,16 @@ describe('doors codec and face', () => {
     currentAddress = '10/1/2/3/0';
     currentCamera = defaultCamera(640, 480);
 
-    const opened = valueOf(await ask(['open', taken.pngBase64])) as { opened: boolean; seed: number; moment: string; place: string; appliedChanges: number };
+    const opened = valueOf(await ask(['open', taken.pngBase64])) as { opened: boolean; seed: number; moment: string; place: string; changesCount: number };
     expect(opened.opened).toBe(true);
     expect(opened.seed).toBe(SEED);
     expect(opened.moment).toBe(String(MOMENT));
     expect(opened.place).toBe(ADDRESS);
-    expect(opened.appliedChanges).toBe(1);
+    expect(opened.changesCount).toBe(1);
     expect(currentMoment).toBe(MOMENT);
     expect(currentAddress).toBe(ADDRESS);
     expect(currentCamera.flyPos?.[0]).toBeCloseTo(3, 4);
-    expect(appliedChanges).toEqual([[ADDRESS, '@stars.temperature', 6100]]);
+    expect(appliedChanges).toEqual([sampleChange]);
 
     const printed = valueOf(await ask(['print', 'qr', 'Card'], { base: 'https://example.org/', size: '480x360', hidden: 'no' })) as { readable: boolean; from: string };
     expect(printed.readable).toBe(true);
@@ -293,4 +308,14 @@ describe('doors codec and face', () => {
     expect(deleted.deleted).toBe(1);
     expect(encodeBase64(new Uint8Array([1, 2, 3]))).toBe('AQID');
   });
+});
+
+it('keeps system-specific laws in the picture and the whole link', async () => {
+  const png = valueOf(await encodePng(canvas()));
+  const systems = { 'cosmos.hubbleOver100': 0.74 };
+  const save = { ...sampleSave([sampleChange]), systems };
+  const marked = valueOf(await markDoor(png, save));
+  expect(valueOf(await readDoor(marked)).save.systems).toEqual(systems);
+  const { doorLink } = await import('../../../../src/names/picture/doors/codec');
+  expect(valueOf(readDoorLink(valueOf(doorLink(save)))).save.systems).toEqual(systems);
 });

@@ -103,7 +103,7 @@ impl Grid {
         (t * w).max(0.001 * w)
     }
 
-    pub fn splat(&mut self, p: V, r: f32, area: f32) {
+    pub fn deposit_area(&mut self, p: V, r: f32, area: f32) {
         let c = self.c;
         let q = (p - self.lo) * (1.0 / c);
         let w = 1.9 * r / c;

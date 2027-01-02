@@ -1,5 +1,5 @@
 import type { Mist } from '../../../makers/shared/records/air/mist';
-import { madeCell } from '../../../engine/run/things/made-land';
+import { madeCell } from '../../../engine/run/things/ground/made';
 import { item, laidKind } from '../../../engine/simulate/things/laid-kind';
 import type { Copy } from '../../../makers/shared/laid/shapes';
 import { alienLaid, alienMaker, decksOf, hazeOf, lampsIn, lifeMist, mistOf } from '../../../makers/life/alien/maker';

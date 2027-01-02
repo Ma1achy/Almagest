@@ -1,13 +1,18 @@
+import type { AddressedVerbAsk } from '../../universe/address/verb';
+import type { VisitTools } from '../agent-tools/controls';
+import type { PlugCard } from '../../core/plugs/cards';
 import type { ViewCard } from '../../core/plugs/views';
 import type { Result } from '../../core/result';
 import type { CameraState } from '../../engine/render/camera/flight/state';
 import type { FlatFrame, Host, HostName } from '../../engine/render/frame/hosts';
 import type { Lease } from '../../engine/render/gpu/context.gpu';
+import type { PictureVisit } from '../../names/picture/gives';
 import type { ChangeValue } from '../../names/change/record';
 import type { Inquiry } from '../../engine/render/frame/choice';
 import type { PictureReply } from '../../engine/render/frame/questions';
 import type { JobSource } from '../../engine/run/jobs/queue';
 import type { HostLevel, OpenWorld, WorldHost } from '../../engine/render/level/open-world';
+import type { FinderCard } from '../../universe/address/find';
 import type { Field, Science } from '../../search/field';
 import type { Moment } from '../../universe/time/clock';
 import type { Common, Law, OrderedLaw } from '../../universe/common';
@@ -15,6 +20,7 @@ import type { Answer, AnswerFault, FaceName, Faces, Take, UniverseAsked } from '
 import type { Body, StarSystem } from '../../universe/systems/record';
 
 export type Cause = Omit<Law, 'none'> & Partial<Pick<Law, 'none'>>;
+export type TakeFor = (universe: UniverseAsked, dated?: boolean) => Take;
 
 export interface Giving<F extends FaceName> {
   readonly from?: readonly FaceName[];
@@ -26,29 +32,44 @@ export interface Live {
   readonly build?: string;
   measureHeap?(): () => { heapChangeBytes: number; allocatedHeapBytes: number | null; reclaimedHeapBytes: number };
   numbers(): Readonly<Record<string, number>>;
+  layings?(host: string): readonly object[];
   failure(): string;
+  lacks?(): readonly { readonly part: string; readonly says: string }[];
+  holds?(): readonly string[];
+  watchHolds?(starts: boolean): object | undefined;
+  passes?(): boolean;
+  refusal?(): import('../../engine/render/gpu/recovery/faults').Refusal | undefined;
+  refused?(): { readonly count: number; readonly said: readonly string[] };
   ms(): number;
   turn(): Promise<void>;
   inquire(question: Inquiry): Promise<PictureReply>;
+  aside?(question: import('../../engine/render/frame/aside').AsideAsk): Promise<Result<unknown, import('../../engine/render/frame/aside').AsideFault>>;
 }
 export interface Visit {
+  readonly tools?: VisitTools;
+  readonly pictures?: PictureVisit;
   camera(): CameraState;
   look(camera: CameraState): void;
+  seenThrough?(): object | undefined;
   setMoment(moment: Moment): void;
   go(address: string): Promise<Answer<void>>;
-  change(address: string, key: string, value: ChangeValue): Answer<void>;
+  change(address: string, key: string, value: ChangeValue): Promise<Answer<void>>;
 }
-export interface VerbAsk {
+export interface FaceRoom {
+  listed(): readonly { readonly face: FaceName; readonly from: string; readonly system: string }[];
+  elsewhere(seed: number): Take;
+  png(width: number, height: number, rgba: Uint8Array): Promise<Result<string, { readonly kind: 'usage'; readonly say: string }>>;
+}
+export interface VerbAsk extends AddressedVerbAsk {
+  readonly findEye?: import('../../universe/interface').Place;
+  readonly findProgress?: (page: import('../../search/find/verb').FindPage) => void;
+  readonly findStop?: AbortSignal;
+  readonly room?: FaceRoom;
+  readonly finders?: readonly { readonly card: FinderCard; readonly take: Take }[];
   readonly live?: Live;
-  readonly args: readonly string[];
-  readonly flags: Readonly<Record<string, string>>;
-  readonly seed: number;
   readonly how: Common;
-  readonly moment: Moment;
-  readonly address: string | null;
   readonly bodies?: readonly Body[];
   readonly system?: StarSystem;
-  readonly take: Take;
   page?(verb: string): Promise<Result<unknown, VerbFault>>;
   readonly visit?: Visit;
 }
@@ -62,6 +83,8 @@ export interface VerbCard {
   readonly notOnBare?: string;
   readonly byTool?: true;
   readonly calculates?: true;
+  readonly liveActions?: readonly string[];
+  readonly readsAll?: true;
   readonly on?: readonly string[];
   readonly options?: readonly string[];
   readonly flags?: Readonly<Record<string, string>>;
@@ -77,15 +100,15 @@ export interface Change {
   readonly unit: string;
   readonly range?: readonly [number, number];
 }
+export type Changes = Readonly<Record<string, Change>>;
 export interface JobPlug {
   readonly fallback?: boolean;
   readonly topics?: readonly string[];
   readonly eager?: readonly string[];
-  open(group?: 'eager' | 'rest'): Promise<readonly JobSource[]>;
+  open(group?: 'eager' | 'rest', takeFor?: TakeFor): Promise<readonly JobSource[]>;
   news?(topic: string, value: unknown): Promise<void> | void;
 }
-export interface Plug {
-  readonly id: string;
+export interface Plug extends PlugCard {
   readonly name: string;
   readonly ticket: string;
   readonly onlyWith?: string;
@@ -93,11 +116,18 @@ export interface Plug {
   readonly causes?: Readonly<Record<string, Cause>>;
   readonly reads?: readonly FaceName[];
   readonly gives?: { readonly [F in FaceName]?: Giving<F> };
-  readonly world?: { readonly under?: readonly HostLevel[]; open(host: WorldHost): Promise<OpenWorld> };
-  readonly picture?: { readonly host: HostName; open(lease: Lease, take: Take): Promise<Host<FlatFrame>> };
+  readonly world?: {
+    readonly under?: readonly HostLevel[];
+    readonly prime?: true;
+    readonly when?: { readonly earlyRedshift?: number; readonly pictureModes?: true };
+    open(host: WorldHost): Promise<OpenWorld>;
+  };
+  readonly picture?: { readonly host: HostName; open(lease: Lease, take: Take, universe?: UniverseAsked): Promise<Host<FlatFrame>> };
+  readonly finders?: readonly FinderCard[];
   readonly fields?: { readonly science?: Science; readonly order?: number; open(): Promise<readonly Field[]> };
   readonly views?: readonly ViewCard[];
+  levelViews?(): Promise<readonly string[]>;
   readonly verbs?: readonly VerbCard[];
-  readonly changes?: Readonly<Record<string, Change>>;
-  readonly jobs?: (() => Promise<readonly JobSource[]>) | JobPlug;
+  readonly changes?: Changes | (() => Promise<Changes>);
+  readonly jobs?: ((takeFor: TakeFor) => Promise<readonly JobSource[]>) | JobPlug;
 }

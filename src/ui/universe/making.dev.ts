@@ -3,18 +3,21 @@ import { CELLS, direction, nodeAt, texelM } from '../../core/math/geometry/cube'
 import { formSystem } from '../../universe/systems/make';
 import type { Body, Spec, StarSystem } from '../../universe/systems/record';
 import { surfaceOf } from '../../session/star-systems/scene';
+import { geologySoon } from '../../makers/land/terrain/geology/index';
 import { world, sheet, matter, DRY, listOf } from '../../makers/land/planet-sites/land/ground/relief';
 import { steep } from '../../kinds/land/planet/land/page/index';
 import { globe } from '../../makers/land/planet-sites/living/globe';
-import { growing, hold, keyOf, livingMatter, type LivingSheet } from '../../makers/land/planet-sites/living/ground/relief';
+import { globeOf, hold, keyOf, type LivingSheet } from '../../makers/land/planet-sites/living/ground/relief';
+import { growing } from '../../makers/land/planet-sites/living/ground/growing';
+import { livingMatter } from '../../makers/land/planet-sites/living/ground/soils';
 import { TREES } from '../../makers/life/flora/trees/all';
 import { grow } from '../../makers/life/flora/growth/grow';
 import { openCatalogue, NOW } from '../../universe/catalogue/index';
 import { HOME } from '../../universe/address/home';
 import { drawnSeed } from '../../universe/address/index';
 import { catalogueAddress, galaxyScene } from '../../session/galaxy/scene';
-import { generateProceduralSplats } from '../../makers/cosmos/galaxy/presets/procedural/index';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../makers/cosmos/galaxy/types';
+import { makeGalaxyPopulation } from '../../makers/cosmos/galaxy/presets/procedural/index';
+import { STELLAR_POINT_FLOATS } from '../../makers/cosmos/galaxy/types';
 import { base64Of, pngOf } from '../picture/png.dev';
 import { againOf, faultsOf, firstParting, summary } from './making-faults.dev';
 import { usage } from '../verbs.mjs';
@@ -54,7 +57,7 @@ const bodyOf = (s: StarSystem, id: string): Body => s.bodies.find(b => b.id.toLo
 function ground(words: string[], inputs: Changes) {
   const [seed, id, face, level, x, y] = words;
   const system = systemFor(seed, inputs), body = bodyOf(system, id ?? usage('Use ground:SEED/BODY/FACE/LEVEL/X/Y'));
-  const surface = surfaceOf(system, body);
+  const surface = surfaceOf(system, body, 0n);
   if (!surface.land) usage('This body has no ground. Choose a rocky or icy one');
   const land = { ...surface.land, ...inputs.gravity !== undefined && { gravity: inputs.gravity }, ...inputs.oldestGyr !== undefined && { oldestGyr: inputs.oldestGyr } };
   if (land.planet) land.planet = { ...land.planet, ...Object.fromEntries(['water', 'warmth', 'pressure'].flatMap(k => inputs[k] !== undefined ? [[k, inputs[k]]] : [])) };
@@ -107,11 +110,12 @@ function galaxy(words: string[], inputs: Changes) {
   const params = galaxyScene(entry.galaxy, drawnSeed(universe, address));
   const changed = { ...params, ...Object.fromEntries(Object.entries(inputs).filter(([k]) => k !== 'seed' && k in params)) };
   tape?.step('halo and galaxy: values of the scene', { record: entry.galaxy }, changed);
-  const made = generateProceduralSplats(changed);
-  const at: number[] = [], stride = RADIATIVE_SPLAT_3D_FLOATS;
-  for (let i = 0; i < made.count; i += Math.max(1, Math.floor(made.count / 20000))) at.push(made.splats[i * stride]!, made.splats[i * stride + 1]!);
-  tape?.step('galaxy: stars, gas and dust', { seed: changed.seed }, { count: made.count, splats: made.splats }, { kind: 'points', at });
-  return { count: made.count };
+  const made = makeGalaxyPopulation(changed);
+  const at: number[] = [], stride = STELLAR_POINT_FLOATS;
+  const foreground = made.foreground, count = (foreground?.length ?? 0) / stride;
+  if (foreground) for (let i = 0; i < count; i += Math.max(1, Math.floor(count / 20000))) at.push(foreground[i * stride]!, foreground[i * stride + 1]!);
+  tape?.step('galaxy: stars, gas and dust', { seed: changed.seed }, { count, foreground }, { kind: 'points', at });
+  return { count };
 }
 
 export const visiting = (spec: Spec | undefined) => { here = spec; };
@@ -124,7 +128,7 @@ export function make(address: string, change?: string) {
       const system = systemFor(words[0], inputs);
       if (words[1]) {
         const body = bodyOf(system, words[1]);
-        tape?.step('body ' + body.id, { seed: system.spec.seed }, { body, ...surfaceOf(system, body) });
+        tape?.step('body ' + body.id, { seed: system.spec.seed }, { body, ...surfaceOf(system, body, 0n) });
         return body;
       }
       return system;
@@ -134,6 +138,11 @@ export function make(address: string, change?: string) {
     galaxy: () => galaxy(words, inputs),
   };
   const maker = makers[kind!] ?? usage(`${kind} is not in yet. Ask gen things for what can be taken apart`);
+  // source: universe/ages/system.ts makes the star system again for its past and keeps it, so the first tape of a body would hold steps that no later one has
+  if ((kind === 'ground' || kind === 'system') && words[1]) {
+    const system = systemFor(words[0], inputs);
+    surfaceOf(system, bodyOf(system, words[1]), 0n);
+  }
   const run = record(maker, draws);
   const { views } = (run.made ?? {}) as { views?: { order: number; lines: number[] }[] };
   if (views) for (const v of views) run.steps.push({ name: 'view: axes up to order ' + v.order, causes: {}, output: { segments: v.lines.length / 4 }, draws: {}, ms: 0, bytes: v.lines.length * 8, picture: { kind: 'lines', ends: v.lines } });
@@ -210,10 +219,10 @@ async function compared(a: Step[], b: Step[]) {
 async function why(address: string, species: string | undefined, change?: string) {
   const [kind, tail = ''] = address.split(':'), [seed, id, face, level, x, y] = tail.split('/');
   if (kind !== 'ground' || y === undefined) usage('Use gen why ground:SEED/BODY/FACE/LEVEL/X/Y [SPECIES]');
-  const { inputs } = changesOf(change), system = systemFor(seed, inputs), surface = surfaceOf(system, bodyOf(system, id!));
+  const { inputs } = changesOf(change), system = systemFor(seed, inputs), surface = surfaceOf(system, bodyOf(system, id!), 0n);
   const planet = surface.land?.planet ?? usage('Nothing grows here: a dry world or a ball of gas. Choose a wet one');
   const [{ growthOf }, { whyAt }] = await Promise.all([import('../../makers/life/flora/sites/grown'), import('../../makers/life/flora/sites/why.dev')]);
-  const radiusM = surface.radiusM, growth = growthOf({ planet, radiusM, globe: globe(planet, radiusM) });
+  const radiusM = surface.radiusM, growth = growthOf({ planet, radiusM, globe: globeOf(planet, radiusM) });
   const f = number(face, 'FACE'), l = number(level, 'LEVEL'), at = (node: string) => nodeAt(l, number(node, 'X and Y') * CELLS + 32);
   const [xM, yM] = growth.causes.onFace(f, at(x!), at(y));
   const all = whyAt(growth, f, xM, yM);
@@ -226,6 +235,10 @@ async function why(address: string, species: string | undefined, change?: string
 export async function making([action, ...args]: string[], flags: Record<string, string>) {
   if (action === 'things') return THINGS;
   const address = args[0] ?? usage('Give an address. Ask gen things for the forms');
+  if ([address, args[1]].some(asked => asked?.startsWith('ground:'))) {
+    const ready = await geologySoon();
+    if (!ready.ok) usage(ready.error.message);
+  }
   if (action === 'why') return why(address, args.slice(1).join(' ') || undefined, flags.change);
   if (action === 'steps') {
     const { steps } = make(address, flags.change);

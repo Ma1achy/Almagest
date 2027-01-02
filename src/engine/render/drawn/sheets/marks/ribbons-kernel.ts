@@ -1,3 +1,4 @@
+import { writeBlobInstance } from './blob-instance';
 // source: app23.js L153, L803–838, L1047–1050 and L1190–1219 (ADR 0006, 0011, 0014).
 import type { RibUniform } from './ribbons';
 import { KNOT_POOL } from '../galaxy';
@@ -416,19 +417,7 @@ export function hatchBlob(
   const c = B[b + 4] ?? 1;
   const s = B[b + 5] ?? 0;
   const m = H.m;
-  const r0 = f(f(m[0] * c) + f(m[2] * s));
-  const r1 = f(f(m[1] * c) + f(m[3] * s));
-  const r2 = f(f(m[2] * c) - f(m[0] * s));
-  const r3 = f(f(m[3] * c) - f(m[1] * s));
-  const oo = i * INSTANCE_WORDS;
-  outF[oo] = px;
-  outF[oo + 1] = py;
-  outU[oo + 2] = t;
-  outF[oo + 3] = 1;
-  outF[oo + 4] = f(r0 * sx);
-  outF[oo + 5] = f(r1 * sx);
-  outF[oo + 6] = f(r2 * sy);
-  outF[oo + 7] = f(r3 * sy);
+  writeBlobInstance(outF, outU, i, px, py, t, 1, m, c, s, sx, sy);
 }
 
 export interface RibbonView {

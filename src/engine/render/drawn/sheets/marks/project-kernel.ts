@@ -3,6 +3,7 @@ import { cosF, sinF } from '../../lines/f32math';
 import { randF32 } from '../../../../../core/random/rng';
 import { Stream } from '../../lines/galaxy/streams';
 import type { ViewDesc } from '../../lines/camera';
+import { dustTau } from '../../lines/galaxy/dust';
 import { smWarp } from '../../lines/galaxy/warp';
 import type { NoiseField } from '../../lines/noise';
 import { Cls, SAMPLE_WORDS, SampleFlag } from './stipple-kernel';
@@ -81,27 +82,6 @@ export function perspK(V: ViewDesc, depth: number): number {
 export function perspZoom(V: ViewDesc): number {
   if ((V.persp ?? 0) === 0) return 1;
   return Math.min(1, f(Math.pow(f((V.scale ?? 84) / f(84)), f(0.35))));
-}
-
-export function dustTau(x: number, y: number, z: number, cosI: number, dust: number): number {
-  if (dust <= 0) return 0;
-  const zd = f(0.06);
-  const R = f(Math.sqrt(f(f(x * x) + f(y * y))));
-  if (R > f(3.2)) return 0;
-  let t1: number;
-  let t2: number;
-  if (Math.abs(cosI) < f(1e-3)) {
-    if (Math.abs(z) > zd) return 0;
-    t1 = 0;
-    t2 = 6;
-  } else {
-    t1 = f(f(-zd - z) / cosI);
-    t2 = f(f(zd - z) / cosI);
-    if (t1 > t2) [t1, t2] = [t2, t1];
-  }
-  t1 = Math.max(t1, 0);
-  t2 = Math.min(t2, 6);
-  return f(f(f(dust * 9) * Math.max(0, f(t2 - t1))) * f(Math.exp(f(-R / f(1.6)))));
 }
 
 /**

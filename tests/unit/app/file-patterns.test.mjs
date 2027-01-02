@@ -1,7 +1,8 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { filesOf, patternOf, withFiles } from '../../../tools/cli/twin/file-patterns.mjs';
+import { join, posix } from 'node:path';
+import ts from 'typescript';
+import { filesOf, globFiles, patternOf, withFiles } from '../../../tools/cli/twin/file-patterns.mjs';
 import { bundle } from '../../../tools/cli/twin/bundle.mjs';
 
 const src = join(import.meta.dirname, '../../../src');
@@ -40,4 +41,22 @@ it('gives the twin the designs themselves, not the film\'s tables', async () => 
   const held = [designs()], seen = new Set(), late = [];
   while (held.length) { const x = held.pop(); if (typeof x === 'function' && /readTable/.test(String(x))) late.push(String(x)); if (x && typeof x === 'object' && !seen.has(x)) { seen.add(x); held.push(...x instanceof Map ? x.values() : Object.values(x)); } }
   expect(late).toEqual([]);
+});
+
+it('matches recursive registry patterns without calling the glob engine on unrelated paths', () => {
+  const registry = 'src/session/plug/cards.ts';
+  const tree = ts.createSourceFile(registry, "import.meta.glob(['/src/**/plug.ts', '/src/{one,two}/facts?.ts', '!/src/**/two/plug.ts'])", ts.ScriptTarget.Latest, true);
+  const paths = [
+    'src/plug.ts', 'src/one/plug.ts', 'src/two/plug.ts', 'src/one/facts1.ts', 'src/two/facts2.ts',
+    'src/three/facts3.ts', 'src/.private/plug.ts',
+    ...Array.from({ length: 500 }, (_, i) => 'src/data/table-' + i + '.json'),
+  ];
+  const matches = vi.spyOn(posix, 'matchesGlob');
+  try {
+    const result = globFiles(new Map(paths.map(file => [file, ''])), registry, tree.statements[0].expression);
+    expect(result.paths).toEqual(['src/plug.ts', 'src/one/plug.ts', 'src/one/facts1.ts', 'src/two/facts2.ts']);
+    expect(matches.mock.calls.length).toBeLessThan(2 * (paths.length - 500));
+  } finally {
+    matches.mockRestore();
+  }
 });

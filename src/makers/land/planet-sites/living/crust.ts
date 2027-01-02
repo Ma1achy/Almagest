@@ -1,12 +1,15 @@
+import { eastNorth } from '../../../../core/physics/frames/stand';
 import { atan2, cos, exp, hypot, pow, pow2, sin } from '../../../../core/math/det';
 import { bellDraw, childOf, draw } from '../../../../core/random/chain';
 import { direction } from '../../../../core/math/geometry/cube';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { InsideProfile } from '../../../cosmos/interiors/records';
+import type { WorldState } from '../../../cosmos/interiors/past/record';
 import { EDGE_ROW, PLATE_ROW, VENT_ROW, crustMaps, type CrustCauses } from '../../terrain/geology/index';
 import { clamp, cross, dot, noise, smooth } from '../../terrain/noise';
 import { crustFields } from './crust-fields';
 import type { Planet } from './record';
+import { holdsSea } from '../wet';
 
 const COARSE = 64, EVERY = 10;
 export const CELLS_ACROSS = 128;
@@ -14,7 +17,7 @@ export interface CrustCause { seed: number; heat: number; grain: number; interio
 export interface Crust {
   n: number;
   h: Float32Array; thickKm: Float32Array; floorAge: Float32Array; built: Float32Array; heat: Float32Array; quakes: Float32Array;
-  range: Float32Array;
+  range: Float32Array; upliftIndex: Float32Array;
   edge: Uint8Array; speed: Float32Array; edgeKm: Float32Array; plate: Uint8Array;
   plates: Float32Array; vents: Float32Array; edges: Float32Array;
   ages: { n: number; list: Age[] };
@@ -27,28 +30,35 @@ export interface Age { ago: number; turn: Float32Array; plate: Uint8Array; h: Fl
 const glow = (gyr: number) => { const t = 4.5 - gyr; return .39 * pow2(t / 4.47) + .017 * pow2(t / .704) + .413 * pow2(t / 14) + .18 * pow2(t / 1.25); };
 // source: Earth surface heat flow 0.092 W/m² scaled by gravity and radiogenic decay
 export const heatOf = (p: Pick<Planet, 'gravity' | 'age'>) => .092 * p.gravity / 9.81 * glow(p.age);
-export function crustCause(p: Planet, inside?: InsideProfile): CrustCause {
+export function iceBound(p: Planet, { zones }: Pick<InsideProfile, 'zones'>): boolean {
+  const surface = zones.at(-1)?.matter;
+  return (surface === 'ice-ih' || surface === 'high-pressure-ice') && !holdsSea(p);
+}
+export function crustCause(p: Planet, inside?: InsideProfile, dated?: WorldState): CrustCause {
   const seed = childOf(p.seed, 'land', 4);
   const grain = Number((.45 * pow(3 / .45, draw(seed, 'crust.grain'))).toPrecision(4));
   if (!inside) return { seed: seed % 1048576, heat: Number((heatOf(p) * exp(.12 * bellDraw(seed, 'crust.heat'))).toPrecision(4)), grain };
   const { surfaceFluxWm2, plateSpeedMmYr, volcanicFluxKm3Yr, tectonicRegime } = inside.heat;
-  const surface = inside.zones.at(-1)?.matter;
   return {
-    seed: seed % 1048576, grain, heat: surfaceFluxWm2, ice: surface === 'ice-ih' || surface === 'high-pressure-ice',
-    interior: { plateSpeedMmYr, volcanicFluxKm3Yr, heatPipe: tectonicRegime === 'pipe-heat' },
+    seed: seed % 1048576, grain, heat: dated?.heatWm2 ?? surfaceFluxWm2, ice: iceBound(p, inside),
+    interior: {
+      plateSpeedMmYr: dated?.plateSpeedMmYr ?? plateSpeedMmYr,
+      volcanicFluxKm3Yr: dated?.magmaKm3Yr ?? volcanicFluxKm3Yr,
+      heatPipe: (dated?.tectonics ?? tectonicRegime) === 'pipe-heat',
+    },
   };
 }
 
 // source: Earth-scale plate pull speed in mm/yr (makers/land/terrain/geology/rust/src/landforms/plates.rs)
 const PULL = 90;
-export function crustOf(p: Planet, radiusM: number): Crust {
+export function crustOf(p: Planet, radiusM: number, coarse = COARSE, fine = CELLS_ACROSS): Crust {
   const c: CrustCause = p.tectonics!;
   const m = crustMaps({
     seed: c.seed, radiusM, gravity: p.gravity, age: p.age, heat: c.heat, warmth: p.warmth, swing: 45,
     sea: p.water, land: clamp(1.95 * (1 - p.water), .12, .85), grain: c.grain,
     rain: c.interior && !p.water ? 0 : 1, air: p.pressure / 1e5, pull: c.interior?.plateSpeedMmYr ?? PULL,
     ice: c.ice, interior: c.interior,
-  }, COARSE, CELLS_ACROSS, EVERY);
+  }, coarse, fine, EVERY);
   return { ...crustFields(m, p.water), ...byCell(m.vents, radiusM) };
 }
 export { EDGE_ROW, PLATE_ROW, VENT_ROW };
@@ -68,7 +78,7 @@ function byCell(vents: Float32Array, radiusM: number): { start: Uint32Array; nea
   const cells: number[][] = Array.from({ length: 6 * VENT_CELLS * VENT_CELLS }, () => []);
   for (let i = 0; i < vents.length / VENT_ROW; i++) {
     const o = i * VENT_ROW, reach = FOOT[vents[o + 5]!]! * vents[o + 6]! / radiusM; if (!reach) continue;
-    const d: Vector3 = [vents[o]!, vents[o + 1]!, vents[o + 2]!], l = hypot(d[0], d[1]), e: Vector3 = l > 1e-6 ? [-d[1] / l, d[0] / l, 0] : [0, 1, 0], n: Vector3 = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]], k = Math.ceil(reach * VENT_CELLS * 1.5) + 1;
+    const d: Vector3 = [vents[o]!, vents[o + 1]!, vents[o + 2]!], [e, n] = eastNorth(d), k = Math.ceil(reach * VENT_CELLS * 1.5) + 1;
     for (let b = -k; b <= k; b++) for (let a = -k; a <= k; a++) { const p: Vector3 = [0, 1, 2].map(z => d[z]! + (e[z]! * a + n[z]! * b) * reach * 1.1 / k) as Vector3, c = cells[cellAt(p)]!; if (c[c.length - 1] !== i && !c.includes(i)) c.push(i); }
   }
   const start = new Uint32Array(cells.length + 1), near: number[] = []; cells.forEach((c, k) => { start[k] = near.length; near.push(...c); }); start[cells.length] = near.length;
@@ -95,9 +105,7 @@ export function plateVelocityMmYr(c: Crust, radiusM: number, d: Vector3): Vector
 
 export function plateMotionMmYr(c: Crust, radiusM: number, d: Vector3): [east: number, north: number] {
   const v = plateVelocityMmYr(c, radiusM, d);
-  const l = hypot(d[0], d[1]);
-  const e: Vector3 = l > 1e-6 ? [-d[1] / l, d[0] / l, 0] : [0, 1, 0];
-  const n = cross(d, e);
+  const [e, n] = eastNorth(d);
   return [dot(v, e), dot(v, n)];
 }
 

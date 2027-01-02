@@ -1,9 +1,10 @@
 import { broken } from '../../../../../core/result';
+import { criticalImpactM, kerrBoundary } from '../../../../../core/physics/dynamics/holes/kerr';
 import { bend, positive } from './fields';
 import { integrate } from '../../../../../core/math/integration/quadrature';
 
+export { criticalImpactM, kerrBoundary };
 export const gravitationalRadiusKpc = (massSolar: number) => positive(massSolar) * bend / 4;
-export const criticalImpactM = 3 * Math.sqrt(3);
 
 export function shadowAngle(observerRadiusM: number) {
   if (!(observerRadiusM > 3)) broken('Static observer must be outside the photon sphere', RangeError);
@@ -32,25 +33,4 @@ export function schwarzschild(impactM: number) {
     return [8*q*(1+t+t*t)/(flat*curved*(flat+curved))];
   }, 0, 1)[0]!;
   return { status: 'escaped', closestM: 1/q, angle } as const;
-}
-
-export function kerrBoundary(spin: number, inclination: number, azimuth: number) {
-  if (!(Math.abs(spin) < 1 && inclination >= 0 && inclination <= Math.PI && Number.isFinite(azimuth))) {
-    broken('Invalid Kerr spin or angle', RangeError);
-  }
-  const c = Math.cos(azimuth), s = Math.sin(azimuth);
-  if (spin === 0) return { x: criticalImpactM*c, y: criticalImpactM*s, orbitM: 3 };
-  const offset = spin * Math.sin(inclination);
-  const gap = Math.sqrt(1-spin*spin);
-  let lo = 1+gap, hi = 5;
-  for (let i = 0; i < 60; ++i) {
-    const r = (lo+hi)/2;
-    const delta = (r-1-gap)*(r-1+gap);
-    const x = 2*r*Math.sqrt(delta)/(r-1)*c - offset;
-    if (r*r + spin*spin - 2*r*delta/(r-1) + offset*x > 0) lo = r;
-    else hi = r;
-  }
-  const r = (lo+hi)/2;
-  const radius = 2*r*Math.sqrt((r-1-gap)*(r-1+gap))/(r-1);
-  return { x: radius*c - offset, y: radius*s, orbitM: r };
 }

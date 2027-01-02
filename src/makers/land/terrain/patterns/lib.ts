@@ -1,5 +1,5 @@
-import { latticeTerrain } from '../../../../core/random/lattice.twin';
-import { smoothstep01 as smooth } from '../../../../core/math/smooth';
+import { latticeFinish, latticeSum, latticeTerrain, latticeTerrainWord } from '../../../../core/random/lattice.twin.ts';
+import { smoothstep01 as smooth } from '../../../../core/math/smooth.ts';
 export { smooth };
 export const sat = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -8,15 +8,30 @@ export const COST = { noise: 0, cell: 0, wave: 0, stone: 0, matter: 0, read: 0, 
 export function hash(x: number, y: number, s: number): number { return latticeTerrain(x, y, 0, s) | 0; }
 export function hash3(x: number, y: number, z: number, s: number): number { return latticeTerrain(x, y, z, s) | 0; }
 export const bit = (h: number, k: number) => ((h >>> k) & 1023) / 1023;
+export const gradientLength2D = 4.636;
 const N = 256, CX = new Float64Array(N), CY = new Float64Array(N), GX = new Float64Array(N), GY = new Float64Array(N), GZ = new Float64Array(N);
-for (let i = 0; i < N; i++) { const a = i / N * 2 * Math.PI, z = 1 - (2 * i + 1) / N, b = i * 2.399963229728653, r = Math.sqrt(1 - z * z); CX[i] = Math.cos(a) * 4.636; CY[i] = Math.sin(a) * 4.636; GX[i] = r * Math.cos(b) * 5.2423; GY[i] = r * Math.sin(b) * 5.2423; GZ[i] = z * 5.2423; }
+for (let i = 0; i < N; i++) { const a = i / N * 2 * Math.PI, z = 1 - (2 * i + 1) / N, b = i * 2.399963229728653, r = Math.sqrt(1 - z * z); CX[i] = Math.cos(a) * gradientLength2D; CY[i] = Math.sin(a) * gradientLength2D; GX[i] = r * Math.cos(b) * 5.2423; GY[i] = r * Math.sin(b) * 5.2423; GZ[i] = z * 5.2423; }
+const STEP_X = latticeSum(1, 0, 0) | 0, STEP_Y = latticeSum(0, 1, 0) | 0, STEP_Z = latticeSum(0, 0, 1) | 0;
+const cornerOf = (word: number) => latticeFinish(word) & 255;
 export function noise2D(x: number, y: number, s: number): number {
-  COST.noise++; const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * a * (a * (a * 6 - 15) + 10), v = b * b * b * (b * (b * 6 - 15) + 10), p = hash(i, j, s) & 255, q = hash(i + 1, j, s) & 255, r = hash(i, j + 1, s) & 255, t = hash(i + 1, j + 1, s) & 255;
+  COST.noise++;
+  const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * a * (a * (a * 6 - 15) + 10), v = b * b * b * (b * (b * 6 - 15) + 10);
+  const w = latticeTerrainWord(i, j, 0, s) | 0, p = cornerOf(w), q = cornerOf(w + STEP_X | 0), r = cornerOf(w + STEP_Y | 0), t = cornerOf(w + STEP_X + STEP_Y | 0);
   const e = CX[p]! * a + CY[p]! * b, f = CX[q]! * (a - 1) + CY[q]! * b, g = CX[r]! * a + CY[r]! * (b - 1), h = CX[t]! * (a - 1) + CY[t]! * (b - 1); return (e + (f - e) * u) * (1 - v) + (g + (h - g) * u) * v;
 }
 export function noise3D(x: number, y: number, z: number, s: number): number {
-  COST.noise++; const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), a = x - i, b = y - j, c = z - k, u = a * a * a * (a * (a * 6 - 15) + 10), v = b * b * b * (b * (b * 6 - 15) + 10), w = c * c * c * (c * (c * 6 - 15) + 10); let o = 0;
-  for (let d = 0; d < 2; d++) { let q = 0; const C = c - d; for (let e = 0; e < 2; e++) { const m = hash3(i, j + e, k + d, s) & 255, n = hash3(i + 1, j + e, k + d, s) & 255, B = b - e, p = GX[m]! * a + GY[m]! * B + GZ[m]! * C, r = GX[n]! * (a - 1) + GY[n]! * B + GZ[n]! * C; q += (e ? v : 1 - v) * (p + (r - p) * u); } o += (d ? w : 1 - w) * q; }
+  COST.noise++;
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), a = x - i, b = y - j, c = z - k, u = a * a * a * (a * (a * 6 - 15) + 10), v = b * b * b * (b * (b * 6 - 15) + 10), w = c * c * c * (c * (c * 6 - 15) + 10);
+  const word = latticeTerrainWord(i, j, k, s) | 0;
+  let o = 0;
+  for (let d = 0; d < 2; d++) {
+    let q = 0; const C = c - d;
+    for (let e = 0; e < 2; e++) {
+      const at = word + e * STEP_Y + d * STEP_Z | 0, m = cornerOf(at), n = cornerOf(at + STEP_X | 0), B = b - e, p = GX[m]! * a + GY[m]! * B + GZ[m]! * C, r = GX[n]! * (a - 1) + GY[n]! * B + GZ[n]! * C;
+      q += (e ? v : 1 - v) * (p + (r - p) * u);
+    }
+    o += (d ? w : 1 - w) * q;
+  }
   return o;
 }
 export function fractalNoise2D(x: number, y: number, L: number, H: number, fp: number, s: number, n = 9): number { let o = 0, a = 1; const q = 0.4796, g = q ** H; for (let k = 0; k < n && L > 2 * fp; k++) { o += a * smooth(2, 3.4, L / fp) * noise2D(x / L + k * 17.3, y / L - k * 9.1, s + k); const t = x; x = 0.8 * x - 0.6 * y; y = 0.6 * t + 0.8 * y; L *= q; a *= g; } return o; }

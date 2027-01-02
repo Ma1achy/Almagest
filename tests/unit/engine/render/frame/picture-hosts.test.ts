@@ -20,7 +20,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 function visit(parts: () => readonly PicturePart[] = () => picturesOf(planned, { seed: 1, how: NONE })) {
   const sim = simulated(), lease = new Lease(sim.device, 0, vi.fn());
   const gpu = { lease, submitted: vi.fn() } as unknown as GpuContext;
-  const pictures = new PictureHosts({ pictures: async () => parts(), font: {}, worker: () => new Worker('test'), learn: vi.fn() });
+  const pictures = new PictureHosts({ pictures: async () => parts(), worker: () => new Worker('test'), learn: vi.fn() });
   const frames = flightFrames(1), camera = defaultCamera(320, 240), scene = new FlatScene();
   const reading = makeFrame({ roots: [], levels: {} }, { frames, camera, address: frames.scene.id, time: 0n },
     { budget: 1, errorPx: 1 }, scene);
@@ -45,6 +45,20 @@ async function planted(cards: Plug[], run: () => Promise<void>) {
   planned = cards;
   try { await run(); } finally { planned = []; }
 }
+
+it('clears a resolved surface error on the held reading without another worker message', async () => {
+  const { open, pictures, reading, drawFrame } = visit();
+  await planted([plug('surface', [], () => {})], async () => {
+    expect((await open()).ok).toBe(true);
+    reading.faults.push('Surface recipe not in yet');
+    await drawFrame();
+    expect(pictures.flat!.numbers.error).toBe('Surface recipe not in yet');
+    reading.faults.pop();
+    await drawFrame();
+    expect(pictures.flat!.numbers.error).toBe('');
+    pictures.destroy();
+  });
+});
 
 it('opens picture plugs in depth order and draws the overlays last in the same pass', async () => {
   const { open, pictures, drawFrame, reading, encoder, submit, draw } = visit();
@@ -116,20 +130,35 @@ it('retains the worker selection for a host that needs it without asking again f
   const frames = flightFrames(1), world = new BareSelection(undefined, undefined, undefined, openWeb());
   const marks = [{ frame: frames.scene.id, position: [0, 0, 0] as [number, number, number], scope: 'ground' as const }];
   const state = { address: frames.scene.id, camera: defaultCamera(320, 240), clock: { now: 0n },
-    debug: { ...DEBUG }, flightFrames: () => frames, changeMarks: () => marks };
+    debug: { ...DEBUG, system: 'bare' }, flightFrames: () => frames, changeMarks: () => marks };
   const seen = vi.fn();
   const card = plug('surface', [], frame => seen(frame.reading?.choices));
   const load = card.picture!.open;
   card.picture!.open = async (...args) => ({ ...await load(...args), needs: ['reading'] });
   await planted([card], async () => {
     expect((await open()).ok).toBe(true);
-    const render = () => pictures.flat!.render(state, false, performance.now());
+    const render = (force = false) => pictures.flat!.render(state, force, performance.now());
     render();
     const { result, transfer } = world.answer(sent[0]!);
     deliver(structuredClone(result, { transfer }));
     render();
     expect(seen).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ address: 'changes', level: 'changes' })]));
+    expect(sent[0]!.picture).toBe(true);
+    expect(sent[0]!.look).toBeUndefined();
+    seen.mockClear();
+    render(true);
+    expect(seen).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ address: 'changes', level: 'changes' })]));
     expect(sent).toHaveLength(1);
+    pictures.destroy();
+  });
+});
+
+it('places standing solids between water and points with the optical passes last', async () => {
+  const { open, pictures } = visit(), log: string[] = [];
+  const order = ['body', 'surface', 'water', 'solid', 'point', 'volume', 'lens', 'telescope', 'film'] as const;
+  await planted([...order].reverse().map(name => plug(name, log, vi.fn())), async () => {
+    expect((await open()).ok).toBe(true);
+    expect(log).toEqual(order.map(name => 'open ' + name));
     pictures.destroy();
   });
 });

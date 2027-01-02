@@ -1,12 +1,13 @@
 import { KAPPA_D } from './gas/light/metallicity';
 import type { AnalyticDiscGas } from './gas/field';
 import { verticalAt } from './gas/flow/vertical';
+import { dustIrLuminosity, equilibriumDustKelvin } from './dust/thermal';
 
 export function columnArea(sx: number, sy: number, sz: number) {
   return (sx * sy * sz) / Math.min(sx, sy, sz);
 }
 
-export function splatTau(massDust: number, sx: number, sy: number, sz: number, kpcPerUnit: number) {
+export function cloudOpticalDepth(massDust: number, sx: number, sy: number, sz: number, kpcPerUnit: number) {
   return KAPPA_D * massDust / (2 * Math.PI * columnArea(sx, sy, sz) * (1000 * kpcPerUnit) ** 2);
 }
 
@@ -28,20 +29,31 @@ export function sandwich(tau: number, zeta: number) {
   return escape / 2;
 }
 
+type DiscTables = AnalyticDiscGas['tables'];
+
+export function ringDust(t: DiscTables, a: DiscTables['rings'][number]) {
+  const v = verticalAt(t.vertical, a.r), ep = t.mH2 > 0 ? t.ep * t.dustMass * a.lift * a.mH2 / t.mH2 : 0, coldHI = a.mHI * a.coldMean;
+  const dust = (1 - t.ep) * a.dg * (coldHI + a.mH2) + ep;
+  const moment = (1 - t.ep) * a.dg * (coldHI * v.HI.mean + a.mH2 * v.H2.mean) + ep * 1000 * t.epHeight;
+  return { dust, moment, tau: KAPPA_D * dust / (Math.PI * 1e6 * (a.hi ** 2 - a.lo ** 2)), zeta: dust ? Math.min(1, moment / (dust * t.vertical.hStarPc)) : 0 };
+}
+
 export function absorbedLuminosity(annuli: Float64Array, field: AnalyticDiscGas) {
   const t = field.tables;
-  let absorbed = 0, radial = 0, vertical = 0;
+  let absorbed = 0, emittedIr = 0, radial = 0, vertical = 0;
+  const thermal = [];
   for (const [i, a] of t.rings.entries()) {
-    const v = verticalAt(t.vertical, a.r);
-    const ep = t.ep * t.dustMass * a.mH2 / t.mH2;
-    const dust = (1 - t.ep) * a.dg * (a.mHI + a.mH2) + ep;
-    const moment = (1 - t.ep) * a.dg * (a.mHI * v.HI.mean + a.mH2 * v.H2.mean) + ep * 1000 * t.epHeight;
-    const tau = KAPPA_D * dust / (Math.PI * 1e6 * (a.hi ** 2 - a.lo ** 2));
-    const zeta = dust ? Math.min(1, moment / (dust * t.vertical.hStarPc)) : 0;
-    absorbed += annuli[i]! * (1 - sandwich(tau, zeta));
+    const { dust, moment, tau, zeta } = ringDust(t, a);
+    const visualAreaPc2 = KAPPA_D * dust;
+    const heat1e6Lsun = annuli[i]! * (1 - sandwich(tau, zeta));
+    const temperatureK = equilibriumDustKelvin(heat1e6Lsun, visualAreaPc2);
+    const ir1e6Lsun = dustIrLuminosity(temperatureK, visualAreaPc2);
+    thermal.push({ radiusKpc: a.r, dustMassMsun: dust, temperatureK, ir1e6Lsun });
+    absorbed += heat1e6Lsun;
+    emittedIr += ir1e6Lsun;
     radial += dust * a.r;
     vertical += moment;
   }
   const norm = t.dustMass * t.kpcPerUnit || 1;
-  return { absorbed, hR: radial / (2 * norm), hZ: vertical / (1000 * norm) };
+  return { absorbed, emittedIr, thermal, hR: radial / (2 * norm), hZ: vertical / (1000 * norm) };
 }

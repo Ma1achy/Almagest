@@ -1,8 +1,13 @@
+import { discScaleInAnnulusKpc, projectedBulgeHalfLightKpc, thinDiscHeightKpc } from './stellar-sizes';
+import { componentSamples } from '../scene/stellar/samples';
+import { stellarComponentModel } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/places';
 import { describe, expect, it } from 'vitest';
+import { SCENE_RD } from '../../../../../../src/core/physics/dynamics/units';
 import { defaultCamera, projectPoint3DToScreen, type CameraState } from '../../../../../../src/engine/render/camera/flight/state';
 import { stellarBudget } from '../../../../../../src/makers/cosmos/galaxy/physics/galaxy-model';
 import { findScenario, withGenerator } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
-import { M31, M106, NGC4565, REAL_GALAXIES, THIN_HZ_PER_THICK, type MeasuredGalaxy } from '../../../../../../src/makers/cosmos/galaxy/catalogue/real-galaxies';
+import { PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/galaxies';
+import { DEG, LMC, M31, M33, M51, M106, NGC4565, REAL_GALAXIES, THIN_HZ_PER_THICK, type MeasuredGalaxy } from '../../../../../../src/makers/cosmos/galaxy/catalogue/real-galaxies';
 import { INEXPRESSIBLE, discOrientation, skyOffsetArcsec } from '../../../../../../src/makers/cosmos/galaxy/catalogue/observations';
 import { galaxyScale } from '../../../../../../src/makers/cosmos/galaxy/scene/units';
 import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
@@ -46,41 +51,87 @@ const INPUTS: Record<string, Partial<MeasuredGalaxy>> = {
   },
 };
 
-const LOCKED: Record<string, {
-  discScaleLengthKpc: number; bulgeLightFraction: number; bulgeHalfLightKpc: number; discMeanAbsZKpc: number;
-  pitchDeg: number; hiMassMsun: number; hiRadiusKpc: number;
-}> = {
-  real_m31: {
-    discScaleLengthKpc: 4.25, bulgeLightFraction: 0.196, bulgeHalfLightKpc: 0.73, discMeanAbsZKpc: 1.81,
-    pitchDeg: 8.71, hiMassMsun: 2.81e10, hiRadiusKpc: 45.5,
-  },
-  real_m33: {
-    discScaleLengthKpc: 1.72, bulgeLightFraction: 0.007, bulgeHalfLightKpc: 0.221, discMeanAbsZKpc: 0.361,
-    pitchDeg: 30.0, hiMassMsun: 4.16e9, hiRadiusKpc: 17.3,
-  },
-  real_lmc: {
-    discScaleLengthKpc: 1.15, bulgeLightFraction: 0.008, bulgeHalfLightKpc: 0.163, discMeanAbsZKpc: 0.731,
-    pitchDeg: 25.0, hiMassMsun: 1.88e9, hiRadiusKpc: 11.6,
-  },
-  real_ngc4565: {
-    discScaleLengthKpc: 4.93, bulgeLightFraction: 0.210, bulgeHalfLightKpc: 0.797, discMeanAbsZKpc: 0.759,
-    pitchDeg: 15, hiMassMsun: 2.24e10, hiRadiusKpc: 40.51,
-  },
-  real_m106: {
-    discScaleLengthKpc: 2.66, bulgeLightFraction: 0.053, bulgeHalfLightKpc: 0.400, discMeanAbsZKpc: 0.513,
-    pitchDeg: 13.2, hiMassMsun: 7.36e9, hiRadiusKpc: 23.07,
-  },
-  real_m51: {
-    discScaleLengthKpc: 2.62, bulgeLightFraction: 0.043, bulgeHalfLightKpc: 0.409, discMeanAbsZKpc: 0.489,
-    pitchDeg: 20.0, hiMassMsun: 1.21e10, hiRadiusKpc: 29.7,
-  },
+const LOCKED: Record<string, { pitchDeg: number; hiMassMsun: number; hiRadiusKpc: number }> = {
+  real_m31: { pitchDeg: 8.71, hiMassMsun: 2.81e10, hiRadiusKpc: 45.5 },
+  real_m33: { pitchDeg: 30.0, hiMassMsun: 4.16e9, hiRadiusKpc: 17.3 },
+  real_lmc: { pitchDeg: 25.0, hiMassMsun: 1.88e9, hiRadiusKpc: 11.6 },
+  real_ngc4565: { pitchDeg: 15, hiMassMsun: 2.24e10, hiRadiusKpc: 40.51 },
+  real_m106: { pitchDeg: 13.2, hiMassMsun: 7.36e9, hiRadiusKpc: 23.07 },
+  real_m51: { pitchDeg: 20.0, hiMassMsun: 1.21e10, hiRadiusKpc: 29.7 },
 };
+
+function stellarModel(id: string) {
+  return stellarComponentModel(buildGalaxyStructureContext(withGenerator(findScenario(id).params, 'measured')));
+}
 
 const emitted = new Map<string, ReturnType<typeof emittedObservables>>();
 const observe = (id: string) => {
-  if (!emitted.has(id)) emitted.set(id, emittedObservables(withGenerator(findScenario(id).params, 'measured')));
+  if (!emitted.has(id)) {
+    const model = stellarModel(id);
+    emitted.set(id, emittedObservables(model, component => componentSamples(model, component, model.ctx.params.nStellar)));
+  }
   return emitted.get(id)!;
 };
+
+it('recovers the scale of an exponential disc and half-light radius of a spherical Sérsic bulge', () => {
+  const params = { ...PRESETS.spiral, bar: 0, arms: 0, ring: 0, outerRing: 0, nuclearRing: 0, lopsidedM1: 0,
+    bulge: .35, bulgeSize: .5, bulgeFlat: 1, sersicN: 2, coreBreak: 0, bpPseudobulge: 0, prolate: false, isophoteTwistDeg: 0 };
+  const model = { ...stellarComponentModel(buildGalaxyStructureContext(params)), thickLight: 0 };
+  const observed = emittedObservables(model, component => componentSamples(model, component, 8192));
+  const { kpcPerUnit } = model.ctx.units;
+  const discScaleLengthKpc = .92 * SCENE_RD * kpcPerUnit;
+  // source: Freeman 1970, projected enclosed light of an exponential disc.
+  const fractionInside = (rKpc: number) => {
+    const r = rKpc / discScaleLengthKpc;
+    return 1 - (1 + r) * Math.exp(-r);
+  };
+  expect(fractionInside(observed.discR25R75[0])).toBeCloseTo(.25, 2);
+  expect(fractionInside(observed.discR25R75[1])).toBeCloseTo(.75, 2);
+  expect(observed.discScaleLengthKpc / discScaleLengthKpc).toBeCloseTo(1, 2);
+  expect(observed.bulgeHalfLightKpc / (params.bulgeSize * kpcPerUnit)).toBeCloseTo(1, 2);
+});
+
+it('keeps the M31 bulge radius within its published measurement', () => {
+  // source: Courteau et al. 2011, 1.0 ± 0.2 kpc at 3.6 µm.
+  expect(Math.abs(projectedBulgeHalfLightKpc(stellarModel(M31.id), M31) - M31.bulgeReKpc)).toBeLessThan(.2);
+});
+
+it('measures the M31 thin-disc scale height inside the unwarped disc', () => {
+  // source: Collins et al. 2011, thin disc 1.1 ± 0.2 kpc. Corbelli et al. 2010, 25 kpc warp onset.
+  const measuredKpc = thinDiscHeightKpc(stellarModel(M31.id), M31.warpOnsetKpc!);
+  expect(Math.abs(measuredKpc - M31.discScaleHeightKpc)).toBeLessThan(.2);
+});
+
+it.each([M31, M33, LMC, M51, NGC4565, M106])('fits the $id stellar disc apart from bar and rings', galaxy => {
+  const model = stellarModel(galaxy.id);
+  const r25Kpc = model.ctx.gas!.tables.profiles.r25;
+  // source: Leroy et al. 2008, 3.6 μm exponential disc outside the central region.
+  const ordinaryAnnulusKpc = [.2 * r25Kpc, .8 * r25Kpc] as const;
+  // source: van der Marel 2001, deprojected near-IR disc outside the central bar.
+  const lmcAnnulusKpc = [2, 8].map(degrees => galaxy.distanceMpc * 1000 * Math.tan(degrees * DEG));
+  const annulusKpc = galaxy === LMC ? lmcAnnulusKpc : ordinaryAnnulusKpc;
+  const fittedKpc = discScaleInAnnulusKpc(model, annulusKpc[0]!, annulusKpc[1]!);
+  if (galaxy === LMC) {
+    // source: van der Marel 2001, 1.3–1.5 kpc across the near-IR tracers.
+    expect(fittedKpc).toBeGreaterThanOrEqual(1.3);
+    expect(fittedKpc).toBeLessThanOrEqual(1.5);
+    return;
+  }
+  // source: Courteau et al. 2011 and Verley et al. 2009 give disc-scale uncertainties.
+  const allowedKpc = galaxy === M31 ? .5 : galaxy === M33 ? .1 : .25 * galaxy.discScaleLengthKpc;
+  expect(Math.abs(fittedKpc - galaxy.discScaleLengthKpc), `disc scale ${fittedKpc} kpc`).toBeLessThan(allowedKpc);
+});
+
+it('compares the projected M106 bulge to the fitted Saglia et al. component', () => {
+  const fittedKpc = projectedBulgeHalfLightKpc(stellarModel(M106.id), M106);
+  expect(Math.abs(fittedKpc / M106.bulgeReKpc - 1)).toBeLessThan(.25);
+});
+
+it('keeps the M33 central component within an order of magnitude of its estimate', () => {
+  // source: ESTIMATE, the source record gives 0.3 kpc for an unresolved central component.
+  const fittedKpc = projectedBulgeHalfLightKpc(stellarModel(M33.id), M33);
+  expect(Math.abs(Math.log10(fittedKpc / M33.bulgeReKpc))).toBeLessThan(1);
+});
 
 function sky(id: string, x: number, y: number, z = 0) {
   const s = findScenario(id);
@@ -134,9 +185,10 @@ describe.each(REAL_GALAXIES.map(g => [g.id, g] as const))('%s', (id, g) => {
   });
 
   it.runIf(g.bar)('emits the bar along the measured sky position angle', () => {
-    const bar = observe(id).barAxisDeg!;
-    const t = bar * Math.PI / 180;
-    expect(axisDiff(pa(sky(id, Math.cos(t), Math.sin(t))), g.bar!.skyPaDeg)).toBeLessThan(6);
+    const bar = observe(id).barAxisDeg;
+    expect(bar).not.toBeNull();
+    const angleRad = bar! * Math.PI / 180;
+    expect(axisDiff(pa(sky(id, Math.cos(angleRad), Math.sin(angleRad))), g.bar!.skyPaDeg)).toBeLessThan(6);
   });
 
   it('reproduces the measured pitch, SFR and dust mass through the engine', () => {
@@ -149,16 +201,11 @@ describe.each(REAL_GALAXIES.map(g => [g.id, g] as const))('%s', (id, g) => {
     if (g.dustMassMsun !== null) expect(Math.abs(gas.dustMassMsun / g.dustMassMsun - 1)).toBeLessThan(.01);
   });
 
-  it('emits the measured disc, bulge and halo within the stated tolerances', () => {
-    const o = observe(id), lock = LOCKED[id]!;
-    expect(Math.abs(o.discScaleLengthKpc / g.discScaleLengthKpc - 1)).toBeLessThan(.35);
+  it('emits the assigned bulge and halo fractions', () => {
+    const o = observe(id);
     expect(o.bulgeLightFraction / g.bulgeMassFraction).toBeGreaterThan(.33);
     expect(o.bulgeLightFraction / g.bulgeMassFraction).toBeLessThan(1.6);
     expect(Math.abs(o.haloLightFraction - g.haloLightFraction)).toBeLessThan(.02);
-    expect(o.discScaleLengthKpc / lock.discScaleLengthKpc).toBeCloseTo(1, 1);
-    expect(o.bulgeLightFraction - lock.bulgeLightFraction).toBeCloseTo(0, 1);
-    expect(o.bulgeHalfLightKpc / lock.bulgeHalfLightKpc).toBeCloseTo(1, 1);
-    expect(o.discMeanAbsZKpc / lock.discMeanAbsZKpc).toBeCloseTo(1, 1);
   });
 
   it('locks the gas the engine derives, which the inputs cannot set', () => {

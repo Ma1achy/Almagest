@@ -1,3 +1,4 @@
+import { hypot, pow } from '../../../../core/math/det';
 import { clampUnit, smoothStep, type LocalPoint2, type Metres } from '../units';
 import type { RiverStream } from './terrain';
 
@@ -91,7 +92,7 @@ export function boxBlur(input: Float32Array, size: number, radius: number): Floa
 }
 
 export function multiSourceDistance(seedCells: readonly number[], size: number, stepM: Metres): Float32Array {
-  const dist = new Float32Array(size * size).fill(1e9);
+  const dist = new Float32Array(size * size).fill(Infinity);
   const heap = new MinHeap(Math.max(256, seedCells.length * 2));
   for (const idx of seedCells) {
     dist[idx] = 0;
@@ -165,7 +166,7 @@ export function traceRegionStreams(
       const iy = (c / size) | 0;
       points.push([(ix + 0.5) * stepM - halfExtentM, (iy + 0.5) * stepM - halfExtentM]);
       // source: Leopold & Maddock (1953) hydraulic geometry w ~ a * Q^b approximated via drainage area.
-      const widthM = 2.4 * Math.pow(Math.max(0.4, drainageKm2[c]!), 0.42);
+      const widthM = 2.4 * pow(Math.max(0.4, drainageKm2[c]!), 0.42);
       widthsM.push(widthM);
       streamWidthAtCellM[c] = Math.max(streamWidthAtCellM[c]!, widthM);
       const z = Math.min(prevElev, Math.max(0, filledElevationM[c]!));
@@ -199,7 +200,7 @@ export function traceRegionStreams(
           if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
           const nIdx = ny * size + nx;
           if (!isSea[nIdx]) {
-            crossingWorth[nIdx] = Math.max(crossingWorth[nIdx]!, firm * smoothStep(3, 0.5, Math.hypot(dx, dy)));
+            crossingWorth[nIdx] = Math.max(crossingWorth[nIdx]!, firm * smoothStep(3, 0.5, hypot(dx, dy)));
           }
         }
       }
@@ -213,6 +214,7 @@ export function fillDefenceAndHarbour(
   stepM: Metres,
   elevationM: Float32Array,
   isSea: Uint8Array,
+  seaDepthM: Float32Array,
   slopeRatio: Float32Array,
   distToSeaM: Float32Array,
   distToFreshWaterM: Float32Array,
@@ -226,12 +228,12 @@ export function fillDefenceAndHarbour(
   for (let i = 0; i < total; i++) {
     if (isSea[i]) continue;
     defenceWorth[i] = clampUnit((elevationM[i]! - localMeanElev[i]!) / 25);
-    if (distToSeaM[i]! <= stepM * 1.6 && elevationM[i]! < 20 && slopeRatio[i]! < 0.16) {
+    if (distToSeaM[i]! <= stepM * 1.6 && slopeRatio[i]! < 0.16) {
       const cx = i % size;
       const cy = (i / size) | 0;
       let seaCount = 0;
       let landShelter = 0;
-      let maxDepth = 0;
+      let maxDepthM = 0, nearestM2 = Infinity, levelM = -Infinity;
       for (let dy = -3; dy <= 3; dy++) {
         for (let dx = -3; dx <= 3; dx++) {
           const nx = cx + dx;
@@ -240,15 +242,21 @@ export function fillDefenceAndHarbour(
           const nIdx = ny * size + nx;
           if (isSea[nIdx]) {
             seaCount++;
-            maxDepth = Math.max(maxDepth, -elevationM[nIdx]!);
+            maxDepthM = Math.max(maxDepthM, seaDepthM[nIdx]!);
+            const distanceM2 = (dx * dx + dy * dy) * stepM * stepM;
+            if (distanceM2 < nearestM2) {
+              nearestM2 = distanceM2;
+              levelM = elevationM[nIdx]! + seaDepthM[nIdx]!;
+            }
           } else {
             landShelter++;
           }
         }
       }
+      if (elevationM[i]! - levelM >= 20) continue;
       const shelterBalance = 4 * (seaCount / 49) * (landShelter / 49);
       const riverBonus = 1 + 0.5 * smoothStep(400, 0, distToFreshWaterM[i]!);
-      harbourWorth[i] = clampUnit(shelterBalance * smoothStep(0.5, 8, maxDepth) * riverBonus);
+      harbourWorth[i] = clampUnit(shelterBalance * smoothStep(0.5, 8, maxDepthM) * riverBonus);
     }
   }
 }

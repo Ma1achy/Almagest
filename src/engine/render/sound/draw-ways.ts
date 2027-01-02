@@ -2,7 +2,7 @@ import { BAND_HZ } from '../../../makers/shared/sound/wave/bands';
 import { SCREEN, Shape, type FlatScene } from '../debug-picture/scene';
 import type { Ears } from '../../sound/room/faces';
 import type { Solved } from '../../sound/room/solve';
-import { metresIn, type TracedPath } from '../../sound/room/straight';
+import { metresIn, type TracedPath } from '../../sound/room/paths/straight';
 import type { SoundWorld } from '../../sound/world';
 
 // source: packed as unpack4x8unorm reads it (engine/render/debug-picture/pass.wgsl): alpha, blue, green, red.

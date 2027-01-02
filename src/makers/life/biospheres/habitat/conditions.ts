@@ -1,7 +1,8 @@
 import { BoundedMap } from '../../../../core/memory/cache';
 import { failed, succeeded, type Result } from '../../../../core/result';
+import type { Answer, AnswerFault } from '../../../../universe/address/faces';
 import type { Moment } from '../../../../universe/time/clock';
-import { sampleClimateMonth, type FinerMaps, type WorldClimate } from '../../../land/climate';
+import type { ClimateSample } from '../../../land/climate/sample';
 import { clamp, sat, smooth } from '../../../land/terrain/noise';
 import type { Dir3 } from './barriers';
 import { oxygenAtAge, spanStart, worldAgeAt, type LifeWorld } from './world';
@@ -43,27 +44,27 @@ export interface Place {
   readonly waterWithinM: number;
 }
 
-export type ConditionsFault = { readonly kind: 'before-the-world'; readonly ageGyr: number };
+export type ConditionsFault = AnswerFault | { readonly kind: 'before-the-world'; readonly ageGyr: number };
 
 export interface ConditionsDoor {
-  heightM(dir: Dir3, date: Moment): number;
-  at(dir: Dir3, date: Moment): Result<Place, ConditionsFault>;
+  heightAt(dir: Dir3, cellM: number): Answer<number>;
+  at(dir: Dir3, date: Moment, cellM?: number): Result<Place, ConditionsFault>;
+  dryAt?(dir: Dir3, date: Moment, cellM?: number): Result<Place, ConditionsFault>;
 }
 
 export interface WaterHere { readonly salty: boolean; readonly depthM: number; readonly warmthC: number; readonly freezesC: number; readonly saltPpt: number; readonly dimsPerM: readonly [upper: number, below: number] }
 
-interface ConditionsFrom {
+export interface ConditionsFrom {
   readonly world: LifeWorld;
-  readonly climate: WorldClimate;
-  heightM(dir: Dir3): number;
-  finer?(dir: Dir3): FinerMaps;
-  heatWm2?(dir: Dir3): number;
-  waterAt(dir: Dir3, date: Moment): WaterHere | undefined;
-  soilFood?(dir: Dir3, warmthC: number, rainMYr: number, runoffMYr: number): number;
+  yearAt(dir: Dir3, elevationM: number, cellM: number): Answer<readonly ClimateSample[]>;
+  heightAt(dir: Dir3, cellM: number): Answer<number>;
+  waterAt(dir: Dir3, date: Moment, cellM: number): Answer<WaterHere | undefined>;
+  heatAt?(dir: Dir3, cellM: number): Answer<number>;
+  soilFood?(dir: Dir3, elevationM: number, cellM: number, warmthC: number, rainMYr: number, runoffMYr: number): Answer<number>;
 }
 
 export const PATCH_M = 5000;
-const MONTHS = 12, WAYS = 8;
+const WAYS = 8;
 const FAR_RINGS_M = [2e4, 6e4, 2e5, 6e5, 2e6];
 // source: light on the top of the air over a day at the Earth's equator, mean of the year, W/m2 (Hartmann, Global Physical Climatology)
 const FULL_LIGHT_WM2 = 417;
@@ -105,53 +106,112 @@ function inWater(over: PlaceConditions, water: WaterHere): PlaceConditions {
 const soilDepth = (rainMmYr: number, warmthC: number, slope: number): number =>
   sat((0.25 + 0.7 * smooth(60, 900, rainMmYr) * smooth(-12, 6, warmthC)) * smooth(1.1, 0.35, slope));
 
-function faceAt(from: ConditionsFrom, dir: Dir3, elevationM: number, slope: number, aspectSun: number, oxygenShare: number): PlaceConditions {
-  const { climate, world } = from, finer = from.finer?.(dir);
-  const year = Array.from({ length: MONTHS }, (_, m) => sampleClimateMonth(climate, dir, Math.max(0, elevationM), m, finer));
-  const mean = (of: (m: typeof year[number]) => number) => year.reduce((a, m) => a + of(m), 0) / MONTHS;
+function faceAt(from: ConditionsFrom, dir: Dir3, elevationM: number, slope: number, aspectSun: number, oxygenShare: number, cellM: number): Answer<PlaceConditions> {
+  const { world } = from, year = from.yearAt(dir, Math.max(0, elevationM), cellM);
+  if (!year.ok) return year;
+  const months = year.value;
+  const mean = (of: (m: ClimateSample) => number) => months.reduce((a, m) => a + of(m), 0) / months.length;
   // source: PRIOR, ground that faces the sun is some 2 K warmer than level ground at a slope of 1 in 4 (Geiger, The Climate near the Ground)
-  const facingC = 8 * aspectSun * Math.min(slope, 0.6), monthlyWarmthC = year.map(m => m.kelvin - 273.15 + facingC);
-  const meanWarmthC = mean(m => m.kelvin) - 273.15 + facingC, rainMYr = mean(m => m.annualRainMYr), rainMmYr = 1000 * rainMYr;
-  const food = from.soilFood?.(dir, meanWarmthC, rainMYr, mean(m => m.annualRunoffMYr)) ?? 1;
-  return {
-    dir, elevationM, depthM: 0, slope, aspectSun, monthlyWarmthC,
-    monthlyRainMm: year.map(m => m.rainMmDay * 365 / MONTHS), meanWarmthC,
+  const facingC = 8 * aspectSun * Math.min(slope, 0.6), monthlyWarmthC = months.map(m => m.monthKelvin - 273.15 + facingC);
+  const meanWarmthC = mean(m => m.monthKelvin) - 273.15 + facingC, rainMYr = mean(m => m.annualRainMYr), rainMmYr = 1000 * rainMYr;
+  const food = from.soilFood?.(dir, elevationM, cellM, meanWarmthC, rainMYr, mean(m => m.annualRunoffMYr));
+  if (food && !food.ok) return food;
+  const heat = from.heatAt?.(dir, cellM);
+  if (heat && !heat.ok) return heat;
+  return succeeded({
+    dir, elevationM, depthM: 0, slope, aspectSun, monthlyWarmthC, meanWarmthC,
+    monthlyRainMm: months.map(m => m.rainMmDay * 365 / months.length),
     coldestMonthC: Math.min(...monthlyWarmthC), warmestMonthC: Math.max(...monthlyWarmthC), rainMmYr,
     wetness: sat(mean(m => m.soilWetness) - 0.06 * aspectSun),
     lightShare: clamp(mean(m => m.sunlightWm2) / FULL_LIGHT_WM2 * (1 + 0.12 * aspectSun), 0, 1.5),
-    soilShare: soilDepth(rainMmYr, meanWarmthC, slope) * food, saltPpt: 0, dimsPerM: [0, 0],
+    soilShare: soilDepth(rainMmYr, meanWarmthC, slope) * (food?.value ?? 1), saltPpt: 0, dimsPerM: [0, 0],
     gravityMS2: world.gravityMS2, pressurePa: world.pressurePa, oxygenShare,
-    heatWm2: from.heatWm2?.(dir) ?? QUIET_HEAT_WM2, windMS: mean(m => m.windSpeedMS),
-  };
+    heatWm2: heat?.value ?? QUIET_HEAT_WM2, windMS: mean(m => m.windSpeedMS),
+  });
 }
 
 export function conditionsDoor(from: ConditionsFrom): ConditionsDoor {
   const { world } = from, kept = new BoundedMap<string, Result<Place, ConditionsFault>>(512);
-  const make = (dir: Dir3, date: Moment): Result<Place, ConditionsFault> => {
+  const dryKept = new BoundedMap<string, Result<Place, ConditionsFault>>(512);
+  const makeDry = (dir: Dir3, date: Moment, cellM: number): Result<Place, ConditionsFault> => {
     const ageGyr = worldAgeAt(world.ageGyr, date);
     if (ageGyr <= 0) return failed({ kind: 'before-the-world', ageGyr });
-    const patch = PATCH_M / world.radiusM, here = from.heightM(dir), rings = [0.5, 1].map(k => ringAt(dir, k * patch)), round = rings.map(ring => ring.map(d => from.heightM(d)));
-    const outer = round[1]!, all = [{ dir, h: here }, ...rings.flatMap((ring, k) => ring.map((d, i) => ({ dir: d, h: round[k]![i]! })))], own = from.waterAt(dir, date);
-    const low = world.liquidSea ? all.filter(({ h }) => h < 0).sort((a, b) => b.h - a.h) : [], middle = low[low.length >> 1];
-    const sea = here < 0 ? own : middle && from.waterAt(middle.dir, date), landShare = sea ? 1 - low.length / all.length : 1;
-    const rise = (way: number) => (outer[way]! - outer[(way + WAYS / 2) % WAYS]!) / (2 * PATCH_M), toNorth = rise(WAYS / 4), slope = Math.hypot(rise(0), toNorth);
-    const within = (sought: (h: number) => boolean): number => {
-      for (const ring of FAR_RINGS_M) if (ringAt(dir, ring / world.radiusM).some(d => sought(from.heightM(d)))) return ring;
-      return Infinity;
-    };
-    const aspectSun = clamp((dir[2] >= 0 ? -1 : 1) * toNorth / Math.sqrt(1 + slope * slope) * Math.min(1, 4 * Math.abs(dir[2])), -1, 1), oxygen = oxygenAtAge(world, ageGyr);
-    const lands = all.filter(({ h }) => h >= 0), landM = here >= 0 || !lands.length ? here : lands.reduce((a, { h }) => a + h, 0) / lands.length;
-    const dry = landShare > 0 ? faceAt(from, dir, landM, slope, aspectSun, oxygen) : undefined, over = sea && faceAt(from, dir, 0, slope, 0, oxygen);
-    const lake = own && !own.salty && here >= 0 ? own : undefined, freshShare = dry && world.liquidSea ? landShare * Math.max(lake ? LAKE_SHARE : 0, PONDS * dry.wetness ** 2) : 0;
+    const here = from.heightAt(dir, cellM);
+    if (!here.ok) return here;
+    if (here.value < 0) return make(dir, date, cellM);
+    const spanM = Math.max(PATCH_M, cellM), outer = ringAt(dir, spanM / world.radiusM);
+    const cardinal: number[] = [];
+    for (const index of [0, 2, 4, 6]) {
+      const h = from.heightAt(outer[index]!, cellM);
+      if (!h.ok) return h;
+      cardinal.push(h.value);
+    }
+    const toEast = (cardinal[0]! - cardinal[2]!) / (2 * spanM);
+    const toNorth = (cardinal[1]! - cardinal[3]!) / (2 * spanM);
+    const slope = Math.hypot(toEast, toNorth);
+    const aspectSun = clamp((dir[2] >= 0 ? -1 : 1) * toNorth / Math.sqrt(1 + slope * slope) * Math.min(1, 4 * Math.abs(dir[2])), -1, 1);
+    const dryAt = faceAt(from, dir, here.value, slope, aspectSun, oxygenAtAge(world, ageGyr), cellM);
+    if (!dryAt.ok) return dryAt;
     return succeeded({
-      dir, date, ageGyr, landShare, freshShare, ...dry && { dry }, ...dry && freshShare > 0 && { fresh: inWater(dry, lake ?? { ...POND, warmthC: dry.meanWarmthC }) }, ...over && sea && { wet: inWater(over, sea) },
-      landWithinM: landShare > 0 ? 0 : within(h => h >= 0), waterWithinM: landShare < 1 ? 0 : world.liquidSea ? within(h => h < 0) : Infinity,
+      dir, date, ageGyr, landShare: 1, freshShare: 0, dry: dryAt.value,
+      landWithinM: 0, waterWithinM: Infinity,
+    });
+  };
+  const make = (dir: Dir3, date: Moment, cellM: number): Result<Place, ConditionsFault> => {
+    const ageGyr = worldAgeAt(world.ageGyr, date);
+    if (ageGyr <= 0) return failed({ kind: 'before-the-world', ageGyr });
+    const spanM = Math.max(PATCH_M, cellM), patch = spanM / world.radiusM, rings = [0.5, 1].map(k => ringAt(dir, k * patch));
+    const all: { dir: Dir3; h: number }[] = [];
+    for (const direction of [dir, ...rings.flat()]) {
+      const height = from.heightAt(direction, cellM);
+      if (!height.ok) return height;
+      all.push({ dir: direction, h: height.value });
+    }
+    const here = all[0]!.h, outer = all.slice(1 + WAYS), own = from.waterAt(dir, date, cellM);
+    if (!own.ok) return own;
+    const low = world.liquidSea ? all.filter(({ h }) => h < 0).sort((a, b) => b.h - a.h) : [], middle = low[low.length >> 1];
+    const seaAt = here < 0 ? own : middle && from.waterAt(middle.dir, date, cellM);
+    if (seaAt && !seaAt.ok) return seaAt;
+    const sea = seaAt?.value, landShare = sea ? 1 - low.length / all.length : 1;
+    const rise = (way: number) => (outer[way]!.h - outer[(way + WAYS / 2) % WAYS]!.h) / (2 * spanM);
+    const toNorth = rise(WAYS / 4), slope = Math.hypot(rise(0), toNorth);
+    const within = (sought: (h: number) => boolean): Answer<number> => {
+      for (const ring of FAR_RINGS_M) for (const aside of ringAt(dir, ring / world.radiusM)) {
+        const h = from.heightAt(aside, cellM);
+        if (!h.ok) return h;
+        if (sought(h.value)) return succeeded(ring);
+      }
+      return succeeded(Infinity);
+    };
+    const landWithin = landShare > 0 ? succeeded(0) : within(h => h >= 0);
+    if (!landWithin.ok) return landWithin;
+    const waterWithin = landShare < 1 ? succeeded(0) : world.liquidSea ? within(h => h < 0) : succeeded(Infinity);
+    if (!waterWithin.ok) return waterWithin;
+    const aspectSun = clamp((dir[2] >= 0 ? -1 : 1) * toNorth / Math.sqrt(1 + slope * slope) * Math.min(1, 4 * Math.abs(dir[2])), -1, 1);
+    const oxygen = oxygenAtAge(world, ageGyr);
+    const lands = all.filter(({ h }) => h >= 0), landM = here >= 0 || !lands.length ? here : lands.reduce((a, { h }) => a + h, 0) / lands.length;
+    const dryAt = landShare > 0 ? faceAt(from, dir, landM, slope, aspectSun, oxygen, cellM) : undefined;
+    if (dryAt && !dryAt.ok) return dryAt;
+    const over = sea && faceAt(from, dir, 0, slope, 0, oxygen, cellM);
+    if (over && !over.ok) return over;
+    const dry = dryAt?.value, lake = own.value && !own.value.salty && here >= 0 ? own.value : undefined;
+    const freshShare = dry && world.liquidSea ? landShare * Math.max(lake ? LAKE_SHARE : 0, PONDS * dry.wetness ** 2) : 0;
+    return succeeded({
+      dir, date, ageGyr, landShare, freshShare, ...dry && { dry }, ...dry && freshShare > 0 && { fresh: inWater(dry, lake ?? { ...POND, warmthC: dry.meanWarmthC }) }, ...over && sea && { wet: inWater(over.value, sea) },
+      landWithinM: landWithin.value, waterWithinM: waterWithin.value,
     });
   };
   return {
-    heightM: dir => from.heightM(dir),
-    at(dir, date) {
-      const since = spanStart(date), made = kept.getOrMake(`${dir.join()}@${since}`, () => make(dir, since));
+    heightAt: (dir, cellM) => from.heightAt(dir, cellM),
+    at(dir, date, cellM = PATCH_M) {
+      const since = spanStart(date), made = kept.getOrMake(`${dir.join()}@${since}/${cellM}`, () => make(dir, since, cellM));
+      return made.ok ? succeeded({ ...made.value, date }) : made;
+    },
+    dryAt(dir, date, cellM = PATCH_M) {
+      const since = spanStart(date), key = `${dir.join()}@${since}/${cellM}`;
+      const full = kept.get(key);
+      if (full) return full.ok ? succeeded({ ...full.value, date }) : full;
+      const made = dryKept.getOrMake(key, () => makeDry(dir, since, cellM));
       return made.ok ? succeeded({ ...made.value, date }) : made;
     },
   };

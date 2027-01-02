@@ -1,4 +1,4 @@
-import { recovery } from '../../../../src/app/recovery';
+import { recovery } from '../../../../src/app/storage/recovery';
 import { expect, it, vi } from 'vitest';
 import { BareWorld } from '../../../../src/app/world';
 import { enterFlyFromOrbit } from '../../../../src/engine/render/camera/flight/state';
@@ -7,7 +7,8 @@ import { BareRenderer } from '../../../../src/engine/render/frame/render.gpu';
 import type { BareAnswer, BareRequest } from '../../../../src/engine/render/frame/choice';
 import { PRESETS } from '../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import type { FlatHost } from '../../../../src/engine/render/debug-picture/pass.gpu';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../src/makers/cosmos/galaxy/types';
+import { FrameLight } from '../../../../src/engine/render/debug-picture/light';
+import { STELLAR_POINT_FLOATS } from '../../../../src/makers/cosmos/galaxy/types';
 import { BareSession } from '../../../../src/session/index';
 
 const root = universeFrame();
@@ -15,38 +16,41 @@ const first = childFrame(root, { id: '9/1/0/0/0', kind: 'galaxy', unitPc: 5000 }
 const second = childFrame(root, { id: '9/2/0/0/0', kind: 'galaxy', unitPc: 8000, cell: [0, 1, 0] });
 
 function page() {
-  const session = new BareSession({} as HTMLCanvasElement, { seed: 1, at: null }, {}, () => {}, recovery(undefined));
-  const host = { view: { nowS: 0 }, webMarks: { count: 0 }, picture: { needs: () => false } } as unknown as FlatHost;
+  const session = new BareSession({} as HTMLCanvasElement, { seed: 1, at: null }, () => {}, recovery(undefined));
+  const host = { see: () => false, view: { nowS: 0 }, webMarks: { count: 0 }, picture: { needs: () => false, laidRows: () => 0 }, light: new FrameLight(), redraw: vi.fn() } as unknown as FlatHost;
   const prepare = vi.fn(), requests: BareRequest[] = [];
   const worker = { postMessage: (data: BareRequest) => requests.push(structuredClone(data)), terminate() {} } as unknown as Worker;
-  const flat = session.hosts.flat = new BareRenderer(host, session.gpu, { worker: () => worker, learn() {}, font: {} },
+  const flat = session.hosts.flat = new BareRenderer(host, session.gpu, { worker: () => worker, learn() {} },
     { prepare, draw: () => false, readings: [] });
   session.orbitIn({ frame: first, params: PRESETS.spiral }, false);
   const render = () => flat.render(session, false, 0);
   const answer = (extras: Partial<BareAnswer>) => {
     const eye = requests.at(-1)!;
-    const data = { coarse: false, spaces: [], edits: [], reading: { eye, ms: {} }, ...extras };
+    const data = { coarse: false, spaces: [], edits: [], reading: { eye, ms: {}, faults: [] }, ...extras };
     worker.onmessage!({ data } as MessageEvent);
   };
   render();
   return { flat, session, prepare, requests, render, answer };
 }
 
-it('draws held rows at the live eye and saves its own axes before the worker catches up', () => {
+it('holds the picture after a leap to another galaxy and saves its own axes before the worker catches up', () => {
   const { session, prepare, answer, render } = page();
   answer({});
   enterFlyFromOrbit(session.camera);
   session.orbitIn({ frame: second, params: PRESETS.barred });
   render();
-  expect(prepare.mock.calls.at(-1)![0].frames.scene.id).toBe(second.id);
+  expect(prepare).not.toHaveBeenCalled();
   const world = new BareWorld(session, new URLSearchParams(), undefined, () => {});
   expect(new URLSearchParams(world.saved().hash).get('at')).toBe(second.id);
   expect(world.name()).toBe(second.id);
+  answer({});
+  render();
+  expect(prepare.mock.calls.at(-1)![0].frames.scene.id).toBe(second.id);
 });
 
 it('cannot pick a star from old axes while the destination only has its first dots', async () => {
   const { session, answer, render } = page();
-  const base = new Float32Array(RADIATIVE_SPLAT_3D_FLOATS);
+  const base = new Float32Array(STELLAR_POINT_FLOATS);
   const structure = { params: PRESETS.spiral, anchors: [] } as unknown as BareAnswer['structure'];
   answer({ base, structure });
   expect([...(await session.survey()).renderer.heldStars()][0]).toBe(base);
@@ -69,11 +73,14 @@ it('returns a galaxy answer to the click that asked for it during another inquir
   answer({});
   const one = flat.inquire({ of: 'late' });
   render();
+  const first = requests.at(-1)!;
   const two = flat.inquire({ of: 'galaxy', at: [3, 4] });
-  answer({ told: { late: [] } });
+  answer({ inquiryId: first.inquiryId, told: { late: [] } });
   render();
-  expect(requests.at(-1)!.inquire?.of).toBe('galaxy');
-  answer({ told: null });
+  const second = requests.at(-1)!;
+  expect(second.inquire?.of).toBe('galaxy');
+  expect(second.inquiryId).not.toBe(first.inquiryId);
+  answer({ inquiryId: second.inquiryId, told: null });
   expect(await one).toEqual({ ok: true, value: { late: [] } });
   expect(await two).toEqual({ ok: true, value: null });
 });

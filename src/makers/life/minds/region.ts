@@ -50,7 +50,7 @@ import { buildBeingLifeHistory, buildFarSummary, buildGroupDayLine } from './mem
 import { MindChangeStore, type MindChange } from './memory/store';
 import type { MindWorld } from './world';
 import { buildYearBook, slotMapKey, type YearBook } from './day/year-book';
-import { populationFromYield, type SpeciesPopulation } from './yield';
+import { populationFromYield, slotsInGroup, type SpeciesPopulation } from './yield';
 
 const FEWEST_DAYS = 24;
 const JOIN_S = 3;
@@ -62,6 +62,15 @@ function handedOver(calm: KinematicState, inside: KinematicState, share: number,
     velocityMps: addVec3(mixVec3(calm.velocityMps, inside.velocityMps, w), subVec3(inside.positionM, calm.positionM), slope),
     accelerationMps2: mixVec3(calm.accelerationMps2, inside.accelerationMps2, w),
   };
+}
+
+function localCensus(options: MindRegionOptions): SpeciesPopulation[] {
+  const { climate, ground } = options.faces;
+  const records = options.records ?? selectMindRecords(options);
+  const quarters = [0n, 1n, 2n, 3n].map(q => climate.at(0, 0, climate.yearSteps * q / 4n));
+  const sideKm = ground.sideM / 1000;
+  const mean = (of: (c: ClimateReading) => number) => quarters.reduce((sum, c) => sum + of(c), 0) / quarters.length;
+  return populationFromYield(records, sideKm * sideKm, mean(c => c.yieldKgCm2Yr), mean(c => c.kelvin), ground.openShare);
 }
 
 export class MindRegion {
@@ -98,12 +107,8 @@ export class MindRegion {
       grid: new DayGrid(climate.daySteps, climate.yearSteps),
       seed: byName(options.universeSeed >>> 0, 'community', options.regionAddress),
     };
-    const records = options.records ?? selectMindRecords(options);
-    this.recordsById = new Map(records.map(r => [r.id, r]));
-    const quarters = [0n, 1n, 2n, 3n].map(q => climate.at(0, 0, climate.yearSteps * q / 4n));
-    const sideKm = ground.sideM / 1000;
-    const mean = (of: (c: ClimateReading) => number) => quarters.reduce((sum, c) => sum + of(c), 0) / 4;
-    this.populations = populationFromYield(records, sideKm * sideKm, mean(c => c.yieldKgCm2Yr), mean(c => c.kelvin), ground.openShare);
+    this.populations = options.populations ?? localCensus(options);
+    this.recordsById = new Map(this.populations.map(({ record }) => [record.id, record]));
     this.popById = new Map(this.populations.map(p => [p.record.id, p]));
   }
 
@@ -215,7 +220,7 @@ export class MindRegion {
     };
 
     const script: CompanyScript = {
-      count: pop.slotsPerGroup,
+      count: slotsInGroup(pop, groupIndex),
       law,
       seed: groupSeed,
       plainAtStep: (slotIndex: number, stepNum: bigint) => {
@@ -331,9 +336,9 @@ export class MindRegion {
 
   livingAt(time: Moment): number {
     let living = 0;
-    for (const { record, groupCount, slotsPerGroup } of this.populations) {
-      for (let g = 0; g < groupCount; g++) {
-        for (let s = 0; s < slotsPerGroup; s++) living += Number(this.isSlotAliveAt(record, g, s, time).alive);
+    for (const pop of this.populations) {
+      for (let g = 0; g < pop.groupCount; g++) {
+        for (let s = 0; s < slotsInGroup(pop, g); s++) living += Number(this.isSlotAliveAt(pop.record, g, s, time).alive);
       }
     }
     return living;
@@ -348,7 +353,7 @@ export class MindRegion {
     const rec = pop.record;
     const windowPlan = this.groupWindowPlan(rec, groupIndex, this.windowAt(rec, time));
     const members: BeingSnapshot[] = [];
-    for (let s = 0; s < pop.slotsPerGroup; s++) {
+    for (let s = 0; s < slotsInGroup(pop, groupIndex); s++) {
       const snap = this.snapshotSlotAt(rec, groupIndex, s, time);
       if (snap) members.push(snap);
     }
@@ -359,7 +364,7 @@ export class MindRegion {
     const target = typeof idOrKey === 'string' ? parseBeingKey(idOrKey) : idOrKey;
     if (!target || target.regionAddress !== this.regionAddress) return null;
     const pop = this.popById.get(target.speciesId);
-    if (!pop || target.groupIndex >= pop.groupCount || target.slotIndex >= pop.slotsPerGroup) return null;
+    if (!pop || target.groupIndex >= pop.groupCount || target.slotIndex >= slotsInGroup(pop, target.groupIndex)) return null;
 
     const { alive, id } = this.isSlotAliveAt(pop.record, target.groupIndex, target.slotIndex, time);
     if (!alive || !id || id.bornYear !== target.bornYear) return null;
@@ -370,7 +375,7 @@ export class MindRegion {
     const out: BeingSnapshot[] = [];
     for (const pop of this.populations) {
       for (let g = 0; g < pop.groupCount; g++) {
-        for (let s = 0; s < pop.slotsPerGroup; s++) {
+        for (let s = 0; s < slotsInGroup(pop, g); s++) {
           const snap = this.snapshotSlotAt(pop.record, g, s, time);
           if (snap) out.push(snap);
         }

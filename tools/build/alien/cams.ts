@@ -5,7 +5,7 @@ import { cousinCamera } from '../../../src/makers/life/alien/sites/cousin-view';
 import { isCousin } from '../../../src/makers/life/alien/sites/cousins';
 import { isOther } from '../../../src/makers/life/alien/species/others';
 import { type AlienId, OF_HOLM, alienScene, isWild } from '../../../src/makers/life/alien/sites';
-import { ALIEN_SYSTEMS } from '../../../src/ui/search/alien-systems';
+import { ALIEN_SYSTEMS } from '../../../src/session/worlds/design/alien-systems';
 import { PLACES } from '../../../src/makers/life/alien/habitats/places.ts';
 import { type TableView, tableCamera } from '../../../src/makers/life/alien/sky/isles';
 

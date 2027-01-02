@@ -28,6 +28,15 @@ describe('short jobs behind long ones', () => {
     expect(sent.flat().map(c => c.data)).not.toContain(2 * each - 1); expect(sent.flat().map(c => c.data)).toContain(2 * each);
     jobs.stop();
   });
+  it('asks a full crew for room once for each kind of job, however many wait', () => {
+    let asked = 0, sent = 0;
+    const jobs = new Jobs({ size: 4, stop() {}, ahead: () => { asked++; return sent < 3; }, run: () => { sent++; return new Promise(() => {}); } });
+    for (let i = 0; i < 500; i++) jobs.ask(short, 'patch', i, 9);
+    jobs.begin(short);
+    expect(sent).toBe(3);
+    expect(asked).toBe(4);
+    jobs.stop();
+  });
   it('goes on handing them out where each takes longer than all that may lie ahead', async () => {
     const { jobs, sent, reply, of } = crewed(1), all = each + 8;
     for (let i = 0; i < all; i++) jobs.ask(short, 'patch', i, 9);
@@ -35,6 +44,40 @@ describe('short jobs behind long ones', () => {
     for (let round = 0; round < all; round++) for (const c of sent[0]!.filter(c => !told.has(c))) { told.add(c); reply[0]!(c.id, 40 * AHEAD_MS); await later(); }
     expect(of('short')).toEqual([all]);
     jobs.stop();
+  });
+  it('gives a hand as much work behind its own as whoever holds the queue was away for', async () => {
+    const sheet = { id: 'sheet', jobs: { sheet: { estimateMs: 40, run: () => ({}) } } }, sent: CrewCall[] = [];
+    let answer = (_: number, __: number) => {};
+    const jobs = new Jobs(workerCrew(() => {
+      const w = { onmessage: (_: unknown) => {}, terminate() {}, postMessage(m: CrewCall) { sent.push(m); } };
+      answer = (id, awayMs) => w.onmessage({ data: { id, made: {}, ms: 40, atMs: performance.timeOrigin + performance.now() - 40 - awayMs } });
+      return w;
+    }, 1));
+    for (let i = 0; i < 40; i++) jobs.ask(sheet, 'sheet', i, 9);
+    jobs.begin(sheet);
+    expect(sent.length).toBe(1);
+    answer(sent[0]!.id, 0);
+    await later();
+    expect(sent.length, 'one that is heard at once has one at a time').toBe(2);
+    answer(sent[1]!.id, 200);
+    await later();
+    expect(sent.length - 2, 'five of 40 ms lie before 200 ms are over, and one more after').toBeGreaterThanOrEqual(5);
+    expect(sent.length - 2).toBeLessThanOrEqual(7);
+    jobs.stop();
+  });
+  it('hands a worker that alone keeps a place its next short pieces, and one long piece at a time', async () => {
+    const made = async (estimateMs: number) => {
+      const { jobs, sent, of } = crewed(8), place = { id: 'place', jobs: { sheet: { estimateMs, alone: () => 'fire place', run: () => ({}) } } };
+      for (let i = 0; i < 20; i++) jobs.ask(place, 'sheet', i, 9);
+      jobs.begin(place);
+      await later();
+      const counts = of('place').filter(n => n > 0);
+      expect(sent.length).toBeGreaterThan(0);
+      jobs.stop();
+      return counts;
+    };
+    expect(await made(12), 'on one hand, as many as half a slow frame holds').toEqual([5]);
+    expect(await made(1000)).toEqual([1]);
   });
   it('lets the ground at the feet go before far galaxies where there is one worker alone', async () => {
     const { jobs, sent, reply } = crewed(1);
@@ -68,13 +111,24 @@ describe('short jobs behind long ones', () => {
     expect(of('short')[0]! - each).toBe(AHEAD_MS / 10);
     jobs.stop();
   });
+  it('leaves no unsliced guesses queued and runs the same work on visible demand', () => {
+    const { jobs, of } = crewed(4);
+    for (let i = 0; i < 8; i++) jobs.ask(long, 'cell', i, PERHAPS_PX / 2);
+    jobs.begin(long);
+    expect(jobs.active).toBe(0);
+    jobs.ask(long, 'cell', 1, 5);
+    jobs.begin(long);
+    expect(of('long')).toEqual([1]);
+    jobs.stop();
+  });
   it('leaves makers empty for the long jobs that are due, however much ground waits', async () => {
     const { jobs, of, sent, reply } = crewed(4);
     for (let i = 0; i < 40 * each; i++) jobs.ask(short, 'patch', i, 9);
     jobs.begin(short);
     expect(of('short').every(n => n === each)).toBe(true);
-    for (let i = 0; i < 8; i++) jobs.ask(long, 'cell', i, PERHAPS_PX / 2);
-    jobs.begin(long);
+    const sliced = { id: long.id, jobs: { cell: { ...long.jobs.cell, *steps() { yield; return {}; } } } };
+    for (let i = 0; i < 8; i++) jobs.ask(sliced, 'cell', i, PERHAPS_PX / 2);
+    jobs.begin(sliced);
     for (let round = 0; round < 3 * each; round++) {
       sent.forEach((calls, hand) => { const next = calls.find(c => c.source === 'short' && !told.has(c)); if (next) { told.add(next); reply[hand]!(next.id, 2); } });
       await later();

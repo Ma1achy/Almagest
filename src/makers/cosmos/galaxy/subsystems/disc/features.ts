@@ -1,6 +1,5 @@
 import { smoothstep01 } from '../../../../../core/math/smooth';
 import type { ArmBranchVariation, SfComplexHub, GalaxyStructureContext } from '../disc-pattern';
-import { barHook } from './bar';
 import { spiralArmAngleAtR } from './arms';
 
 export { barTipAngle } from './bar';
@@ -85,17 +84,4 @@ export function evalTngStellarPopulation(
   const logAge = quenchedAge * (1.0 - quenchGate) + activeAge * quenchGate;
 
   return [Math.min(Math.max(logAge, 6.2), 10.12), logZ, quenchGate];
-}
-
-export function barDustSpine(ctx: GalaxyStructureContext, armSign: number, sFrac: number, bLen: number, aX2 = ctx.rings?.x2 ?? 0.17 * bLen): [number, number] {
-    const chi = ctx.winding;
-    const lx = armSign * bLen * (0.035 + 0.965 * sFrac);
-    const leadInner =
-      -chi *
-      armSign *
-      (aX2 * Math.pow(Math.max(1.0 - sFrac, 0.0), 2.15) +
-        0.115 * bLen * sFrac * (1.0 - 0.34 * sFrac));
-    const tipBlend = Math.pow(Math.min(Math.max((sFrac - 0.66) / 0.34, 0.0), 1.0), 2.1);
-    const tipTarget = chi * armSign * (barHook(sFrac) + 0.082) * bLen;
-    return [lx, leadInner * (1.0 - tipBlend) + tipTarget * tipBlend];
 }

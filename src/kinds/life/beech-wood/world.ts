@@ -2,9 +2,10 @@
 import { facesOf } from '../../../engine/simulate/solid/geometry/bodies';
 import { worldKind } from '../../../engine/run/things/kind';
 import type { Item, Made, PieceGroup } from '../../../makers/shared/records/things';
-import { madeCell } from '../../../engine/run/things/made-land';
+import { madeCell } from '../../../engine/run/things/ground/made';
 import type { Vector3 } from '../../../core/physics/matter/types';
-import { standing } from '../../../core/physics/frames/stand';
+import { unit } from '../../../core/math/vec';
+import { standingOver } from '../../../engine/run/things/ground/stand-frame';
 import { ROW, VALLEY_MAKER, woodBunches, woodMesh, woodThings } from '../../../makers/land/local-ground/core';
 
 export const WHAT = ['stem', 'shared stem', 'young stem', 'limbs', 'boughs', 'sprays', 'young sprays', 'log', 'moss', 'litter', 'broad litter', 'twigs', 'fern'] as const;
@@ -53,6 +54,7 @@ const FIRM = new Set<What>(['stem', 'shared stem', 'young stem', 'limbs', 'log']
 const CELL = 64, SEEN = 300;
 export const beechWood = worldKind({
   id: 'beech-wood',
+  matter: [],
   under: ['body'],
   wanted: s => s.spheres.some(x => x.land?.place?.maker === 'beech wood') ? {} : null,
   place: {
@@ -62,8 +64,8 @@ export const beechWood = worldKind({
       if (place?.maker !== 'beech wood') return;
       const made = madeCell(ctx.body!, cell);
       if (made) for (const [n, l] of lots().entries()) {
-        const p = made.there(...l.foot), h = Math.hypot(...p);
-        if (made.uv(p)) yield item(n, l, { frame: cell.frame, offset: [...p], turn: standing([p[0] / h, p[1] / h, p[2] / h], place.heading + l.turn) });
+        const p = made.there(...l.foot);
+        if (made.uv(p)) yield item(n, l, { frame: cell.frame, offset: [...p], turn: standingOver(ctx.body!, unit([...p]), place.heading + l.turn) });
       }
     },
   },

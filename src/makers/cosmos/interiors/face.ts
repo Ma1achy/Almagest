@@ -1,3 +1,4 @@
+import { groundUnderCloudK } from '../../../universe/systems/air/planet';
 import { failed, succeeded, type Result } from '../../../core/result';
 import { inventory, totalMass } from '../../../universe/elements';
 import {
@@ -19,7 +20,10 @@ import type {
   InsideProfile,
 } from './records';
 import { solveRockyIcyInside } from './planets/rocky-icy';
+import { solveCarbonInside } from './planets/carbon';
+import { isCarbonRich } from './planets/carbon-mix';
 import { solveStarInside } from './stars';
+import { schwarzschildDepth } from './stars/black-hole-depth';
 import { surfaceRadiusAlong } from './surface-radius';
 
 // source: Chabrier & Baraffe 2000 ARA&A 38, 337 hydrogen-burning minimum mass ~0.075 M_sun (1.49e29 kg)
@@ -63,9 +67,7 @@ export function solveInside(input: InsideBodyInput): Result<InsideProfile, Insid
     return succeeded(solveGiantInside(clean));
   }
   const mantle = clean.layerInventories?.mantle ?? clean.elements;
-  if (mantle && mantle.C > totalMass(mantle) - mantle.C) {
-    return failed({ kind: 'material-not-in-yet', material: 'carbon' });
-  }
+  if (mantle && isCarbonRich(mantle)) return succeeded(solveCarbonInside(clean, mantle));
   return succeeded(solveRockyIcyInside(clean));
 }
 
@@ -86,6 +88,7 @@ export function insideAtDepth(
   }
   const clampedDepthM = Math.min(localRadiusM, Math.max(0, depthM));
   const radiusFromCenterM = localRadiusM - clampedDepthM;
+  if (profile.bodyClass === 'black-hole') return succeeded(schwarzschildDepth(profile, clampedDepthM, radiusFromCenterM));
   const shellRadiusM = localRadiusM === outerR ? radiusFromCenterM : outerR * (radiusFromCenterM / localRadiusM);
   const { grid, zones } = profile;
   const u = outerR > 0 ? (shellRadiusM / outerR) * (grid.count - 1) : 0;
@@ -113,6 +116,7 @@ export function insideAtDepth(
     radiusFromCenterM,
     zoneName: zone.name,
     matter: zone.matter,
+    ...zone.mineral && { mineral: zone.mineral },
     phase: zone.phase,
     convection: zone.convection,
     pressurePa: lerp(grid.pressurePa),
@@ -136,6 +140,11 @@ export function insideAt(
   const solved = solveInside(input);
   if (!solved.ok) return solved;
   return insideAtDepth(solved.value, depthM, options);
+}
+
+function starK(suns: readonly Body[]): number {
+  const light = suns.reduce((sum, sun) => sum + luminosity(sun), 0);
+  return light > 0 ? suns.reduce((sum, sun) => sum + luminosity(sun) * sun.temperature, 0) / light : 5772;
 }
 
 export function insideInputFromBody(system: StarSystem, body: Body): InsideBodyInput {
@@ -221,9 +230,10 @@ export function insideInputFromBody(system: StarSystem, body: Body): InsideBodyI
     radiusM: body.radius,
     ageGyr: system.spec.age,
     spinPeriodS: body.day || 86400,
-    surfaceWarmthK: Math.max(3, body.warmth),
+    surfaceWarmthK: Math.max(3, body.make === 'cloud' ? groundUnderCloudK(body.warmth, body.air) : body.warmth),
     surfacePressurePa: Math.max(0, body.air),
     insolationWm2,
+    belts: { tiltRad: body.tilt, locked: body.locked, starK: starK(systemSuns), gases: mix?.gases ?? (body.make === 'sea' ? { o2: 0.2, co2: 0.0004 } : { co2: 0.95 }) },
     ironShare,
     waterShare,
     gasShare,
@@ -235,4 +245,4 @@ export function insideInputFromBody(system: StarSystem, body: Body): InsideBodyI
 }
 
 export * from './records';
-export { SOLAR_ORBIT_AU, SOLAR_SYSTEM_PRESETS, solarDistanceM } from './presets';
+export { SOLAR_SYSTEM_PRESETS, solarDistanceM } from './presets';

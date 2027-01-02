@@ -80,6 +80,7 @@ it('the doctor says a line for each part, what is healthy, late or fails', async
   const words = ['doctor'], told = await answerFor(parse(['doctor']), words, engine);
   expect(told.data.lines).toHaveLength(told.data.checks.length);
   expect(told.data.checks.map(check => check.of)).toEqual(expect.arrayContaining(['graphics', 'frames', 'errors', 'the clock', 'memory', 'systems']));
+  expect(told.data.checks).toContainEqual(expect.objectContaining({ of: 'doors', state: 'healthy' }));
   expect(told.data.lines.join('\n')).toMatch(/late +what is wanted: \d+ late/);
   expect(told.summary.fails).toBe('nothing');
 });

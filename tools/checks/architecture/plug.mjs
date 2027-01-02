@@ -10,7 +10,7 @@ export const isPlug = file => file.endsWith('/plug.ts');
 /** Shared files that are no TypeScript. */
 export const TABLES = ['src/ui/verbs.mjs'];
 const SHARED = new Set([...TABLES, 'src/session/levels.ts', 'src/session/workers/address.worker.ts', 'src/session/workers/crew.worker.ts', 'src/ui/agent/serve.dev.ts',
-  'src/search/fields.ts', 'src/search/field/list.dev.ts', 'src/engine/render/views/debug/views.dev.ts', 'src/universe/common.ts']);
+  'src/session/plug/register.ts', 'src/search/fields.ts', 'src/search/field/list.dev.ts', 'src/engine/render/views/debug/views.dev.ts', 'src/universe/common.ts']);
 const systemSource = /^src\/(?:(?:makers|kinds)\/|search\/field[-\/](?!site|list|page|service))/;
 const near = file => file.split('/').slice(-2).join('/');
 const bareValue = n => { while (n && (ts.isAsExpression(n) || ts.isSatisfiesExpression(n) || ts.isParenthesizedExpression(n))) n = n.expression; return n; };
@@ -46,7 +46,7 @@ export function plugPlaces(files, imports, resolved) {
     for (const [spec, node] of imports(tree)) {
       if (!ts.isCallExpression(node)) continue;
       const target = resolved(files, file, spec);
-      if (target) implementations.add(target);
+      if (target && !target.startsWith('src/core/') && !SHARED.has(target)) implementations.add(target);
     }
     if (id) ids.add(id);
     if (!ok) put('plug-form', file, tree, given ?? tree, 'is no card');

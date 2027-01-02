@@ -1,4 +1,5 @@
 import type { PhysicalCameraConfig } from '../../../../run/config/camera';
+import { PHYSICAL_CAMERA_PRESETS } from '../../../../run/config/physical-cameras.gen';
 
 function aaStep(signedDist: number, aaWidth: number): number {
   const t = 0.5 - signedDist / Math.max(aaWidth, 1e-6);
@@ -164,4 +165,32 @@ export function pupilPhaseScale(cam: PhysicalCameraConfig): number {
   }
   const variance = second / weight - (sum / weight) ** 2;
   return variance > 0 ? cam.wavefrontRmsNm * .001 / Math.sqrt(variance) : 1;
+}
+
+// source: pupil area scales as the square of the aperture diameter
+export function computeEffectiveCollectingAreaM2(
+  cam: Pick<
+    PhysicalCameraConfig,
+    'apertureShape' | 'apertureDiameterM' | 'centralObstructionRatio' | 'spiderVanes' | 'mirrorPadCount' | 'outerPupilRatio' | 'collectingAreaM2' | 'presetId'
+  >,
+): number {
+  const d = Math.max(cam.apertureDiameterM, 1e-5);
+  const r = 0.5 * d;
+  const eps = Math.min(Math.max(cam.centralObstructionRatio, 0.0), 0.92);
+  if (cam.collectingAreaM2) return cam.collectingAreaM2 * (d / PHYSICAL_CAMERA_PRESETS[cam.presetId].apertureDiameterM) ** 2;
+  if (cam.apertureShape === 'hexagonal_18') return 25.4 * (d / 6.5) ** 2;
+  // source: Gaia mission §3.3.1
+  if (cam.apertureShape === 'gaia_rectangular') return d ** 2 * (.5 / 1.45);
+  if (cam.apertureShape === 'megaprime') return 8.0216 * (d / 3.58) ** 2;
+  const outer = cam.outerPupilRatio ?? 1;
+  const fillShape = outer ** 2 - eps ** 2;
+  let vaneAreaFrac = 0;
+  for (const v of cam.spiderVanes) {
+    const b2 = (v.offsetFrac ?? 0) ** 2;
+    const length = Math.sqrt(Math.max(0, outer ** 2 - b2)) - Math.sqrt(Math.max(0, eps ** 2 - b2));
+    vaneAreaFrac += (v.halfChord ? 2 : 4) * length * v.widthFrac / Math.PI;
+  }
+  const padFrac = cam.mirrorPadCount * HST_PAD_RADIUS ** 2;
+  const netFill = Math.max(fillShape - vaneAreaFrac - padFrac, 0.05);
+  return Math.PI * r * r * netFill;
 }

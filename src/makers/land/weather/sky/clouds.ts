@@ -1,3 +1,8 @@
+import { stabilityN2 } from './scorer';
+import { extinctionPerKm } from '../../../../core/physics/light/dust/extinction';
+import { waveLayers } from './wave-ice';
+import { flashesPerKm2H } from './storms/lightning';
+import { flowingSky } from './flow';
 import {
   clamp01,
   clampValue,
@@ -9,6 +14,7 @@ import {
   smoothRange,
 } from '../math';
 import {
+  hadleyEdgeRad,
   specificGasConstant,
   WATER_VAPOUR,
   type ClimateMeanSample,
@@ -26,14 +32,6 @@ import {
   type StormCloud,
 } from './cloud-kinds';
 import { finishSkyDiagnosis, readProfile } from './precip';
-
-function stabilityN2(world: WeatherWorld, col: ColumnProfileInput, altitudeM: number, halfSpanM: number): number {
-  const tLow = readProfile(col.heightsM, col.temperatureK, Math.max(0, altitudeM - halfSpanM));
-  const tHigh = readProfile(col.heightsM, col.temperatureK, altitudeM + halfSpanM);
-  const tMid = readProfile(col.heightsM, col.temperatureK, altitudeM);
-  const dTdz = (tHigh - tLow) / Math.max(2 * halfSpanM, 10);
-  return (world.gravityMS2 / Math.max(tMid, 30)) * (dTdz + dryLapseRateKM(world));
-}
 
 function shearMag(col: ColumnProfileInput, altitudeM: number, halfSpanM: number): number {
   const du = readProfile(col.heightsM, col.windEastMS, altitudeM + halfSpanM)
@@ -65,15 +63,14 @@ function liquidExtinctionPerKm(
   const dqDz = (gammaDiff * world.heatCapacityJKgK) / world.vapour.latentHeatJKg;
   const rho = p / (specificGasConstant(world) * Math.max(t, 25));
   const lwcKgM3 = 0.66 * dqDz * thicknessM * rho;
-  const extPerKm = (1.5 * lwcKgM3 * 1e6) / (dropRadiusUm * world.vapour.liquidDensityKgM3);
-  return clampValue(extPerKm, 0, 90);
+  return clampValue(extinctionPerKm(lwcKgM3, dropRadiusUm, world.vapour.liquidDensityKgM3), 0, 90);
 }
 
 function iceExtinctionPerKm(world: WeatherWorld, temperatureK: number, pressurePa: number): number {
   const qs = saturationMixingRatio(world, temperatureK, pressurePa);
   const rho = pressurePa / (specificGasConstant(world) * Math.max(temperatureK, 25));
   // source: cirrus crystal effective radius ~40 um (whole-weather kinds.rs)
-  return clampValue((1.5 * 0.05 * qs * rho * 1e6) / (40 * 1000), 0.02, 6);
+  return clampValue(extinctionPerKm(0.05 * qs * rho, 40, 1000), 0.02, 6);
 }
 
 function buildMoistureLayer(
@@ -122,14 +119,19 @@ function buildMoistureLayer(
     iceExtinctionPerKm(world, t, p) * lerpValue(1, 1.7, smoothRange(500, 3000, thickM)),
     iceShare,
   );
+  const wavelengthM = clampValue(2160 * depthScale * clampValue(shear / 0.012, 0.4, 1.5), 600, 6000);
   const billowHeightM = richardson < 0.55 && thickM > 60
-    ? 0.34 * clampValue(2160 * depthScale * clampValue(shear / 0.012, 0.4, 1.5), 600, 6000)
+    ? 0.34 * wavelengthM
       * smoothRange(0.55, 0.22, richardson)
     : 0;
   const cavumPits = (1 - iceShare) * smoothRange(-11, -16, tempOverFreeze)
     * smoothRange(0.55, 0.9, cover) * smoothRange(700, 350, thickM / depthScale) * (1 - liftedShare);
 
+  const belowMS = (values: Float64Array) => readProfile(col.heightsM, values, baseM - 800 * depthScale)
+    - readProfile(col.heightsM, values, midM);
   const partial: Omit<CloudLayer, 'kindName'> = {
+    structure: { lifted: liftedShare, shearPerS: shear, depthScale, wavelengthM: billowHeightM > 0 ? wavelengthM : 0,
+      belowEastMS: belowMS(col.windEastMS), belowNorthMS: belowMS(col.windNorthMS) },
     baseM,
     topM,
     cover,
@@ -183,12 +185,14 @@ export function diagnoseSky(
     );
     const plain = smoothRange(420 * depthScale, 140 * depthScale, sheetBaseM)
       * smoothRange(550 * depthScale, 200 * depthScale, thickM);
+    const radiusUm = 9;
     const deckPartial: Omit<CloudLayer, 'kindName'> = {
+      radiusUm,
       baseM: sheetBaseM,
       topM: sheetBaseM + thickM,
       cover: deckCover,
       extinctionPerKm: Math.max(
-        liquidExtinctionPerKm(world, col, sheetBaseM, 0.6 * thickM, 9),
+        liquidExtinctionPerKm(world, col, sheetBaseM, 0.6 * thickM, radiusUm),
         8 * smoothRange(0.004, 0.05, vapourLoadRelative(world, col, sheetBaseM)),
       ),
       iceShare: 0,
@@ -241,10 +245,12 @@ export function diagnoseSky(
     }
     : { baseM: 0, depthM: 0, cover: 0, halfWidthM: 0, vigour: 0, streetAlignment: 0, torn: 0, kindName: 'Clear' };
 
+  // source: OURS, where the winds of the month run together the moist air rises by itself, by night and over the sea too, and its rain is the sign of it: from a metre a year on, in the patches where the middle of the air is moist; ESTIMATE, the bounds
+  const gathered = smoothRange(0.8, 2.2, climate.precipitationMYr) * smoothRange(0.86, 1, Math.min(col.midMoisture, col.highMoisture));
   const stormTrigger = smoothRange(110, 850, col.lift.capeJKg)
     * smoothRange(3000 * depthScale, 5500 * depthScale, col.lift.equilibriumM - lclM)
-    * smoothRange(0, 1, (12 + 0.25 * liveFlux + 130 * col.coldFrontProximity + 50 * col.tropicalWetness - col.lift.cinJKg) / 40);
-  const stormIntensity = clamp01(stormTrigger * vapourFactor * Math.max(smoothRange(20, 130, liveFlux), col.coldFrontProximity, col.tropicalWetness));
+    * smoothRange(0, 1, (12 + 0.25 * liveFlux + 130 * col.coldFrontProximity + 50 * col.tropicalWetness + 60 * gathered - col.lift.cinJKg) / 40);
+  const stormIntensity = clamp01(stormTrigger * vapourFactor * Math.max(smoothRange(20, 130, liveFlux), col.coldFrontProximity, col.tropicalWetness, gathered));
   let storm: StormCloud = {
     intensity: 0, baseM: 0, topM: 0, coreHalfWidthM: 0, updraughtMS: 0, shear6kmMS: 0,
     rotation: 0, gustFrontMS: 0, shelfCloud: 0, rollCloud: 0, mammatus: 0, wallCloud: 0,
@@ -278,8 +284,9 @@ export function diagnoseSky(
     const qsBase = saturationMixingRatio(world, col.lift.baseTemperatureK, readProfile(col.heightsM, col.pressurePa, lclM));
     const stormRain = Math.min(180, 14 * stormIntensity * Math.log(1 + col.lift.capeJKg / 300) * clampValue((qsBase / 0.012) * (rho0 / 1.2), 0, 6));
     const hailIndex = smoothRange(18, 34, updraughtMS) * smoothRange(5200 * depthScale, 2800 * depthScale, col.lift.freezingLevelM);
-    // source: Price & Rind (1992) fifth-power convective cloud-top lightning scaling; whole-weather kinds.rs
-    const flashRatePerKm2H = 2.0 * stormIntensity * (updraughtMS / 20) ** 2 * anvilShare;
+    // source: OURS, the storms of the tropics are those within the first belt of the air, whose edge wavers by a tenth, and those of a cyclone
+    const tropicalShare = Math.max(col.tropicalWetness, smoothRange(1.1, 0.9, col.absLatDeg * Math.PI / 180 / hadleyEdgeRad(world)));
+    const flashRatePerKm2H = anvilShare * flashesPerKm2H(world, stormIntensity, stormRain, climate.inlandShare, tropicalShare);
     const partialStorm: Omit<StormCloud, 'kindName'> = {
       intensity: stormIntensity,
       baseM: lclM,
@@ -352,34 +359,7 @@ export function diagnoseSky(
     sheets.push({ ...highSheet, cover: highCoverTarget });
   }
 
-  if (col.ridgeWaveAmpM > 120 && climate.ridgeHeightM > 200) {
-    const waveBaseM = climate.ridgeHeightM * 0.95 + 400 * depthScale;
-    const waveRh = readProfile(col.heightsM, col.relativeHumidity, waveBaseM);
-    if (waveRh > 0.62) {
-      const waveT = readProfile(col.heightsM, col.temperatureK, waveBaseM);
-      const waveIce = smoothRange(-30, -40, waveT - world.vapour.triplePointK);
-      const wavePartial: Omit<CloudLayer, 'kindName'> = {
-        baseM: waveBaseM,
-        topM: waveBaseM + 550 * depthScale,
-        cover: smoothRange(0.62, 0.88, waveRh),
-        extinctionPerKm: lerpValue(14, 3, waveIce),
-        iceShare: waveIce,
-        cellWidthM: col.ridgeWavelengthM,
-        lumpiness: 0.1,
-        rolls: 0.8,
-        turrets: 0,
-        fray: 0.15,
-        virgaDepthM: 0,
-        holes: 0,
-        billowHeightM: 0,
-        cavumPits: 0,
-        driftEastMS: 0,
-        driftNorthMS: 0,
-        cause: 'orographic-wave',
-      };
-      sheets.push({ ...wavePartial, kindName: classifySheetName(wavePartial, depthScale) });
-    }
-  }
-
-  return finishSkyDiagnosis(world, col, climate, rainShare, depthScale, lclM, sheetBaseM, deckCover, frontalRainMmH, sheets, heaps, storm);
+  const layers = waveLayers(world, col, sheets, climate.ridgeHeightM, depthScale);
+  const sky = finishSkyDiagnosis(world, col, climate, rainShare, depthScale, lclM, sheetBaseM, deckCover, frontalRainMmH, layers, heaps, storm);
+  return flowingSky(world, col, sky);
 }

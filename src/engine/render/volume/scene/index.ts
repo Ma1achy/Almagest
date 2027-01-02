@@ -1,4 +1,4 @@
-import type { Shell } from '../../../../makers/cosmos/galaxy/physics/remnant/population';
+import type { Shell } from '../../../../makers/cosmos/galaxy/physics/remnant/shells';
 import type { ShellScene } from './shell';
 import type { Frame } from '../../../../core/physics/frames/coordinates';
 import type { GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
@@ -35,7 +35,6 @@ export interface VtSceneInput {
   key: string;
   galaxies: VtGalaxy[];
   gasMapPx?: number;
-  catalogue?: { splats: Float32Array; count: number; gasLayers?: import('../gas/inputs').GasLayerInputs[] };
   kpcPerUnit: number;
   vol: Float32Array;
   ism: VtIsm;

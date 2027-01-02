@@ -1,12 +1,14 @@
 import { succeeded, type Result } from '../../../core/result';
 import { phase, rate, type Moment } from '../../../universe/time/clock';
-import { ASTROPHAGE_CELL, PHYSICS, hungerFloatHeightRadii, transmittedAtWavelength } from './constants';
+import { ASTROPHAGE_CELL, PHYSICS, hungerFloatHeightRadii } from './constants';
+import { lineIntensityWSr, transmittedAtWavelength, warmthRadiance } from './cell/light';
 import { coverAtPlace, energyBudgetOf, seenCoverFromDirection, type StarLifeEnergyBudget } from './growth/cover';
 import { DEFAULT_HUNTER_LETHAL_N2_BAR, atmosphericCarbonKg, evaluateHostSuitability, lawsWithDose, ruleStarOf, type HostSuitability, type StarHost } from './spread/host';
 import { infection } from './spread/infection';
 import type { Phase, Stage } from './rules';
 import { spreadToStarAt, type SpreadArrival, type SpreadFault, type StarSpreadAsk } from './growth/spread';
 import type { Vec3 } from './growth/surface-noise';
+import type { Origin } from '../../../universe/web/origins';
 
 export interface StarLifeOriginInfo { readonly originSeed: number; readonly fromStarSeed: number | null; readonly stepsFromOrigin: number; readonly isHomeBalance: boolean }
 export interface StarLifeSourceWorldInfo { readonly index: number; readonly id: string; readonly orbitAu: number; readonly atmosphericCarbonKg: number }
@@ -45,6 +47,8 @@ export interface StarLifeFace {
   seenCoverFrom(observerDirection: Vec3): number;
   hungerHeightRadii(fullness01: number): number;
   transmittedLight(incidentFlux: number, wavelengthUm: number, observerDirection?: Vec3): number;
+  warmthLight(wavelengthUm: number, observerDirection?: Vec3): number;
+  lineLightWSr(fromDriveFaceCosine: number): number;
 }
 
 // source: STAR-LIFE.md part 3: loose plasma, helices, splitting, part shells, within one to three thousand million years; the years between are ours
@@ -77,11 +81,13 @@ export function assembleStarLifeFace({ host, suitability, arrival, moment, letha
     seenCoverFrom: seen,
     hungerHeightRadii: fullness01 => hungerFloatHeightRadii(host, fullness01, ASTROPHAGE_CELL),
     transmittedLight: (flux, wavelengthUm, from) => transmittedAtWavelength(flux, wavelengthUm, from ? seen(from) : now.cover),
+    warmthLight: (wavelengthUm, from) => warmthRadiance(wavelengthUm, from ? seen(from) : now.cover),
+    lineLightWSr: cosine => lineIntensityWSr(now.arc.powerOut + now.arc.powerBack, cosine),
   };
 }
 
-export function starLifeFaceAt(ask: StarSpreadAsk): Result<StarLifeFace, SpreadFault> {
-  const lethalNitrogenBar = ask.lethalNitrogenBar ?? DEFAULT_HUNTER_LETHAL_N2_BAR, arrival = spreadToStarAt({ ...ask, lethalNitrogenBar });
+export function starLifeFaceAt(ask: StarSpreadAsk, origins?: readonly Origin[]): Result<StarLifeFace, SpreadFault> {
+  const lethalNitrogenBar = ask.lethalNitrogenBar ?? DEFAULT_HUNTER_LETHAL_N2_BAR, arrival = spreadToStarAt({ ...ask, lethalNitrogenBar }, origins);
   if (!arrival.ok) return arrival;
   return succeeded(assembleStarLifeFace({ host: ask.host, suitability: evaluateHostSuitability(ask.host, ask.how, lethalNitrogenBar), arrival: arrival.value, moment: ask.moment, lethalNitrogenBar }));
 }

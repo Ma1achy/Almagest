@@ -7,9 +7,9 @@ import { clump, type SceneDust } from '../../physics/gas/birthplace';
 import type { AnalyticDiscGas } from '../../physics/gas/field';
 import { nebularLines, stromgrenLogU } from '../../physics/gas/light/nebula';
 import { PC_CM } from '../../physics/gas/light/ionisation';
-import { clusterQ, ionisedDensity, MSUN_PC3_PER_H, spitzer } from '../../physics/nebular/front';
-import { leakedPhotons, leftByDust, regionPhotons } from '../../physics/nebular/leaks';
-import { LARSON_KMS } from '../../physics/nebular/stir';
+import { clusterQ, ionisedDensity, MSUN_PC3_PER_H, spitzer } from '../../physics/nebular/regions/front';
+import { leakedPhotons, leftByDust, regionPhotons } from '../../physics/nebular/regions/leaks';
+import { LARSON_KMS } from '../../physics/nebular/regions/stir';
 import type { ObRootDonor } from '../../subsystems/stars/star-clusters';
 import {
   CLOUD_EFFICIENCY,

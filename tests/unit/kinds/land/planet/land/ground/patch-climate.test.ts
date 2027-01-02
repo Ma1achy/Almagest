@@ -1,10 +1,24 @@
 import { expect, it } from 'vitest';
 import { samplePatch } from '../../../../../../../src/kinds/land/planet/land/ground/patch';
-import { world } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';
-import { filmGround } from '../../../../../engine/simulate/life/film-ground';
+import { world, type Land } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';
+import { surfaceOf } from '../../../../../../../src/session/deep-field/dated-surface';
+import { wetWorld } from '../wet-world';
+import { filmWorld } from '../../../../../engine/simulate/life/film-ground';
 
 it('shows no ripple of the climate that its points stand too far apart to follow', () => {
-  const { ground } = filmGround(), { radiusM } = ground, land = ground.land!, w = world(land, radiusM);
+  const { land, radiusM } = filmWorld();
+  checkClimate(land, radiusM);
+});
+
+it('keeps the same climate resolution on a wet world found by rule', () => {
+  const { system, body } = wetWorld();
+  const { land, radiusM } = surfaceOf(system, body, 0n);
+  expect(land?.planet).toBeDefined();
+  checkClimate(land!, radiusM);
+});
+
+function checkClimate(land: Land, radiusM: number) {
+  const w = world(land, radiusM);
   const roughK = (level: number) => {
     const curves: number[] = [];
     for (let k = 0; k < 12; k++) {
@@ -19,4 +33,4 @@ it('shows no ripple of the climate that its points stand too far apart to follow
   };
   const at = [8, 9, 10, 11].map(roughK);
   for (const v of at) expect(v).toBeLessThan(.25);
-});
+}

@@ -12,7 +12,7 @@ export function viewLegend(session: BareSession, { bar, key: list, view }: Retur
     const readings = session.look?.readings() ?? [], [main] = readings;
     box.show(main?.label ?? '', main?.panel);
     handles.show(!!main?.unit || limiting(session.viewing), session.look?.census);
-    const rows = viewKey(view(), session.flat?.answer?.groundLevels, readings), text = JSON.stringify(rows);
+    const shown = view(), rows = shown && shown.id !== 'none' ? viewKey(shown, session.flat?.answer?.groundLevels, readings) : [], text = JSON.stringify(rows);
     if (text === written) return;
     written = text;
     list.replaceChildren(...rows.map(({ label, colour }) => {

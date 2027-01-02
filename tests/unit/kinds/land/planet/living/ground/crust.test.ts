@@ -10,10 +10,10 @@ import type { Vector3 } from '../../../../../../../src/core/physics/light/sunlig
 import { makeSystem } from '../../../../../../../src/universe/systems/make';
 
 const R = 6.371e6, round = (n: number): Vector3[] => Array.from({ length: n }, (_, i) => { const z = 1 - (2 * i + 1) / n, a = i * 2.399963, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; });
-// source: this planet as the solved climate has it (9470169b3): its coasts are the old ones to the last bit, and warmth, rain, wind and what flows from them are the climate's.
+// source: this planet as the solved climate has it (3922090e5, with rain that piles into no one cell, and rivers of 5228c7818 that flow by it): its coasts are the old ones to the last bit, and warmth, rain, wind and what flows from them are the climate's.
 it('leaves a planet without a crust as it was, to the last bit', () => {
   const g = globeOf(WORLDS.wet as Planet, R), h = createHash('sha256'); expect(g.crust).toBeUndefined();
-  for (const k of ['warmth', 'rain', 'rivers', 'lakes', 'start', 'list', 'moist', 'flows'] as const) h.update(new Uint8Array(g[k].buffer)); expect(h.digest('hex').slice(0, 16)).toBe('d22bf8ef6f37befc');
+  for (const k of ['warmth', 'rain', 'rivers', 'lakes', 'start', 'list', 'moist', 'flows'] as const) h.update(new Uint8Array(g[k].buffer)); expect(h.digest('hex').slice(0, 16)).toBe('4b67daf4401ee105');
 });
 it('gives a world heat by its mass and age, and by its seed one great land or many', () => {
   const at = (gravity: number, age: number) => heatOf({ gravity, age }); expect(at(9.81, 4.5)).toBeCloseTo(.092, 3); expect(at(9.81, 1)).toBeGreaterThan(1.6 * at(9.81, 4.5)); expect(at(3.7, 4.5)).toBeLessThan(.04);
@@ -43,7 +43,7 @@ describe('a world with a crust', () => {
     for (let f = 0; f < 6; f++) { const s = livingSheet({ planet, radiusM: R, globe: g }, f, 1, 0, 0, 129, 129); for (let i = 0; i < s.h.length; i++) { expect(Number.isFinite(s.h[i]!)).toBe(true); const x = Math.round(i % 129 * GLOBE_SIDE / 128), y = Math.round(Math.floor(i / 129) * GLOBE_SIDE / 128); if (b.shut[(f * W + y) * W + x] && b.at[(f * W + y) * W + x]) expect(s.h[i]!, `face ${f}, ${x} ${y}`).toBeGreaterThan(0); } }
   });
   it('gives its maps, whose numbers are in their scales', () => {
-    const maps = belowMaps({ planet, radiusM: R, globe: g }), of = (id: string) => maps.find(m => m.id === id)!; expect(maps.map(m => m.id)).toEqual(['plates', 'active', 'quakes', 'floor-age', 'folded', 'fires', 'crust', 'heat']); expect(belowMaps({ planet: WORLDS.wet as Planet, radiusM: R })).toEqual([]);
+    const maps = belowMaps({ planet, radiusM: R, globe: g }), of = (id: string) => maps.find(m => m.id === id)!; expect(maps.map(m => m.id)).toEqual(['plates', 'active', 'quakes', 'floor-age', 'folded', 'uplift', 'fires', 'crust', 'heat']); expect(belowMaps({ planet: WORLDS.wet as Planet, radiusM: R })).toEqual([]);
     const p = of('plates'), n = (p.scale as { count: number }).count; for (const d of places.slice(0, 2000)) { const k = p.read(d); expect(Number.isInteger(k) && k >= 0 && k < n).toBe(true); expect(Math.hypot(...p.way!(d))).toBeLessThan(p.fastest! * 1.001); expect(p.says!(d)).toMatch(/mm a year$/); }
     expect(new Set([...p.edges!.all()].map(e => e.kind))).toEqual(new Set([0, 1, 2])); expect([...of('fires').spots!.all()].length).toBeGreaterThan(50); for (const d of places) { const a = of('active').read(d); expect(a >= 0 && a <= 5).toBe(true); }
     expect(new Set(places.map(d => of('active').read(d))).size).toBeGreaterThan(4);

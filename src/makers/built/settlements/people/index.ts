@@ -1,8 +1,11 @@
+import { type Figured } from '../../../land/planet-sites/land/ground/datum-radius';
+import type { ToolUseOrigin } from '../../../life/biospheres/gives';
 import { childOf, draw } from '../../../../core/random/chain';
 import { carriedBy } from '../../../../universe/common';
 import { LEAF_OXYGEN, PEOPLE_AGE_GYR } from '../../../../universe/systems/air/oxygen';
 import { developmentOf, fallOf, USUAL_DANGERS, type DevelopmentOptions, type DevelopmentPlan, type DevelopmentState, type DevelopmentStepId, type Fall, type WorldGives } from '../development';
 import { selectPeopleVariant } from './choose';
+import type { ColonyPassage } from './colony';
 import type {
   CraftKey,
   MoverKey,
@@ -27,8 +30,10 @@ export interface WorldCauses {
   readonly bodyAddress: string;
   readonly worldSeed: number;
   readonly radiusM: Metres;
+  readonly land?: Figured['land'];
   readonly gravityMs2: number;
   readonly temperatureK: Kelvin;
+  readonly foundingTemperatureK?: Kelvin;
   readonly pressurePa: number;
   readonly waterShare: Ratio;
   readonly rainMYr: number;
@@ -51,11 +56,13 @@ export interface PeoplePresenceConfig {
 export interface PeopleWorldOverrides {
   readonly forcePresent?: boolean;
   readonly originMoment?: Moment;
+  readonly origin?: WorldPeopleRecord['origin'];
   readonly rarityOverride?: Ratio;
   readonly populationScale?: number;
   readonly peopleSeed?: number;
   readonly baseRecord?: PeopleBaseRecord;
   readonly development?: DevelopmentOptions;
+  readonly passage?: ColonyPassage;
 }
 
 export type MilestoneId =
@@ -95,6 +102,7 @@ export interface WorldPeopleRecord {
   readonly peopleSeed: number;
   readonly origin: 'native' | 'arrived';
   readonly originReason: string;
+  readonly lineage?: ToolUseOrigin;
   readonly originMoment: Moment;
   readonly plan: DevelopmentPlan;
   readonly fall: Fall;
@@ -105,6 +113,7 @@ export interface WorldPeopleRecord {
   readonly shocks: readonly HistoryShock[];
   readonly totalLandHa: Hectares;
   readonly arableLandHa: Hectares;
+  readonly passage?: ColonyPassage;
 }
 
 export interface CivilisationSnapshot {
@@ -133,8 +142,16 @@ export interface CivilisationSnapshot {
   readonly reasons: readonly string[];
 }
 
+export function settledWarmthFits(temperatureK: Kelvin): boolean {
+  return temperatureK >= 255 && temperatureK <= 325;
+}
+
+export function settledAirFits(pressurePa: number): boolean {
+  return pressurePa >= 1.5e4 && pressurePa <= 6e5;
+}
+
 export function isWorldHabitableForPeople(causes: WorldCauses, includeOtherSocieties: boolean): { readonly fit: boolean; readonly origin: 'native' | 'arrived'; readonly reason: string } {
-  const temperate = causes.temperatureK >= 255 && causes.temperatureK <= 325 && causes.pressurePa >= 1.5e4 && causes.pressurePa <= 6e5;
+  const temperate = settledWarmthFits(causes.foundingTemperatureK ?? causes.temperatureK) && settledAirFits(causes.pressurePa);
   const nativeEligible =
     temperate &&
     causes.waterShare >= 0.08 &&
@@ -161,7 +178,7 @@ const ARRIVED_WITH: ReadonlySet<DevelopmentStepId> = new Set(['metal', 'electric
 function buildMilestones(originMoment: Moment, origin: 'native' | 'arrived', plan: DevelopmentPlan): readonly CivilisationMilestone[] {
   const of = (id: MilestoneId, step: DevelopmentStepId) => [id, plan.steps[step].firstReachedYears, plan.steps[step].reason] as const;
   const found: readonly (readonly [MilestoneId, Years | null, string])[] = [
-    ['origin', 0, origin === 'arrived' ? 'they landed from elsewhere' : 'the first fields'],
+    ['origin', 0, origin === 'arrived' ? 'they landed from elsewhere' : 'the first camps live on wild food'],
     of('farming', 'farming'),
     ['masonry-cities', plan.citiesYears, 'enough heads have lived here to build cities'],
     of('bronze-iron', 'metal'),
@@ -247,11 +264,12 @@ export function deriveWorldPeople(
     config.referenceOriginMoment ??
     momentAtElapsedYears(0n, -defaultOriginYearsAgo);
 
-  const brought: DevelopmentOptions = habitability.origin === 'arrived' ? { brings: ARRIVED_WITH } : {};
+  const origin = overrides?.origin ?? habitability.origin;
+  const brought: DevelopmentOptions = origin === 'arrived' ? { brings: ARRIVED_WITH } : {};
   const plan = developmentOf(peopleSeed, baseRecord, causes, { ...brought, ...overrides?.development });
   if (plan.nobody) return null;
   const fall = fallOf(plan, { ...USUAL_DANGERS, warRisk: baseRecord.society.warRisk });
-  const milestones = buildMilestones(originMoment, habitability.origin, plan);
+  const milestones = buildMilestones(originMoment, origin, plan);
   const shocks = buildShocks(peopleSeed, originMoment, baseRecord);
 
   return {
@@ -259,8 +277,8 @@ export function deriveWorldPeople(
     bodyAddress: causes.bodyAddress,
     worldSeed: causes.worldSeed,
     peopleSeed,
-    origin: habitability.origin,
-    originReason: habitability.reason,
+    origin,
+    originReason: overrides?.passage?.why ?? (overrides?.origin === 'arrived' ? 'founded by people who reached this world' : habitability.reason),
     originMoment,
     plan,
     fall,
@@ -271,5 +289,6 @@ export function deriveWorldPeople(
     shocks,
     totalLandHa,
     arableLandHa,
+    passage: overrides?.passage,
   };
 }

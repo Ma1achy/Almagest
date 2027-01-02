@@ -124,6 +124,18 @@ function imageAt(
 }
 
 // source: ADR 0097, damped Newton solution of θ − α(θ) = β, lensDepthK from ADR 0102
+function firstImage(L: SkyLens, px: number, py: number, kz: number) {
+  const S = lensSetup(L, px, py, kz);
+  const a0 = S.defl(S.b[0], S.b[1]);
+  const prim = newton(S, [f(S.b[0] + a0[0]), f(S.b[1] + a0[1])]);
+  return { S, a0, prim };
+}
+
+function residual(S: Pick<Solved, 'b' | 'defl'>, t: [number, number]) {
+  const a = S.defl(t[0], t[1]);
+  return sqrt(f(f(f(t[0] - a[0] - S.b[0]) ** 2) + f(f(t[1] - a[1] - S.b[1]) ** 2)));
+}
+
 export function lensImage(
   L: SkyLens,
   px: number,
@@ -131,10 +143,8 @@ export function lensImage(
   withMap = true,
   kz = 1,
 ): { x: number; y: number; m: M2 } {
-  const S = lensSetup(L, px, py, kz);
-  const a0 = S.defl(S.b[0], S.b[1]);
-  const t = newton(S, [f(S.b[0] + a0[0]), f(S.b[1] + a0[1])]);
-  return imageAt(L, S, t, withMap);
+  const { S, prim } = firstImage(L, px, py, kz);
+  return imageAt(L, S, prim, withMap);
 }
 
 export function lensCounter(
@@ -144,16 +154,13 @@ export function lensCounter(
   withMap = true,
   kz = 1,
 ): { x: number; y: number; m: M2 } | null {
-  const S = lensSetup(L, px, py, kz);
-  const a0 = S.defl(S.b[0], S.b[1]);
-  const prim = newton(S, [f(S.b[0] + a0[0]), f(S.b[1] + a0[1])]);
+  const { S, a0, prim } = firstImage(L, px, py, kz);
   if (L.natural) {
     const r = otherRoots(S, a0, prim, 0)[0];
     return r ? imageAt(L, S, r, withMap) : null;
   }
   const t = newton(S, [f(S.b[0] - a0[0]), f(S.b[1] - a0[1])]);
-  const a = S.defl(t[0], t[1]);
-  const res = sqrt(f(f(f(t[0] - a[0] - S.b[0]) ** 2) + f(f(t[1] - a[1] - S.b[1]) ** 2)));
+  const res = residual(S, t);
   const sep = sqrt(f(f(f(t[0] - prim[0]) ** 2) + f(f(t[1] - prim[1]) ** 2)));
   if (!(res < LENS_CONV) || !(sep > LENS_SEP)) return null;
   return imageAt(L, S, t, withMap);
@@ -168,9 +175,7 @@ export function lensSide(
   withMap = true,
   kz = 1,
 ): { x: number; y: number; m: M2 } | null {
-  const S = lensSetup(L, px, py, kz);
-  const a0 = S.defl(S.b[0], S.b[1]);
-  const prim = newton(S, [f(S.b[0] + a0[0]), f(S.b[1] + a0[1])]);
+  const { S, a0, prim } = firstImage(L, px, py, kz);
   const r = otherRoots(S, a0, prim, 1 + which)[1 + which];
   return r ? imageAt(L, S, r, withMap) : null;
 }
@@ -191,8 +196,7 @@ function otherRoots(
   const out: [number, number][] = [];
   for (const sd of seeds) {
     const t = newton(S, sd, LENS_STEPS_SIDE);
-    const a = S.defl(t[0], t[1]);
-    const res = sqrt(f(f(f(t[0] - a[0] - S.b[0]) ** 2) + f(f(t[1] - a[1] - S.b[1]) ** 2)));
+    const res = residual(S, t);
     const far = (o: [number, number]) =>
       sqrt(f(f(f(t[0] - o[0]) ** 2) + f(f(t[1] - o[1]) ** 2))) > LENS_SEP;
     if (!(res < LENS_CONV) || !far(prim) || !out.every(far)) continue;
@@ -210,12 +214,9 @@ export function lensCentral(
   withMap = true,
   kz = 1,
 ): { x: number; y: number; m: M2 } | null {
-  const S = lensSetup(L, px, py, kz);
-  const a0 = S.defl(S.b[0], S.b[1]);
-  const prim = newton(S, [f(S.b[0] + a0[0]), f(S.b[1] + a0[1])]);
+  const { S, a0, prim } = firstImage(L, px, py, kz);
   const t = newton(S, [0, 0], LENS_STEPS_SIDE);
-  const a = S.defl(t[0], t[1]);
-  const res = sqrt(f(f(f(t[0] - a[0] - S.b[0]) ** 2) + f(f(t[1] - a[1] - S.b[1]) ** 2)));
+  const res = residual(S, t);
   const far = (o: [number, number]) =>
     sqrt(f(f(f(t[0] - o[0]) ** 2) + f(f(t[1] - o[1]) ** 2))) > LENS_SEP;
   if (!(res < LENS_CONV) || !far(prim) || !otherRoots(S, a0, prim, 2).every(far)) return null;

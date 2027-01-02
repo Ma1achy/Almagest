@@ -1,4 +1,5 @@
 // source: cloud/settlements d2f53bc62 settlements/land.ts
+import { exposure } from '../../../settlements/town/exposure';
 import { noise, sat, smooth } from '../../../../land/surfaces/core.ts';
 import { Solved, solved } from '../../places/land.ts';
 import type { Climate, Material } from '../../../../life/alien/town-plans/plot.ts';
@@ -246,17 +247,7 @@ export class Region {
     return [(this.high(x + e, y) - this.high(x - e, y)) / (2 * e), (this.high(x, y + e) - this.high(x, y - e)) / (2 * e)];
   }
   open(x: number, y: number): number {
-    let s = 0;
-    for (let k = 0; k < 16; k++) {
-      const a = k * Math.PI / 8; let r = 60;
-      for (; r < 8000; r *= 1.12) {
-        const X = x + r * Math.cos(a), Y = y + r * Math.sin(a);
-        if (Math.abs(X) > WIDE || Math.abs(Y) > WIDE) { r = 8000; break; }
-        if (r > 250 && !this.sea[this.cell(X, Y)]) break;
-      }
-      s += Math.min(8000, r) / 16000;
-    }
-    return s;
+    return exposure(x, y, WIDE, (eastM, northM) => !!this.sea[this.cell(eastM, northM)]);
   }
   materials(x: number, y: number): Material[] {
     const o: Material[] = [];

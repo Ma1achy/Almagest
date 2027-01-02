@@ -137,15 +137,15 @@ export function compileLensAndSkyUniforms(
 
   const rCam = cameraRotationMatrix(camera);
   const roll = Math.hypot(rCam[2]!,rCam[5]!)>1e-7
-    ? Math.atan2(rCam[2]!,-rCam[5]!) : Math.atan2(-rCam[1]!,rCam[0]!*camera.winding);
-  const paRad = (obs.lensPaDeg ?? 0)*Math.PI/180 + roll;
+    ? Math.atan2(-rCam[2]!,-rCam[5]!) : Math.atan2(rCam[1]!,-rCam[0]!);
+  const paRad = -((obs.lensPaDeg ?? 0)*Math.PI/180 + roll);
   const cosPa = Math.cos(paRad);
   const sinPa = Math.sin(paRad);
 
   const gamma = enableLensing ? Math.min(Math.max(obs.shearGamma ?? 0.035, 0.0), 0.45) : 0.0;
   const phiG = ((obs.shearPhiDeg ?? 25) * Math.PI) / 180;
   const g1 = gamma * Math.cos(2 * phiG);
-  const g2 = gamma * Math.sin(2 * phiG);
+  const g2 = -gamma * Math.sin(2 * phiG);
 
   let compEnable = 0.0;
   let compCx = camera.width * 0.5;

@@ -64,11 +64,30 @@ fn try_make(id: &str, more: &[(String, String)]) -> Result<Craft, crate::request
     let (j, r) = load(id, more);
     grown(&j, &r)
 }
+fn flown(id: &str, more: &[(String, String)]) -> Result<Craft, crate::request::Fault> {
+    let (j, r) = load(id, more);
+    let mut c = grown(&j, &r)?;
+    if c.design.is_none() {
+        c.design = Some(design(&j))
+    }
+    Ok(c)
+}
+pub fn parted(id: &str, more: &[(String, String)]) -> Result<Craft, crate::request::Fault> {
+    let (j, r) = load(id, more);
+    let mut c = grown(&j, &r)?;
+    if c.flight.is_none() {
+        let d = c.design.take().unwrap_or_else(|| design(&j));
+        c.flight = Some(super::staging::Flight::of_design(&c, &d))
+    }
+    Ok(c)
+}
 pub fn grown(j: &J, r: &Rec) -> Result<Craft, crate::request::Fault> {
     let mut c = grown_(j, r)?;
     c.native = r.people.starts_with("harbour") || r.people.starts_with("people");
     let level = j.n("craft.level", j.n("when", 2020.0));
     c.style = Some(style(j, r, level));
+    c.level = level;
+    c.flight = super::staging::Flight::read(j, World::of(j));
     if j.n("state.cold", 0.0) > 0.0 {
         for p in &mut c.pieces {
             for t in &mut p.m.t {
@@ -81,15 +100,15 @@ pub fn grown(j: &J, r: &Rec) -> Result<Craft, crate::request::Fault> {
     Ok(c)
 }
 fn grown_(j: &J, r: &Rec) -> Result<Craft, crate::request::Fault> {
+    if j.get("measured").is_some() {
+        return Ok(super::measured::measured(j, r));
+    }
     Ok(match r.kind.as_str() {
         "lander" => lander(j, r)?,
         "ship" => super::ship::ship(j, r),
         "rover" => super::small::rover(j, r),
         "tug" => super::small::tug(j, r),
-        _ => {
-            let d = design(j);
-            rocket(j, r, &d)
-        }
+        _ => rocket(j, r, &design(j)),
     })
 }
 pub fn changes(o: &O) -> Vec<(String, String)> {
@@ -111,11 +130,15 @@ impl Far for Studio {
 pub fn look(o: &O) -> Result<(Scene, Cam), crate::request::Fault> {
     let c = try_make(&o["id"], &changes(o))?;
     let mut s = Scene::new();
-    c.put(&mut s, &T::ONE, &|_| true);
+    let keep = c.kept(o.get("only"));
+    if !c.pieces.iter().any(|p| keep(&p.name)) {
+        return Err(crate::request::Fault::InvalidRecord);
+    }
+    c.put(&mut s, &T::ONE, &keep);
     for l in &c.lamps {
         s.lamp(l.0, l.1, l.2, l.3)
     }
-    let (lo, hi) = c.bounds();
+    let (lo, hi) = c.bounds_of(&keep);
     let mid = (lo + hi) * 0.5;
     let size = (hi - lo).len() * 0.5;
     let (az, el) = (g(o, "az", 30.0).to_radians(), g(o, "el", 8.0).to_radians());
@@ -199,24 +222,19 @@ include!("../launch/launch.rs");
 include!("../ships/moon.rs");
 include!("../over.rs");
 include!("../flight/entry.rs");
-include!("../assembly/part.rs");
 include!("../launch/stand.rs");
 include!("../launch/yard.rs");
 include!("../ships/dock.rs");
 pub fn row(o: &O) -> Result<(Scene, Cam), crate::request::Fault> {
     let ids: Vec<String> = o["ids"].split('+').map(|s| s.to_string()).collect();
-    let crafts: Vec<Craft> = ids
+    let crafts: Vec<Option<std::rc::Rc<Craft>>> = ids
         .iter()
         .map(|id| {
-            let more: Vec<(String, String)> = if id == "comes-back" {
-                vec![("state.legs".into(), "1".into()), ("state.fins".into(), "1.3".into())]
-            } else {
-                vec![]
-            };
-            try_make(id, &more)
+            crate::rest::thing(|| try_make(id, &[]))
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Result<_, _>>()?;
     let mut s = Scene::new();
+    let Some(crafts) = crafts.into_iter().collect::<Option<Vec<_>>>() else { return Ok((s, cam(V::default(), V::default(), V::default(), 1.0))) };
     s.stars = 0.0;
     let mut x = 0.0;
     let mut tall = 0.0f64;
@@ -276,7 +294,7 @@ pub fn scene(name: &str, o: &O) -> Result<(Scene, Cam), crate::request::Fault> {
         "row" => row(o)?,
         "over" => over(o)?,
         "enter" => enter(o),
-        "part" => part(o)?,
+        "part" => super::staging::part(o)?,
         "stand" => stand(o)?,
         "yard" => yard(o)?,
         "dock" => dock(o)?,

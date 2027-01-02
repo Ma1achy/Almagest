@@ -32,3 +32,13 @@ export function withWgslCount(code: string, name: string, statements: string): s
 }
 
 export const plainWgsl = (code: string): string => code.replace(/^[ \t]*\/\/ #(?:part|end|count) \w+\n/gm, '');
+
+export function withoutBlocks(code: string, ...names: string[]) {
+  for (const name of names) {
+    const before = code.split('// #place ' + name + '-begin');
+    const after = before[1]?.split('// #place ' + name + '-end');
+    if (before.length !== 2 || after?.length !== 2) broken('Mark one optional shader block for ' + name);
+    code = before[0]! + after[1]!;
+  }
+  return code;
+}

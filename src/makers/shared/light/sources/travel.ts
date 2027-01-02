@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../core/memory/cache';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { dot, magnitude, scale, unit } from '../../../../core/math/vec';
 import type { LightFault } from '../../../../core/physics/light/spectrum/fault';
@@ -36,10 +37,21 @@ export function velocityAt(position: Position, time: Moment, scaleS: number): Ve
   return scale(subVec(position(time + step), position(time - step)), 1 / seconds(2n * step));
 }
 
+type Leg = Result<LightLeg, LightFault>;
+const known = new WeakMap<object, BoundedMap<string, Leg>>();
+
+export function solveRetardedDirect(observerPosM: Vec3, observerMoment: Moment, positionAt: Position, receiverMS: Vec3 = [0, 0, 0]): Leg {
+  if (typeof positionAt !== 'function') return legTo(observerPosM, observerMoment, positionAt, receiverMS);
+  let legs = known.get(positionAt);
+  if (!legs) known.set(positionAt, legs = new BoundedMap(64));
+  const key = [...observerPosM, observerMoment, ...receiverMS].join(' ');
+  let leg = legs.get(key);
+  if (!leg) legs.set(key, leg = legTo(observerPosM, observerMoment, positionAt, receiverMS));
+  return leg;
+}
+
 // source: Light cone t_obs - t_emit = |x_obs - x_emit(t_emit)| / c, secant iteration to clock or floating point resolution.
-export function solveRetardedDirect(
-  observerPosM: Vec3, observerMoment: Moment, positionAt: Position, receiverMS: Vec3 = [0, 0, 0],
-): Result<LightLeg, LightFault> {
+function legTo(observerPosM: Vec3, observerMoment: Moment, positionAt: Position, receiverMS: Vec3): Result<LightLeg, LightFault> {
   let delayS = 0;
   let previousS = 0;
   let previousResidual = 0;

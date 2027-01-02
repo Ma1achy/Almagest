@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { generateProceduralSplats } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { findScenario } from '../../../../../src/makers/cosmos/galaxy/presets/index';
 import { parsecCm } from '../../../../../src/core/physics/constants';
 import { balmerHalpha, blastRadius, blastSpeed, HA_PER_HB, opticalUntil, OPTICAL_KMS, shellLight, shellRadius, shellTime, shockHbeta } from '../../../../../src/core/physics/dynamics/remnant';
-import { ShellKind } from '../../../../../src/makers/cosmos/galaxy/physics/remnant/population';
+import { ShellKind } from '../../../../../src/makers/cosmos/galaxy/physics/remnant/shells';
 
 const median = (x: number[]) => [...x].sort((a, b) => a - b)[Math.floor(x.length / 2)]!;
 
@@ -29,7 +29,7 @@ describe('laws of remnants', () => {
 });
 
 describe('remnants of a Milky Way scene', () => {
-  const ctx = generateProceduralSplats(findScenario('milky_way')!.params, { obRootDonorSceneRevision: 'remnants' }).structureCtx;
+  const ctx = makeGalaxyPopulation(findScenario('milky_way')!.params, { obRootDonorSceneRevision: 'remnants' }).structureCtx;
   const pop = ctx.remnants!, of = (k: number) => pop.shells.filter(s => s.kind === k);
   it('has the counts the rules give', () => {
     expect(pop.ccRate).toBeGreaterThan(1.3); expect(pop.ccRate).toBeLessThan(2.1);
@@ -47,13 +47,13 @@ describe('remnants of a Milky Way scene', () => {
   it('takes the light of its wind shells from the diffuse gas, once', () => {
     const wind = pop.shells.filter(s => s.id[0] === 'w').reduce((a, s) => a + s.ha, 0) / 1.37e-12;
     expect(pop.photons / wind).toBeCloseTo(1, 9); expect(wind).toBeGreaterThan(0);
-    const without = generateProceduralSplats({ ...findScenario('milky_way')!.params, smallNebulae: false }, { obRootDonorSceneRevision: 'remnants' }).structureCtx;
+    const without = makeGalaxyPopulation({ ...findScenario('milky_way')!.params, smallNebulae: false }, { obRootDonorSceneRevision: 'remnants' }).structureCtx;
     expect(without.remnants).toBeUndefined();
     expect((without.hii!.diffuseQ - ctx.hii!.diffuseQ) / wind).toBeCloseTo(1, 6);
     expect(wind / without.hii!.diffuseQ).toBeLessThan(0.05);
   });
   it('is the same every time, with no two alike', () => {
-    const again = generateProceduralSplats(findScenario('milky_way')!.params, { obRootDonorSceneRevision: 'remnants' }).structureCtx.remnants!;
+    const again = makeGalaxyPopulation(findScenario('milky_way')!.params, { obRootDonorSceneRevision: 'remnants' }).structureCtx.remnants!;
     expect(again).toEqual(pop);
     expect(new Set(pop.shells.map(s => s.id)).size).toBe(pop.shells.length);
     expect(new Set(of(ShellKind.OLD).map(s => s.radiusPc)).size).toBe(of(ShellKind.OLD).length);

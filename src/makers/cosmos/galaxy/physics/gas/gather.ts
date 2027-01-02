@@ -22,7 +22,7 @@ import type { Parsecs, SolarMasses, SolarMassesPerPc2 } from '../../laws/types';
  * times its speed squared, so it falls with height as the gas does.
  */
 import { G } from '../../../../../core/physics/dynamics/units';
-import { MSUN_PC3_PER_H } from '../nebular/front';
+import { MSUN_PC3_PER_H } from '../nebular/regions/front';
 
 type V3 = readonly [number, number, number];
 // source: P/k in K cm⁻³ converted to solar masses pc⁻³ (km/s)² and divided by G in pc (km/s)² per solar mass.
@@ -63,7 +63,7 @@ export function drawnGas(clouds: readonly Gather[], p: V3, pcPerUnit: number) {
 
 // source: Urquhart+2014 sec. 5.2 (Msun/pc^2)
 export const clumpColumn = (mass: number) => mass / Math.PI / (mass / 2630) ** (2 / 1.67);
-export function gather(at: V3, mass: number, column: number, pcPerUnit: number, n: (p: V3, width: number) => number, share = 1): Gather {
+export function gather(at: V3, mass: number, column: number, pcPerUnit: number, n: (p: V3, width: number) => number, share = 1, hand: 1 | -1 = 1): Gather {
   const radius = Math.sqrt(mass / Math.PI / column), u = 1 / pcPerUnit;
   const K = 24, N = 48, far = 6 * radius;
   let sum = 0, from = far;
@@ -72,7 +72,7 @@ export function gather(at: V3, mass: number, column: number, pcPerUnit: number, 
     let m = 0;
     for (let i = 0; i < N; i++) {
       const z = 1 - (2 * i + 1) / N, a = 2.39996323 * i + k, s = Math.sqrt(1 - z * z) * r * u;
-      m += n([at[0] + s * Math.cos(a), at[1] + s * Math.sin(a), at[2] + z * r * u], far / K * u);
+      m += n([at[0] + s * Math.cos(a), at[1] + hand * s * Math.sin(a), at[2] + z * r * u], far / K * u);
     }
     const add = m / N * 4 / 3 * Math.PI * (r1 ** 3 - r0 ** 3) * MSUN_PC3_PER_H;
     if (sum + add >= mass) { from = Math.cbrt(r0 ** 3 + (mass - sum) / add * (r1 ** 3 - r0 ** 3)); break; }

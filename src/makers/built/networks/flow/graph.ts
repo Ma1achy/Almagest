@@ -1,4 +1,5 @@
-import { clampUnit, type Metres, type Ratio } from '../../settlements/units';
+import { clamp } from '../../../../core/math/vec';
+import type { Metres, Ratio } from '../../settlements/units';
 import type { Net, NetKindRecord, NetNode } from '../types';
 
 export interface DirectedArc {
@@ -38,13 +39,19 @@ export interface FlowGraphState {
   readonly linkPumpPowerW: Float64Array;
   readonly linkLatencyS: Float64Array;
   sharedPowerPoolW: number;
+  readonly scratchCost: Float64Array;
+  readonly scratchPrevNode: Int32Array;
+  readonly scratchPrevArc: (DirectedArc | null)[];
+  readonly scratchVisited: Uint8Array;
+  heapCost: Float64Array;
+  heapNode: Int32Array;
 }
 
 function linkLossShare(lengthM: Metres, lossPerKm: Ratio, condition: Ratio): Ratio {
   if (lengthM <= 0 || lossPerKm <= 0) return 0;
-  const wearMultiplier = 1 + 0.85 * (1 - clampUnit(condition));
+  const wearMultiplier = 1 + 0.85 * (1 - clamp(condition, 0, 1));
   const exponent = (lossPerKm * (lengthM / 1000)) * wearMultiplier;
-  return clampUnit(1 - Math.exp(-exponent)) * 0.95;
+  return clamp(1 - Math.exp(-exponent), 0, 1) * 0.95;
 }
 
 function hydraulicHeadOf(node: NetNode): Metres {
@@ -164,40 +171,99 @@ export function routeFlowToTarget(
     targetIsStoreCharge ? state.remainingStoreIn[targetIdx]! : state.remainingDemand[targetIdx]!;
 
   for (let guard = 0; guard < nodeCount + linkCount + 8 && need() > 1e-9; guard++) {
-    const bestCost = new Float64Array(nodeCount).fill(Infinity);
-    const prevNode = new Int32Array(nodeCount).fill(-1);
-    const prevArc: (DirectedArc | null)[] = new Array(nodeCount).fill(null);
-    const visited = new Uint8Array(nodeCount);
+    const bestCost = state.scratchCost;
+    const prevNode = state.scratchPrevNode;
+    const prevArc = state.scratchPrevArc;
+    const visited = state.scratchVisited;
+    let heapCost = state.heapCost;
+    let heapNode = state.heapNode;
+    bestCost.fill(Infinity);
+    prevNode.fill(-1);
+    prevArc.fill(null);
+    visited.fill(0);
+    let heapSize = 0;
+
+    const pushHeap = (cost: number, node: number) => {
+      if (heapSize === heapCost.length) {
+        const nextCost = new Float64Array(heapCost.length * 2);
+        const nextNode = new Int32Array(heapNode.length * 2);
+        nextCost.set(heapCost);
+        nextNode.set(heapNode);
+        heapCost = nextCost;
+        heapNode = nextNode;
+        state.heapCost = heapCost;
+        state.heapNode = heapNode;
+      }
+      let i = heapSize++;
+      while (i > 0) {
+        const parent = (i - 1) >> 1;
+        const pCost = heapCost[parent]!;
+        if (pCost < cost || (pCost === cost && heapNode[parent]! <= node)) break;
+        heapCost[i] = pCost;
+        heapNode[i] = heapNode[parent]!;
+        i = parent;
+      }
+      heapCost[i] = cost;
+      heapNode[i] = node;
+    };
+
+    const popHeap = (): number => {
+      const top = heapNode[0]!;
+      const lastCost = heapCost[--heapSize]!;
+      const lastNode = heapNode[heapSize]!;
+      let i = 0;
+      for (;;) {
+        let child = 2 * i + 1;
+        if (child >= heapSize) break;
+        if (child + 1 < heapSize) {
+          const leftC = heapCost[child]!;
+          const rightC = heapCost[child + 1]!;
+          if (rightC < leftC || (rightC === leftC && heapNode[child + 1]! < heapNode[child]!)) child++;
+        }
+        const cCost = heapCost[child]!;
+        if (cCost > lastCost || (cCost === lastCost && heapNode[child]! >= lastNode)) break;
+        heapCost[i] = cCost;
+        heapNode[i] = heapNode[child]!;
+        i = child;
+      }
+      heapCost[i] = lastCost;
+      heapNode[i] = lastNode;
+      return top;
+    };
 
     for (let s = 0; s < nodeCount; s++) {
       const avail = state.remainingSource[s]! + (allowStoresAsSource ? state.remainingStoreOut[s]! : 0);
       if (avail > 1e-9) {
-        bestCost[s] = state.remainingSource[s]! > 1e-9 ? 0 : 0.05;
+        const cost = state.remainingSource[s]! > 1e-9 ? 0 : 0.05;
+        bestCost[s] = cost;
+        pushHeap(cost, s);
       }
     }
 
-    for (let step = 0; step < nodeCount; step++) {
-      let u = -1;
-      let minCost = Infinity;
-      for (let i = 0; i < nodeCount; i++) {
-        if (!visited[i] && bestCost[i]! < minCost) {
-          minCost = bestCost[i]!;
-          u = i;
-        }
-      }
-      if (u < 0 || u === targetIdx) break;
+    while (heapSize > 0) {
+      const minCost = heapCost[0]!;
+      const u = popHeap();
+      if (visited[u]) continue;
+      if (u === targetIdx) break;
       visited[u] = 1;
 
       for (const arc of adjacency[u]!) {
+        const v = arc.toIndex;
+        if (visited[v]) continue;
+        if (v !== targetIdx) {
+          const vAdj = adjacency[v]!;
+          if (vAdj.length === 0 || (vAdj.length === 1 && vAdj[0]!.toIndex === u)) continue;
+        }
         const capRem = Math.min(state.linkRemainingCap[arc.linkIndex]!, maxPowerForArc(state, arc));
         if (capRem <= 1e-9) continue;
         const pumpPenalty = arc.wattsPerUnitInflow > 0 ? 0.04 : 0;
         const stepCost = -Math.log(arc.efficiency) + 1e-4 + pumpPenalty;
         const cand = minCost + stepCost;
-        if (cand < bestCost[arc.toIndex]! - 1e-12) {
-          bestCost[arc.toIndex] = cand;
-          prevNode[arc.toIndex] = u;
-          prevArc[arc.toIndex] = arc;
+        if (cand < bestCost[v]! - 1e-12) {
+          bestCost[v] = cand;
+          prevNode[v] = u;
+          prevArc[v] = arc;
+          pushHeap(cand, v);
         }
       }
     }

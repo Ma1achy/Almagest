@@ -5,10 +5,12 @@ import { extragalacticUvIonisingRatePerS, webBetweenAt, type WebPlaceInput } fro
 import { openGalaxyLaws } from '../../../../../../src/makers/cosmos/galaxy/laws/face';
 import { galaxyAt } from '../../../../../../src/makers/cosmos/galaxy/laws/place';
 import { MILKY_WAY_RECORD, USUAL_SPIRAL_RECORD, proceduralParamsFromRecord, recordFromProceduralParams } from '../../../../../../src/makers/cosmos/galaxy/laws/records';
-import { shapeFromCauses, tidalIndexFromNeighbours, unevenStrengthFromBulge } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/shape';
-import { meetingGridAt } from '../../../../../../src/makers/cosmos/galaxy/laws/local/parcels';
-import { starAtMeetingMoment } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/meetings';
+import { shapeFromCauses, tidalIndexFromNeighbours } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/shape';
+import { buildMeetingParcelGrid, meetingGridAt, sampleMeetingMatter } from '../../../../../../src/makers/cosmos/galaxy/laws/local/parcels';
+import { openMeetingContext, starAtMeetingMoment } from '../../../../../../src/makers/cosmos/galaxy/laws/structure/meetings';
+import { withGenerator } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { unevenOfBulge } from '../../../../../../src/universe/census/galaxy';
 import { steps, YEAR_S } from '../../../../../../src/universe/time/clock';
 import { ordinaryMatterShare as OB, matterShare as OM } from '../../../../../../src/core/physics/cosmology/numbers';
 
@@ -23,20 +25,32 @@ describe('shape from causes', () => {
     expect(mean(near)).toBeGreaterThan(mean([]));
   });
   it('leaves discs uneven at the measured strength, and spheroids even', () => {
-    expect(unevenStrengthFromBulge(0.2)).toBe(1);
-    expect(unevenStrengthFromBulge(0.97)).toBe(0);
+    expect(unevenOfBulge(0.2)).toBe(1);
+    expect(unevenOfBulge(0.97)).toBe(0);
   });
 });
 
-describe('the usual look is one record among others', () => {
-  it('gives the preset\'s parts back', () => {
-    const p = proceduralParamsFromRecord(recordFromProceduralParams(PRESETS.spiral));
-    expect(p).toEqual(PRESETS.spiral);
-    expect(proceduralParamsFromRecord(recordFromProceduralParams(PRESETS.antennae_merger))).toEqual(PRESETS.antennae_merger);
+describe('a preset as a record', () => {
+  it('gives the parts of the preset back, by the measured laws', () => {
+    for (const given of [PRESETS.spiral, PRESETS.antennae_merger]) expect(proceduralParamsFromRecord(recordFromProceduralParams(given))).toEqual(withGenerator(given, 'measured'));
   });
 });
 
 describe('galaxies that are meeting', () => {
+  it('carries deformation and relaxation into the same grid as the dust mass', () => {
+    const params = { ...PRESETS.antennae_merger, mTime: 24 };
+    const meeting = openMeetingContext('record/meeting', params.seed, params);
+    const grid = buildMeetingParcelGrid(meeting, meeting.referenceMoment);
+    const settled = [...grid.cells].find(([, cell]) => cell.dustMassMsun > 0 && cell.relaxSum > .9 * cell.weight);
+    expect(settled).toBeDefined();
+    const [key, cell] = settled!;
+    const [x, y, z] = key.split('/').map(value => (Number(value) + .5) * grid.cellKpc);
+    const read = sampleMeetingMatter(grid, [x!, y!, z!]);
+    expect(read.relaxedShare).toBeCloseTo(cell.relaxSum / cell.weight, 12);
+    expect(read.stretch).toBeCloseTo(cell.stretchSum / cell.weight, 12);
+    expect([...grid.cells.values()].some(cell => cell.stretchSum > 1.5 * cell.weight)).toBe(true);
+    expect([...grid.cells.values()].reduce((sum, cell) => sum + cell.dustMassMsun, 0) / grid.totalDustMsun).toBeCloseTo(1, 10);
+  });
   it('shares parcel samples at a moment and recomputes them when time changes', () => {
     const laws = openGalaxyLaws(recordFromProceduralParams(PRESETS.antennae_merger, 'record/meeting'));
     const now = laws.record.referenceMoment;

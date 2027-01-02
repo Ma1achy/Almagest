@@ -22,4 +22,3 @@ export function cosmologyOf(input: CosmicNumbers) {
 let current: ReturnType<typeof cosmologyOf> | undefined;
 export const defaultCosmology = () => current ??= cosmologyOf(today);
 export const ageGyr = (z: number) => defaultCosmology().ageGyr(z);
-export const expansion = (z: number) => defaultCosmology().expansion(z);

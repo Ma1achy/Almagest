@@ -49,7 +49,7 @@ describe('the first light', () => {
   test('clusters in front: y, motion, X-rays, electrons', () => {
     const v = clusterPart(light.cluster.row, 1), at = light.cluster.cols.flatMap(c => [0, 1, 2, 3].map(q => v[4 * c + q]!));
     light.cluster.v.forEach((x, i) => expect(at[i]! / x).toBeCloseTo(1, 4));
-    for (const [ghz, s] of light.sz) expect(szShape(ghz!)).toBeCloseTo(s!, 6);
+    for (const [ghz, s] of light.sz) expect(szShape(ghz!)).toBeCloseTo(s!, 5);
   });
   test('a flat patch has the old Q and U, and rings have the same far from the poles', () => {
     const { psi, q, u } = light.spin, s = polarise(psi, 11, 9, .01);

@@ -1,3 +1,5 @@
+import { componentSamples } from '../../../../makers/cosmos/galaxy/scene/stellar/samples';
+import { stellarComponentModel } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/places';
 import { describe, it, expect } from 'vitest';
 import { whole, hash, bitmapSheets, sheets } from '../art';
 import { type Params, withDefaults, ringROf } from '../../../../../../src/engine/render/drawn/lines/params';
@@ -7,7 +9,7 @@ import { dustLanes } from '../../../../../../src/engine/render/drawn/lines/galax
 import { InkPage } from '../../../../../../src/engine/render/drawn/page/index';
 import type { Camera } from '../../../../../../src/engine/render/drawn/lines/camera';
 import { describeParts, vectorRows, coreInstances } from '../../../../../../src/engine/render/drawn/lines/parts';
-import { generateProceduralSplats, defaultParams } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation, defaultParams } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { firstScene, firstParams, firstVariation, standsBack } from '../../../../../../src/engine/render/drawn/lines/galaxy/scene';
 import { inclKeep, type Drawings, drawPoints, penOf } from '../../../../../../src/engine/render/drawn/draw';
 import { spiralArmAngleAtR, evalYoungMidplaneZ } from '../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
@@ -104,7 +106,7 @@ describe('the owner\'s drawings, placed', () => {
   );
   it('lays the bar along our bar, the ring at our ring, and leaves a drawn arm unbent', () => {
     const p = { seed: 4, bar: .8, barLen: .7, barAngleDeg: 40, ring: .6, ringR: 1.6, winding: -1 as const },
-      ctx = generateProceduralSplats(defaultParams(p)).structureCtx,
+      ctx = makeGalaxyPopulation(defaultParams(p)).structureCtx,
       f = firstScene(ctx, sheets),
       base = f.placed.pens.filter(q => q.group === 'base'),
       R = base.map(q => Math.hypot(q.a[0], q.a[1]));
@@ -118,7 +120,7 @@ describe('the owner\'s drawings, placed', () => {
     const P = firstParams(ctx);
     expect(ringROf(P)).toBeGreaterThan(.7);
     expect(R.concat(f.placed.stamps.filter(q => q.group === 'base' && q.sheet !== 'cores').map(q => Math.hypot(q.at[0], q.at[1]))).some(r => Math.abs(r / ringROf(P) - 1) < .25)).toBe(true);
-    const plain = generateProceduralSplats(defaultParams({ seed: 11 })).structureCtx,
+    const plain = makeGalaxyPopulation(defaultParams({ seed: 11 })).structureCtx,
       g = firstScene(plain, sheets).placed.pens.filter(q => q.group === 'arms'),
       picks = describeParts({ ...firstParams(plain), armStyle: 'drawn' }, firstVariation(plain, firstParams(plain), sheets), meta, 0).picks.arms,
       drawn = picks.flatMap(t => sheets.sketches.arms.vec[t]!.l.flatMap(l => Array.from(
@@ -136,7 +138,7 @@ describe('the owner\'s drawings, placed', () => {
 });
 
 describe('on this engine\'s galaxy', () => {
-  const make = (p: object) => { const ctx = generateProceduralSplats(defaultParams(p)).structureCtx; return { ctx, f: firstScene(ctx, sheets) }; };
+  const make = (p: object) => { const ctx = makeGalaxyPopulation(defaultParams(p)).structureCtx; return { ctx, f: firstScene(ctx, sheets) }; };
   it('lays the long stroke of each arm on our arm, also in a barred galaxy that winds the other way', () => {
     for (const p of [{ seed: 11 }, { seed: 4, bar: .8, barLen: .7, barAngleDeg: 40, winding: -1 }]) { const { ctx, f } = make(p),
       arms = f.ribbons.filter(r => r.role === 'arm');
@@ -198,7 +200,7 @@ describe('on this engine\'s galaxy', () => {
         dots: { ...none, fill: [1] },
         stars: none,
         first: { strokes: { ...none, meta: sheets.strokes }, pieces: none, knots: none, cores: none, sparks: none, penlines: sheets.penlines } } satisfies Drawings,
-      scene = drawnScene(generateProceduralSplats(defaultParams({ seed: 11 })), 2000, 256, 160, sheets);
+      scene = drawnScene(makeGalaxyPopulation(defaultParams({ seed: 11 })), 2000, 256, 160, sheets);
     for (const incl of [30, 88]) { const cam = { ...defaultCamera(W, H), inclDeg: incl, azDeg: 33, paDeg: 20 },
       page = new Seen(W, H),
       u = drawnUniform(cam, { mode: 'ink' }, W, H, 10, 5, 512);
@@ -223,16 +225,19 @@ describe('on this engine\'s galaxy', () => {
 });
 
 describe('what stands beside and before a galaxy', () => {
-  const make = (p: object) => { const g = generateProceduralSplats(defaultParams(p)); return { g, f: firstScene(g.structureCtx, sheets) }; };
+  const make = (p: object) => { const g = makeGalaxyPopulation(defaultParams(p)); return { g, f: firstScene(g.structureCtx, sheets) }; };
   it('draws each small galaxy the record has where its stars are, and none it has not', async () => {
     expect(make({ seed: 7, companions: 0 }).f.placed.pens.some(q => q.least < 0)).toBe(false);
     await new Promise(r => setTimeout(r));
     const { g, f } = make({ seed: 7, companions: .9 }), at = new Map(f.placed.pens.concat(f.placed.stamps as never).filter(q => q.least < 0).map(q => [q.centre.join(), q]));
     expect(at.size).toBe(3);
+    const model = stellarComponentModel(g.structureCtx);
+    const count = Math.round(g.structureCtx.params.nStellar * model.plan.fDwarfComps);
+    const stars = componentSamples(model, 'companions', count);
     for (const q of at.values()) {
-      let n = 0;
-      for (let i = 0; i < g.count; i++) n += Number(Math.hypot(g.splats[16 * i]! - q.centre[0], g.splats[16 * i + 1]! - q.centre[1], g.splats[16 * i + 2]! - q.centre[2]) < .5);
-      expect(n).toBeGreaterThan(20);
+      const [x, y, z] = q.centre;
+      const nearby = stars.filter(star => Math.hypot(star.x - x, star.y - y, star.z - z) < .5);
+      expect(nearby.length).toBeGreaterThan(20);
       expect(Math.hypot(...q.normal)).toBeCloseTo(1, 4);
     }
   });
@@ -260,7 +265,7 @@ describe('what stands beside and before a galaxy', () => {
     expect(Math.max(...limbAlphas(pts, [0, 0, 1]))).toBeLessThanOrEqual(1);
   });
   it('draws a trail and cosmic rays once a scene, on the page and not in the sky', () => {
-    const scene = drawnScene(generateProceduralSplats(findScenario('antennae_merger').params), 500, 32, 16, sheets),
+    const scene = drawnScene(makeGalaxyPopulation(findScenario('antennae_merger').params), 500, 32, 16, sheets),
       page = scene.first!.placed.stamps.filter(q => q.board === 'page'),
       seed = findScenario('antennae_merger').params.seed >>> 0;
     expect(page.filter(q => q.group === 'trail').length).toBeGreaterThan(200);

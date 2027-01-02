@@ -3,6 +3,7 @@ import type { SoundEventKind } from '../events';
 import { highestHz, type Making, type SoundSolid } from '../making';
 import { joulesPerPa2S, loadInN } from '../wave/power';
 import { heardEvents } from '../schedule';
+import { addRing } from '../wave/ring';
 import { drawFour, TWO_PI } from '../time';
 
 // source: ground reaction of a walking foot, two humps of about 1.2 and 1.1 of the weight, heel then toe (Winter, The Biomechanics and Motor Control of Human Gait, from memory).
@@ -47,9 +48,8 @@ export function renderTread(m: Making, kind: SoundEventKind): void {
         if (rattle.freqHz >= top || rattle.freqHz <= 0) continue;
         // source: PRIOR: the works freed spread as an exponential draw of mean 1; the bed says what share of one sets its grain swinging.
         const workJ = rattleShare * pressurePa * pieceM ** 3 * -Math.log(1 - share * (1 - 1e-6)), peak = Math.sqrt(each * workJ * rattle.sentShare * 4 * rattle.decayPerS / joulesPerPa2S(medium));
-        const at = startsAt + Math.round(atS * sampleRateHz), from = Math.max(0, at), to = Math.min(m.out.length, at + Math.floor(Math.min(LONGEST_RING_S, QUIET / rattle.decayPerS) * sampleRateHz));
-        const turns = TWO_PI * rattle.freqHz / sampleRateHz, fade = rattle.decayPerS / sampleRateHz, sign = turn < 0.5 ? -1 : 1;
-        for (let i = from; i < to; i++) m.out[i]! += sign * peak * Math.exp(-fade * (i - at)) * Math.sin(turns * (i - at));
+        const at = startsAt + Math.round(atS * sampleRateHz), sign = turn < 0.5 ? -1 : 1;
+        addRing(m.out, at, sampleRateHz, rattle.freqHz, rattle.decayPerS, sign * peak, Math.min(LONGEST_RING_S, QUIET / rattle.decayPerS));
       }
     });
   }

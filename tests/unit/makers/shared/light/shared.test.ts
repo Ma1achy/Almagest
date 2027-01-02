@@ -14,11 +14,12 @@ it('uses the shared vector and complex Fresnel laws', () => {
   }
 });
 
-it('shares band interpolation, shock emission and giant cooling', () => {
+it('shares band interpolation, shock emission, substance optics and giant cooling', () => {
   const source = (name: string) => readFileSync('src/' + name + '.ts', 'utf8');
   expect(source('engine/simulate/light/matter-spectrum'), 'Use emission/bands.interpolateAt').not.toContain('function interpLogTable');
+  expect(source('engine/simulate/light/matter-spectrum'), 'Share substanceOpticsAtNu from adapters/emit/optics').toContain('substanceOpticsAtNu');
   expect(source('makers/shared/light/adapters/sky/shocks'), 'Use dynamics/remnant.shockHbeta').not.toContain('7.44e-6');
-  expect(source('makers/shared/light/adapters/worlds').match(/3\.35e17 \*/g), 'Use one giant cooling law').toHaveLength(1);
+  expect(source('makers/shared/light/adapters/emit/world').match(/3\.35e17 \*/g), 'Use one giant cooling law').toHaveLength(1);
 });
 
 it('shares optical depth, flux, mass and Eddington conversion constants', () => {

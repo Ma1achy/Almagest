@@ -2,7 +2,7 @@ import type { ProceduralGalaxyParams } from '../../../makers/cosmos/galaxy/types
 import { ALL_SCENARIOS } from '../../../makers/cosmos/galaxy/presets';
 import { galaxyScale } from '../../../makers/cosmos/galaxy/scene/units';
 
-const UNWRITTEN = ['mNode1Deg', 'mNode2Deg', 'localIsm', 'localBubble', 'solarNeighbourhood', 'molecularRing', 'outerRing', 'nuclearRing', 'nuclearBar', 'barAgeGyr',
+const UNWRITTEN = ['mNode1Deg', 'mNode2Deg', 'localIsm', 'localBubble', 'solarNeighbourhood', 'molecularRing', 'outerRing', 'nuclearRing', 'barAgeGyr',
   'lookbackGyr', 'stellarTimeMyr', 'tidalProgenitor', 'enablePopulationStars', 'placements', 'flows'] as const satisfies readonly (keyof ProceduralGalaxyParams)[];
 const same = (a: unknown, b: unknown) => a === b || typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(a)) || JSON.stringify(a) === JSON.stringify(b);
 export function fillOld(state: { whole?: 1; params: ProceduralGalaxyParams }): boolean {

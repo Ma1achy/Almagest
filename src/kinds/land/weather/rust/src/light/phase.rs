@@ -1,7 +1,22 @@
 use crate::base::*;
 pub const NT: usize = 1024;
 pub const NM: usize = 900;
+#[path = "phase/ice.rs"]
+pub mod ice;
+#[path = "phase/turns.rs"]
+mod turns;
+// source: Joseph, Wiscombe & Weinman 1976.
+pub fn forward_fraction(g: f32) -> f32 { g * g }
+
+// source: Henyey & Greenstein 1941, phase with spherical mean one.
+pub fn hg_at(g: f32, mu: f32) -> f32 {
+    (1.0 - g * g) / (1.0 + g * g - 2.0 * g * mu).powf(1.5)
+}
+
 pub struct Phase {
+    cdf: Vec<f32>,
+    pdf: Vec<f32>,
+    inv: Vec<u16>,
     pub p: Vec<B>,
     pub chi: Vec<B>,
     pub omega: B,
@@ -38,7 +53,7 @@ impl Phase {
             (0..NT)
                 .map(|i| {
                     let m = theta(i as f32).cos();
-                    [(1.0 - g * g) / (1.0 + g * g - 2.0 * g * m).powf(1.5); 4]
+                    [hg_at(g, m); 4]
                 })
                 .collect(),
             B1,
@@ -92,9 +107,10 @@ impl Phase {
         let p: Vec<B> = p.iter().map(|x| bmap(|k| x[k] / c0[k] as f32)).collect();
         let chi: Vec<B> = chi.iter().map(|c| bmap(|k| c[k] as f32)).collect();
         let g = chi[1];
-        let f = bmap(|k| g[k] * g[k]); /* source: slab1d.py (g^2 delta-scaling) */
+        let f = bmap(|k| forward_fraction(g[k])); /* source: slab1d.py (g^2 delta-scaling) */
         let f = if bmax(g) < 0.05 { B0 } else { f };
-        let mut o = Phase { bent: vec![], bent_less: vec![], p, chi, omega, f, g };
+        let (pdf, cdf, inv) = turns::distribution(&p);
+        let mut o = Phase { pdf, cdf, inv, bent: vec![], bent_less: vec![], p, chi, omega, f, g };
         if deep {
             o.table()
         }
@@ -124,16 +140,9 @@ impl Phase {
                 for (i, r) in row.iter_mut().enumerate() {
                     let x = i as f32 * (NT - 1) as f32 / (NA - 1) as f32;
                     *r = if k == 0 {
-                        me.at_i(x)
+                        B0
                     } else {
-                        let v = series(&c, theta(x).cos());
-                        let p = me.at_i(x);
-                        let v = bmap(|q| v[q] + own[q] * p[q]);
-                        if less {
-                            v
-                        } else {
-                            bmap(|q| v[q].max(0.0))
-                        }
+                        series(&c, theta(x).cos())
                     }
                 }
             });
@@ -165,12 +174,25 @@ impl Phase {
         let y = bent_row(t.max(0.0));
         if y >= (NB - 1) as f32 {
             let k = (NB - 1) * NA + i;
-            return bk(blerp(r[k], r[k + 1], f), ex(-(t - bent_depth(NB - 1)) * (1.0 - self.f[1])));
+            let v = bk(blerp(r[k], r[k + 1], f), ex(-(t - bent_depth(NB - 1)) * (1.0 - self.f[1])));
+            return if less { v } else { bmap(|q| v[q].max(0.0)) };
         }
         let k = (y as usize).min(NB - 2);
         let g = y - k as f32;
         let o = k * NA + i;
-        blerp(blerp(r[o], r[o + 1], f), blerp(r[o + NA], r[o + NA + 1], f), g)
+        let smooth_v = blerp(blerp(r[o], r[o + 1], f), blerp(r[o + NA], r[o + NA + 1], f), g);
+        let p = self.at(c);
+        let own_at = |row: usize| {
+            let tk = bent_depth(row);
+            bmap(|q| ex(-tk) * (1.0 - if less { self.f[q] * tk } else { 0.0 }))
+        };
+        let own = blerp(own_at(k), own_at(k + 1), g);
+        let v = bmap(|q| smooth_v[q] + own[q] * p[q]);
+        if less {
+            v
+        } else {
+            bmap(|q| v[q].max(0.0))
+        }
     }
 }
 pub fn series(c: &[B], m: f32) -> B {

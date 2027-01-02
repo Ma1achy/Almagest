@@ -7,26 +7,172 @@
  "seed": 12,
  "kind": "rocket",
  "when": 1944,
- "craft": {
-  "join": "bolt",
-  "fuel": [
-   "alcohol"
-  ],
-  "thin": 6.5,
-  "span": 1.15
- },
- "need": {
-  "load": 975,
-  "to": "high",
-  "more": 90000,
-  "speed": 2850
- },
+ "craft": {"join": "bolt", "fuel": ["alcohol"], "thin": 6.5, "span": 1.15},
+ "need": {"load": 975, "to": "high", "more": 90000, "speed": 2850},
  "place": {},
- "look": {
-  "roll": 4,
-  "tank": "white",
-  "skirt": "white",
-  "band": "black"
- },
- "state": {}
+ "look": {"roll": 4, "tank": "white", "skirt": "white", "band": "black"},
+ "state": {},
+ "measured": {
+  "source": "extract, page ww2data.blogspot.com/2019/12/german-explosive-ordnance-rockets-part-6.html in a web search: 14.036 m long, 1.651 m wide, 3.564 m over the fins; head 2.010, control bay 1.410, middle 6.215, tail 4.401 m, a gap of 5 mm above the tail; fins 3.935 m long",
+  "facts": {"mass": 12800.0},
+  "pieces": [
+   {
+    "name": "stage0",
+    "parts": [
+     {
+      "as": "turned",
+      "k": "white",
+      "sides": 96,
+      "line": [
+       [8.9, 0.826], [9.5, 0.815], [10.01, 0.79], [10.37, 0.75], [10.74, 0.7], [11.11, 0.64], [11.47, 0.57], [11.84, 0.5], [12.21, 0.42],
+       [12.57, 0.33], [12.94, 0.243], [13.3, 0.158], [13.72, 0.066]
+      ],
+      "soft": 3,
+      "source": "extract, page ww2data.blogspot.com/2019/12/german-explosive-ordnance-rockets-part-6.html in a web search: 14.036 m long, 1.651 m wide, 3.564 m over the fins; head 2.010, control bay 1.410, middle 6.215, tail 4.401 m, a gap of 5 mm above the tail; fins 3.935 m long"
+     },
+     {"as": "turned", "k": "dark", "sides": 96, "line": [[13.72, 0.066], [13.88, 0.03], [14.036, 0.012]], "source": "the fuse"},
+     {"as": "turned", "k": "white", "sides": 96, "line": [[4.446, 0.826], [8.9, 0.826]]},
+     {
+      "as": "turned",
+      "k": "white",
+      "sides": 96,
+      "line": [[0.62, 0.55], [1.4, 0.64], [2.0, 0.71], [2.8, 0.78], [3.6, 0.815], [4.45, 0.826]],
+      "soft": 3
+     },
+     {"as": "turned", "k": "dark", "sides": 96, "line": [[0.62, 0.55], [0.6, 0.53], [0.66, 0.44], [1.2, 0.42]]},
+     {"as": "mark", "k": "dark", "round": [0, 360, 12.022, 12.03]},
+     {"as": "mark", "k": "dark", "round": [0, 360, 10.612, 10.62]},
+     {"as": "mark", "k": "dark", "round": [0, 360, 4.397, 4.405]},
+     {"as": "mark", "k": "dark", "round": [0, 360, 9.898, 9.902]},
+     {"as": "mark", "k": "dark", "round": [0, 360, 8.298, 8.302]},
+     {"as": "mark", "k": "dark", "round": [0, 360, 6.698, 6.702]},
+     {"as": "mark", "k": "dark", "round": [0, 360, 5.298, 5.302]},
+     {"as": "mark", "k": "dark", "round": [0, 360, 2.998, 3.002]},
+     {"as": "mark", "k": "dark", "round": [0, 360, 1.898, 1.902]},
+     {"as": "mark", "k": "black", "round": [0, 360, 12.276, 13.73]},
+     {"as": "mark", "k": "black", "round": [0, 90, 7.9, 12.276]},
+     {"as": "mark", "k": "black", "round": [180, 270, 7.9, 12.276]},
+     {"as": "mark", "k": "black", "round": [90, 180, 2.77, 7.9]},
+     {"as": "mark", "k": "black", "round": [270, 360, 2.77, 7.9]},
+     {"as": "mark", "k": "black", "round": [0, 360, 0.55, 1.68]},
+     {"as": "mark", "k": "grey", "round": [36, 54, 10.836, 11.766]},
+     {"as": "mark", "k": "grey", "round": [216, 234, 10.836, 11.766]},
+     {
+      "as": "body",
+      "round": {"n": 1, "from": 45},
+      "parts": [
+       {
+        "as": "wing",
+        "k": "black",
+        "stations": [
+         [0.6, 3.93, 0.55, 0, 0, 0.075, 0.075], [0.85, 3.76, 0.42, 0, 0, 0.07, 0.07], [1.25, 3.06, 0.22, 0, 0, 0.055, 0.055],
+         [1.5, 2.65, 0.06, 0, 0, 0.05, 0.05], [1.64, 2.4, 0.02, 0, 0, 0.045, 0.045], [1.7, 1.7, 0.0, 0, 0, 0.045, 0.045],
+         [1.782, 0.35, 0.0, 0, 0, 0.035, 0.035]
+        ],
+        "over": [[0, 0.05], [0.06, 0.55], [0.2, 1], [0.8, 1], [1, 0.35]],
+        "under": [[0, 0.05], [0.06, 0.55], [0.2, 1], [0.8, 1], [1, 0.35]],
+        "along": 8,
+        "step": 0.4,
+        "source": "extract, page ww2data.blogspot.com/2019/12/german-explosive-ordnance-rockets-part-6.html in a web search: 14.036 m long, 1.651 m wide, 3.564 m over the fins; head 2.010, control bay 1.410, middle 6.215, tail 4.401 m, a gap of 5 mm above the tail; fins 3.935 m long"
+       },
+       {"as": "mark", "k": "white", "within": {"s": [1.68, 2.77]}},
+       {"as": "box", "k": "grey", "at": [1.74, 0, 0.14], "size": [0.09, 0.1, 0.27], "bevel": 0.01},
+       {"as": "box", "k": "dark", "at": [1.25, 0, 0.2], "size": [0.05, 0.06, 0.34], "bevel": 0.01}
+      ]
+     },
+     {
+      "as": "body",
+      "round": {"n": 1, "from": 135},
+      "parts": [
+       {
+        "as": "wing",
+        "k": "black",
+        "stations": [
+         [0.6, 3.93, 0.55, 0, 0, 0.075, 0.075], [0.85, 3.76, 0.42, 0, 0, 0.07, 0.07], [1.25, 3.06, 0.22, 0, 0, 0.055, 0.055],
+         [1.5, 2.65, 0.06, 0, 0, 0.05, 0.05], [1.64, 2.4, 0.02, 0, 0, 0.045, 0.045], [1.7, 1.7, 0.0, 0, 0, 0.045, 0.045],
+         [1.782, 0.35, 0.0, 0, 0, 0.035, 0.035]
+        ],
+        "over": [[0, 0.05], [0.06, 0.55], [0.2, 1], [0.8, 1], [1, 0.35]],
+        "under": [[0, 0.05], [0.06, 0.55], [0.2, 1], [0.8, 1], [1, 0.35]],
+        "along": 8,
+        "step": 0.4,
+        "source": "extract, page ww2data.blogspot.com/2019/12/german-explosive-ordnance-rockets-part-6.html in a web search: 14.036 m long, 1.651 m wide, 3.564 m over the fins; head 2.010, control bay 1.410, middle 6.215, tail 4.401 m, a gap of 5 mm above the tail; fins 3.935 m long"
+       },
+       {"as": "mark", "k": "white", "within": {"s": [1.68, 2.77]}},
+       {"as": "box", "k": "grey", "at": [1.74, 0, 0.14], "size": [0.09, 0.1, 0.27], "bevel": 0.01},
+       {"as": "box", "k": "dark", "at": [1.25, 0, 0.2], "size": [0.05, 0.06, 0.34], "bevel": 0.01}
+      ]
+     },
+     {
+      "as": "body",
+      "round": {"n": 1, "from": 225},
+      "parts": [
+       {
+        "as": "wing",
+        "k": "black",
+        "stations": [
+         [0.6, 3.93, 0.55, 0, 0, 0.075, 0.075], [0.85, 3.76, 0.42, 0, 0, 0.07, 0.07], [1.25, 3.06, 0.22, 0, 0, 0.055, 0.055],
+         [1.5, 2.65, 0.06, 0, 0, 0.05, 0.05], [1.64, 2.4, 0.02, 0, 0, 0.045, 0.045], [1.7, 1.7, 0.0, 0, 0, 0.045, 0.045],
+         [1.782, 0.35, 0.0, 0, 0, 0.035, 0.035]
+        ],
+        "over": [[0, 0.05], [0.06, 0.55], [0.2, 1], [0.8, 1], [1, 0.35]],
+        "under": [[0, 0.05], [0.06, 0.55], [0.2, 1], [0.8, 1], [1, 0.35]],
+        "along": 8,
+        "step": 0.4,
+        "source": "extract, page ww2data.blogspot.com/2019/12/german-explosive-ordnance-rockets-part-6.html in a web search: 14.036 m long, 1.651 m wide, 3.564 m over the fins; head 2.010, control bay 1.410, middle 6.215, tail 4.401 m, a gap of 5 mm above the tail; fins 3.935 m long"
+       },
+       {"as": "mark", "k": "white", "within": {"s": [1.68, 2.77]}},
+       {"as": "box", "k": "grey", "at": [1.74, 0, 0.14], "size": [0.09, 0.1, 0.27], "bevel": 0.01},
+       {"as": "box", "k": "dark", "at": [1.25, 0, 0.2], "size": [0.05, 0.06, 0.34], "bevel": 0.01}
+      ]
+     },
+     {
+      "as": "body",
+      "round": {"n": 1, "from": 315},
+      "parts": [
+       {
+        "as": "wing",
+        "k": "black",
+        "stations": [
+         [0.6, 3.93, 0.55, 0, 0, 0.075, 0.075], [0.85, 3.76, 0.42, 0, 0, 0.07, 0.07], [1.25, 3.06, 0.22, 0, 0, 0.055, 0.055],
+         [1.5, 2.65, 0.06, 0, 0, 0.05, 0.05], [1.64, 2.4, 0.02, 0, 0, 0.045, 0.045], [1.7, 1.7, 0.0, 0, 0, 0.045, 0.045],
+         [1.782, 0.35, 0.0, 0, 0, 0.035, 0.035]
+        ],
+        "over": [[0, 0.05], [0.06, 0.55], [0.2, 1], [0.8, 1], [1, 0.35]],
+        "under": [[0, 0.05], [0.06, 0.55], [0.2, 1], [0.8, 1], [1, 0.35]],
+        "along": 8,
+        "step": 0.4,
+        "source": "extract, page ww2data.blogspot.com/2019/12/german-explosive-ordnance-rockets-part-6.html in a web search: 14.036 m long, 1.651 m wide, 3.564 m over the fins; head 2.010, control bay 1.410, middle 6.215, tail 4.401 m, a gap of 5 mm above the tail; fins 3.935 m long"
+       },
+       {"as": "mark", "k": "white", "within": {"s": [1.68, 2.77]}},
+       {"as": "box", "k": "grey", "at": [1.74, 0, 0.14], "size": [0.09, 0.1, 0.27], "bevel": 0.01},
+       {"as": "box", "k": "dark", "at": [1.25, 0, 0.2], "size": [0.05, 0.06, 0.34], "bevel": 0.01}
+      ]
+     },
+     {
+      "as": "copies",
+      "places": [[0, 0, 0, 45], [0, 0, 0, 135], [0, 0, 0, 225], [0, 0, 0, 315]],
+      "parts": [
+       {"as": "plate", "k": "carbon", "thick": 0.03, "ring": [[0.2, 0, 0.1], [0.4, 0, 0.16], [0.42, 0, 0.5], [0.2, 0, 0.44]]},
+       {"as": "box", "k": "dark", "at": [0.48, 0, 0.38], "size": [0.16, 0.1, 0.22], "bevel": 0.01}
+      ]
+     },
+     {
+      "as": "bell",
+      "burn": "alcohol",
+      "re": 0.367,
+      "rt": 0.2,
+      "long": 0.95,
+      "at": [0, 0, 0.42],
+      "thrust": 250000.0,
+      "pc": 1500000.0,
+      "stage": 0,
+      "year": 1944,
+      "source": "25 t of thrust at the ground, Smithsonian; mouth 0.81 m over its rim in the cutaway V-2_rocket_diagram, by the 1.651 m of the body; 0.735 m within it and the throat of 0.40 m are ESTIMATE, from memory, not yet looked up"
+     }
+    ],
+    "worn": 0.25
+   }
+  ]
+ }
 }

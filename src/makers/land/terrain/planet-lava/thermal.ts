@@ -3,6 +3,7 @@ import { SIGMA, cie, planck } from '../../surfaces/materials.ts';
 export interface Melt { erupt: number; solidus: number; k: number; rho: number; c: number; latent: number }
 // source: ESTIMATE, Hawaiian basalt 1443/1263 K, 4e5 J/kg
 export const BASALT: Melt = { erupt: 1443, solidus: 1263, k: 1.1, rho: 2200, c: 1150, latent: 4.0e5 };
+// source: ESTIMATE, grey emissivity 0.80–0.95 for the existing crust-to-melt model, pending wavelength-dependent optical data.
 export const emissivity = (T: number, m = BASALT) => 0.95 - 0.15 * Math.min(1, Math.max(0, (T - 1000) / (m.erupt - 1000)));
 
 export interface Cooling { lt0: number; dl: number; T: Float64Array; crust: Float64Array }
@@ -38,7 +39,13 @@ export function spectrum(f: (um: number) => number): [number, number, number] { 
 export interface Glow { t0: number; dt: number; n: number; v: Float32Array }
 export function glowTable(um?: number[], t0 = 300, t1 = 3800): Glow {
   const dt = 5, n = Math.ceil((t1 - t0) / dt) + 2, v = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { const T = t0 + i * dt, e = um ? 0.95 : emissivity(T), c = um ? [0, 1, 2].map(j => e * planck(um[j % um.length]!, T)) : spectrum(l => e * planck(l, T)); for (let j = 0; j < 3; j++) v[i * 3 + j] = Math.log(Math.max(c[j]!, 1e-38)); }
+  for (let i = 0; i < n; i++) {
+    const temperatureK = t0 + i * dt;
+    const emitted = emissivity(temperatureK);
+    const radiance = (wavelengthUm: number) => emitted * planck(wavelengthUm, temperatureK);
+    const channels = um ? [0, 1, 2].map(j => radiance(um[j % um.length]!)) : spectrum(radiance);
+    for (let j = 0; j < 3; j++) v[i * 3 + j] = Math.log(Math.max(channels[j]!, 1e-38));
+  }
   return { t0, dt, n, v };
 }
 export function glow(g: Glow, T: number, out: Float32Array | number[], gain = 1): void { const x = Math.min(Math.max((T - g.t0) / g.dt, 0), g.n - 1.001), i = x | 0, f = x - i; for (let j = 0; j < 3; j++) out[j]! += gain * Math.exp(g.v[i * 3 + j]! * (1 - f) + g.v[i * 3 + 3 + j]! * f); }

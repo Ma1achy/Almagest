@@ -1,15 +1,19 @@
 import type { CandelaPerM2, NanomaggiesPerArcsec2 } from '../../../../core/units';
 // source: planet-clouds develop.py
-import { DEFAULT_LOOK, LUMA, filmOf, lookFor, lookMatrix, LOOKS, whiteAsked, type Look, type LookId, type White } from '../graph/looks';
+import { DEFAULT_LOOK } from '../default-look';
+import { filmOf, isNeutral, looksOn, WORLD_LOOK, type Look } from '../graph/look';
+import type { LookId } from '../graph/looks';
+import { LUMA, lookMatrix, whiteAsked, type White } from '../graph/white';
 import { OLD_FILMS, type OldFilm } from '../../../run/config/films';
 import type { ObsState } from '../../../../makers/cosmos/galaxy/obs';
 import { luminance } from '../../../../core/physics/light/colour/luminance';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import { radiance } from '../../../../core/physics/light/planck';
-import type { Vector3 } from '../../../../core/physics/light/sunlight';
 import type { BodyScene } from '../../../simulate/worlds/scene';
+import { linesSeen } from '../../../../core/physics/light/emission/seen-lines';
+import { FLOW_SPECTRA } from '../../../../makers/cosmos/galaxy/physics/gas/flow/spectra';
+import { shines } from './share';
 
-export const FILM = { eye: { white: 0.5905, stretch: 0.6188 } } as const;
 const SR_PER_ARCSEC2 = (Math.PI / 648000) ** 2;
 function cardOf(scene: BodyScene, bands: Bands): [number, number, number] | null {
   const world = scene.spheres.find(s => s.albedo !== undefined), suns = scene.spheres.filter(s => s.albedo === undefined && s.temperatureK > 0);
@@ -19,36 +23,66 @@ function cardOf(scene: BodyScene, bands: Bands): [number, number, number] | null
     0
   )) as [number, number, number];
 }
+// source: OURS, the inner edge of a disc or the hot deck of a brown dwarf sends some thirty times the mean light of its surface, and the meter reads up to 1.8 times its card
+const SHINE_ROOM = 32;
+function shineOf(scene: BodyScene, bands: Bands): [number, number, number] | null {
+  const hottest = Math.max(0, ...scene.spheres.filter(shines).map(({ temperatureK }) => temperatureK));
+  if (!hottest) return null;
+  return [0, 1, 2].map(c => SHINE_ROOM * bands.channels[c]!.reduce((sum, [um, weight]) => sum + weight * radiance(hottest, um, bands.z), 0)) as [number, number, number];
+}
+function thrownLight(scene: BodyScene, bands: Bands): [number, number, number] | null {
+  const flow = scene.spheres.find(({ outflow }) => outflow)?.outflow;
+  if (!flow) return null;
+  // source: OURS, a flow is about four times as long as wide, and its fronts shine as many times brighter than its mean as the hottest gas of a star
+  const wm2Sr = SHINE_ROOM * flow.lineLuminosityW / (4 * Math.PI) / ((flow.lengthUnit * flow.unitM) ** 2 / 4), each = FLOW_SPECTRA[flow.spectrum].map(lines => linesSeen(bands, lines, wm2Sr / 3));
+  return [0, 1, 2].map(c => each.reduce((sum, light) => sum + light[c]!, 0)) as [number, number, number];
+}
+const fireIn = (scene: BodyScene) => scene.spheres.find(({ hole }) => hole)?.hole?.disc.state;
 const starWhite = (scene: BodyScene, bands: Bands) => { const card = cardOf(scene, bands); return card && card.every(x => x > 0) ? { card } : null; };
 export const seenIn = (scene: BodyScene): LookId | undefined => scene.seenIn ?? (scene.spheres.some(s => s.albedo !== undefined) && !scene.spheres.some(s => s.hole) ? 'world' : undefined);
 export function besideLook(scene: BodyScene | null, obs: ObsState, bands: Bands): Look | undefined {
-  if (!scene || obs.lookChosen || obs.look !== DEFAULT_LOOK || !lookFor(obs) || seenIn(scene) !== 'world') return undefined;
-  return withWhite(sceneLook(scene, LOOKS.world, 'world', bands)!, obs);
+  if (!scene || obs.lookChosen || obs.look !== DEFAULT_LOOK || !looksOn(obs) || !seenIn(scene)) return undefined;
+  const film = scene.film && 'curve' in OLD_FILMS[scene.film] ? scene.film : undefined;
+  return withWhite(sceneLook({ ...scene, seenIn: 'world', film }, WORLD_LOOK, 'world', bands)!, obs);
 }
-export const lookIn = (scene: BodyScene | null, obs: ObsState, bands: Bands): Look | undefined => {
-  const own = sceneLook(scene, lookFor(obs), obs.look, bands);
+// source: CIE D65, the white of daylight, by which the originals show the colour of a star
+const SHINING: Look = { ...WORLD_LOOK, white: 6504 };
+// source: cloud/disc-volume-4 disc-volume/shots.py TONES, the film of the thick disc calls 13000 K white
+const FIRE: Look = { ...SHINING, film: 'disc-volume' }, THICK_FIRE: Look = { ...SHINING, white: 13000, film: 'disc-volume-thick' };
+// source: cloud/live-jets live-jets/picture.py WHITE, a black body of 5900 K is neutral
+const THROWN: Look = { ...WORLD_LOOK, white: 5900, film: 'young-jet' };
+export function thrownLook(scene: BodyScene, obs: ObsState): Look | undefined {
+  if (obs.lookChosen || obs.look !== DEFAULT_LOOK || !looksOn(obs) || !scene.spheres.some(({ outflow }) => outflow)) return undefined;
+  return withWhite(THROWN, obs);
+}
+const filmFor = (state: ReturnType<typeof fireIn>): Look => state ? state === 'thick' ? THICK_FIRE : FIRE : SHINING;
+export function shiningLook(scene: BodyScene, obs: ObsState): Look | undefined {
+  if (obs.lookChosen || obs.look !== DEFAULT_LOOK || !looksOn(obs) || !scene.spheres.some(shines)) return undefined;
+  return withWhite(filmFor(fireIn(scene)), obs);
+}
+export const lookIn = (scene: BodyScene | null, obs: ObsState, bands: Bands, chosen: Look | undefined): Look | undefined => {
+  const own = sceneLook(scene, chosen, obs.look, bands);
   return own && obs.look === 'world' ? withWhite(own, obs) : own;
 };
 const withWhite = (look: Look, obs: ObsState): Look => { const k = whiteAsked(obs); return k ? { ...look, white: k } : look; };
 const STARLIT: NanomaggiesPerArcsec2 = 16;
-export function worldShare(worlds: readonly { eyeKm: Vector3; radiusKm: number }[], half: number, high: number): number {
-  const ease = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  return Math.max(0, ...worlds.map(({ eyeKm, radiusKm }) => {
-    const far = Math.hypot(...eyeKm), limb = Math.asin(Math.min(1, radiusKm / far)), apart = Math.acos(Math.min(1, Math.max(-1, -eyeKm[2] / far)));
-    const inView = Math.min(2 * limb, limb + half - apart) / high;
-    return Math.max(ease(.3, .05, far / radiusKm - 1) * ease(0, .04, inView), ease(.04, .16, inView));
-  }));
+const inLook = (card: readonly number[], look: Look): NanomaggiesPerArcsec2 =>
+  lookMatrix(look.white).reduce((t, row, i) => t + LUMA[i]! * row.reduce((a, v, c) => a + v * card[c]!, 0), 0) * SR_PER_ARCSEC2;
+export function cardInSun(scene: BodyScene, look: Look, bands: Bands): NanomaggiesPerArcsec2 {
+  const card = cardOf(scene, bands);
+  return card && card.every(x => x > 0) ? inLook(card, look) : 0;
 }
-export function worldMeter(scene: BodyScene | null, look: Look | undefined, bands: Bands, gain = 1): [number, number, number, number] {
-  const film = look && filmOf(look); if (!look || !film?.curve) return [0, 0, 0, 0];
-  const card = scene && cardOf(scene, bands),
-    m = lookMatrix(look.white),
-    light = card && card.every(x => x > 0) ? m.reduce((t, row, i) => t + LUMA[i]! * row.reduce((a, v, c) => a + v * card[c]!, 0), 0) * SR_PER_ARCSEC2 : STARLIT;
+export function worldMeter(scene: BodyScene | null, look: Look | undefined, bands: Bands, gain = 1, shining?: 'star' | 'flow'): [number, number, number, number] {
+  const film = look && filmOf(look); if (!look || !film || !film.curve && !film.meter) return [0, 0, 0, 0];
+  const card = scene && (shining === 'flow' ? thrownLight(scene, bands) : shining ? shineOf(scene, bands) : cardOf(scene, bands)),
+    light = card && card.every(x => x > 0) ? inLook(card, look) : STARLIT;
   const even = look.even ? 2 : 0,
     fixed = scene && seenIn(scene) === 'world' ? scene.greyAt !== undefined ? scene.greyAt / .18 / cardLight(scene) : scene.exposed !== undefined ? 1 / (film.card * 2 ** scene.exposed) : null : null;
   if (fixed !== null) return [light, fixed, gain, 4 + even];
+  const state = scene && shining === 'star' ? fireIn(scene) : undefined;
+  if (!state && !scene?.film && scene?.share === undefined && (film === OLD_FILMS['planet-surfaces'] || isNeutral(film))) return [light, 1, gain, 8 + even];
   const { key, share, all }: NonNullable<OldFilm['meter']> = film.meter ?? OLD_FILMS['planet-surfaces'].meter;
-  return [light, scene?.share ?? share, key * gain, even + Number(!all)];
+  return [light, scene?.share ?? share, key * gain, even + Number(!all) + (shining === 'flow' ? 16 : 0)];
 }
 export function cardLight(scene: BodyScene): CandelaPerM2 {
   const world = scene.spheres.find(s => s.albedo !== undefined)!; let t = 0;
@@ -61,11 +95,4 @@ export function sceneLook(scene: BodyScene | null, look: Look | undefined, id: L
   if (!look || !scene || id !== seenIn(scene) || !(id === 'world' || scene.white !== undefined || scene.film || scene.drew)) return look;
   const asked = scene.white ?? (id === 'world' ? 'star' : look.white), white: White = asked === 'star' ? starWhite(scene, bands) ?? look.white : asked;
   return { ...look, white, ...(scene.film ? { film: OLD_FILMS[scene.film] } : {}), ...(scene.drew ? { even: true as const } : {}) };
-}
-export function sceneLevels(scene: BodyScene | null, look: LookId | undefined, bands: Bands): { white: number; stretch: number } | null {
-  const ev = scene?.exposed; if (!scene || ev === undefined || !look || look !== scene.seenIn || !(look in FILM)) return null;
-  const card = cardOf(scene, bands); if (!card) return null;
-  const luma = lookMatrix(sceneLook(scene, LOOKS[look], look, bands)!.white).reduce((t, row, i) => t + LUMA[i]! * row.reduce((a, m, c) => a + m * card[c]!, 0), 0),
-    film = FILM[look as keyof typeof FILM];
-  return { white: (scene.film ? 1 / OLD_FILMS[scene.film].card : film.white) * luma * SR_PER_ARCSEC2 / 2 ** ev, stretch: film.stretch };
 }

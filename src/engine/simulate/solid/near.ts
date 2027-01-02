@@ -15,12 +15,13 @@ const sourceOf = (k: AnyKind): JobSource => {
     made: JobSource = {
       id: `${k.id} solid`,
       ...import.meta.env.DEV && { revision: (k as JobSource).revision },
-      jobs: { solid: { estimateMs: s.estimateMs, ...s.keep && { keep: `${s.keep}|solid-1` }, run: (q: object) => sorted(s.faces(q)) } } };
+      jobs: { solid: { estimateMs: s.estimateMs, remember: true, ...s.keep && { keep: `${s.keep}|solid-1` }, ...s.scene && { alone: s.scene }, run: (q: object) => sorted(s.faces(q)),
+        ...s.opening && { *steps(q: object): Generator<undefined, Bodies> { yield* s.opening!(q); return sorted(s.faces(q)); } } } } };
   sources.set(k, made); return made;
 };
 export const solidsOf = (kinds: readonly AnyKind[]): JobSource[] => kinds.filter(k => k.solid).map(sourceOf);
 
-const REACH_M = 28, AGAIN_M = 8, KEPT = 48;
+const REACH_M = 28, AGAIN_M = 8;
 
 export class Near {
   private readonly made = new Map<string, Bodies>();
@@ -40,7 +41,6 @@ export class Near {
       const source = sourceOf(e.kind); this.take(source);
       const key = jobKey(source, 'solid', of), bodies = this.made.get(key); used.add(key);
       if (!bodies) { this.jobs().ask(source, 'solid', of, 100 / (1 + Math.max(away, 0))); asked.add(source); if (!this.jobs().hopeless(key)) this.waits++; continue; }
-      this.made.delete(key); this.made.set(key, bodies);
       const axes: [Vector3, Vector3, Vector3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
       const basis = axes.map(axis => inFrame(item.place.turn, axis)) as typeof axes;
       const pieces = solid.at ? (item.pieces ?? []).flatMap((piece, n) => {
@@ -51,7 +51,7 @@ export class Near {
         size: item.size ?? 1, basis, pieces, mesh: bodies }, bodies))
         if (len(sub(put.at, eye)) - put.r < REACH_M) out.push(put);
     }
-    for (const k of [...this.made.keys()]) { if (this.made.size <= KEPT) break; if (!used.has(k)) this.made.delete(k); }
+    for (const k of [...this.made.keys()]) if (!used.has(k)) this.made.delete(k);
     if (asked.size) this.jobs().begin(...asked);
     this.asked = [...asked];
     return this.had = out;

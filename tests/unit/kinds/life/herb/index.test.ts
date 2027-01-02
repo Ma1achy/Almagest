@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import paints from '../../../../../src/core/physics/light/colour/paints.json';
 import { back, slabOf } from '../../../../../src/core/physics/matter/substances/leaves';
-import { fieldsWith } from '../../../../../src/engine/run/fields/near';
+import { fieldsWith, type GroundNow } from '../../../../../src/engine/run/fields/near';
 import { cellsRound, placeContext, settingsOf } from '../../../../../src/engine/run/things/place';
 import { PLANTS } from '../../../../../src/makers/life/flora/herbs/plants';
 import { slotsOf } from '../../../../../src/makers/life/flora/herbs/slots';
@@ -13,10 +13,10 @@ import type { AnyKind } from '../../../../../src/engine/run/things/kind';
 import type { Item } from '../../../../../src/makers/shared/records/things';
 
 const R = 6e6;
-const across = (d: readonly number[]) => Math.atan2(d[1]!, d[0]!) * R, bank = { height: (d: readonly number[]) => 90 + Math.max(0, 0.1 * across(d)), broken: () => 0, water: (d: readonly number[]) => across(d) < 0 ? 90 : null, depth: (d: readonly number[]) => Math.max(0, -0.1 * across(d)) };
+const across = (d: readonly number[]) => Math.atan2(d[1]!, d[0]!) * R, bank: GroundNow = { relief: (d: readonly number[]) => 90 + Math.max(0, 0.1 * across(d)), broken: () => 0, water: (d: readonly number[]) => across(d) < 0 ? 90 : null, depth: (d: readonly number[]) => Math.max(0, -0.1 * across(d)) };
 const climate = { id: 'mild', under: ['body'], fields: { owns: [{ id: 'mild', field: 'climate', value: () => Array.from({ length: 12 }, () => ({ kelvin: 283, rainMm: 2.2, wind: [0, 0, 0] })) }] } } as unknown as AnyKind;
 function grown(settings: Record<string, unknown>): Item<Bed, Herb>[] {
-  const g = { body: 'a', frame: 'ground', radiusM: R, gravity: 9.8, seed: 3, eyeM: [R + 91.6, 0, 0] as [number, number, number] }, f = fieldsWith([climate, herb], bank as never), s = settingsOf(herb, settings);
+  const g = { body: 'a', frame: 'ground', radiusM: R, gravity: 9.8, seed: 3, eyeM: [R + 91.6, 0, 0] as [number, number, number] }, f = fieldsWith([climate, herb], bank), s = settingsOf(herb, settings);
   return cellsRound({ ...g, eyeM: [R + 1.6, 0, 0] }, 6, 16).flatMap(c => [...herb.place!.items(placeContext(herb, { ...c, layer: 0 }, g, f, s), { ...c, layer: 0 })]);
 }
 

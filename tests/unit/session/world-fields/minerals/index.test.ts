@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { stuffById } from '../../../../../src/core/physics/matter/substances/face';
 import {
   MINERALS,
   MINERAL_ATOMIC_MASS_U,
@@ -12,6 +13,7 @@ import {
   inventoryOfMix,
   parseFormula,
   strengthRelOfMix,
+  stuffIdOfMineral,
 } from '../../../../../src/makers/land/minerals/catalogue';
 import {
   type OxideKey,
@@ -74,6 +76,23 @@ describe('mineral catalogue and stoichiometry', () => {
     const zero = parseFormula('Si0 O2');
     expect(zero.ok).toBe(false);
     if (!zero.ok) expect(zero.error.kind).toBe('zero-count');
+  });
+
+  it('reads every mineral formula, grain density, hardness and melting point from core substances', () => {
+    for (const name of MINERAL_NAMES) {
+      const record = MINERALS[name];
+      const found = stuffById(stuffIdOfMineral(name));
+      expect(found.ok, name).toBe(true);
+      if (!found.ok) continue;
+      expect(record.formula, name).toBe(found.value.formula);
+      expect(record.densityGCm3, name).toBeCloseTo(found.value.grainDensity.value / 1000, 9);
+      if (found.value.structure.hardnessMohs.known) {
+        expect(record.mohs, name).toBeCloseTo(found.value.structure.hardnessMohs.value, 9);
+      }
+      if (found.value.thermal.meltingK.known) {
+        expect(record.meltingK, name).toBeCloseTo(found.value.thermal.meltingK.value, 9);
+      }
+    }
   });
 });
 

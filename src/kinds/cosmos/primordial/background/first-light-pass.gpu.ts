@@ -10,6 +10,7 @@ import { heard, noteFault } from '../../../../core/workers/spawn';
 import { computePipeline } from '../../../../engine/render/gpu/pipelines.gpu';
 import { retire } from '../../../../engine/render/gpu/memory/retired.gpu';
 import { RINGS, type Eye, piecesInView } from './pieces';
+import { makeLicGrain } from './sheet';
 
 const BEND = 384, FLOATS = 68, PACE = 512, HOME: Triple = [0, 0, 0];
 interface Pool { size: number; sky?: GPUTexture; bend?: GPUTexture; spin?: GPUTexture; fine?: GPUTexture; hot?: GPUTexture; baked?: GPUTexture }
@@ -219,14 +220,9 @@ export class FirstLight {
     pass.draw(3); pass.end();
   }
   private makeGrain() {
-    const n = 512, white = new Float32Array(n * n); let x = 2;
-    for (let i = 0; i < white.length; i++) { x = Math.imul(x ^ x >>> 15, 0x2c1b3c6d) + 0x9e3779b9 | 0; let y = Math.imul(x ^ x >>> 12, 0x297a2d39); y ^= y >>> 15; white[i] = (y >>> 0) / 4294967296; }
-    const w = [-3, -2, -1, 0, 1, 2, 3].map(a => Math.exp(-a * a / 1.28)), sum = w.reduce((a, b) => a + b, 0), blur = (from: Float32Array, dx: number, dy: number) => from.map((_, i) => { let t = 0; for (let a = -3; a <= 3; a++) t += w[a + 3]! * from[((i / n | 0) + a * dy + n) % n * n + (i % n + a * dx + n) % n]!; return t / sum; });
-    const soft = blur(blur(white, 1, 0), 0, 1), smeared: number[] = [];
-    for (let i = 0; i < 4096; i++) { let t = 0, k = 0; for (let a = -25; a <= 25; a++) { const g = (1 - Math.abs(a) / 26) * (a ? 1 : 2); t += g * soft[(i * 61 % n) * n + (i * 7 + a + n) % n]!; k += g; } smeared.push(t / k); }
-    const mean = smeared.reduce((a, b) => a + b, 0) / smeared.length, spread = Math.sqrt(smeared.reduce((a, b) => a + (b - mean) ** 2, 0) / smeared.length);
+    const n = 512, { field, mean, spread } = makeLicGrain(n);
     const texture = this.device.createTexture({ label: 'first light: grain', size: [n, n], format: 'r16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    this.device.queue.writeTexture({ texture }, half(soft, () => 1), { bytesPerRow: 2 * n }, [n, n]);
+    this.device.queue.writeTexture({ texture }, half(field, () => 1), { bytesPerRow: 2 * n }, [n, n]);
     return { texture, mean, spread };
   }
 }

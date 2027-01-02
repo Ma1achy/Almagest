@@ -1,3 +1,4 @@
+import { cross, unit } from '../../../core/math/vec';
 import type { Vec3 } from '../../../universe/interface';
 const block = { BLOCK: 16, LEVEL: 10, POINTS: 32, MARGIN: 3 } as const;
 export const { BLOCK, LEVEL, POINTS, MARGIN } = block;
@@ -14,7 +15,6 @@ export function blocksInView(eyeMpc: ArrayLike<number>, rows: readonly ArrayLike
 }
 
 export type Row = [number, number, number];
-const cross = (a: Row, b: Row): Row => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a: Row): Row => { const l = Math.hypot(...a); return [a[0] / l, a[1] / l, a[2] / l]; };
 // source: web_view.py (look)
 export function look(eye: Row, at: Row, up: Row = [0, 0, 1]): [Row, Row, Row] { const f = unit([at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]), r = unit(cross(f, up)); return [r, cross(r, f), f]; }
 export const between = (x: number, xs: readonly number[], ys: readonly number[]) => { if (x <= xs[0]!) return ys[0]!; let i = 0; while (i < xs.length - 2 && x > xs[i + 1]!) i++; return ys[i]! + (ys[i + 1]! - ys[i]!) * Math.min(1, (x - xs[i]!) / (xs[i + 1]! - xs[i]!)); };

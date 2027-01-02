@@ -10,8 +10,21 @@ import { Fins, Hoodoos } from './erosion/towers.ts';
 import { ColdGround } from './cold.ts';
 import { SandedCliffs } from './joined.ts';
 import { SandSea } from './erosion/dunes.ts';
-export interface Site { world: Kind; ground: () => Ground; cam: Cam | ((g: Ground) => Cam); note: string; exposure?: number; pct?: number }
-const memo = new Map<string, Ground>(); const once = (k: string, f: () => Ground) => () => { let g = memo.get(k); if (!g) memo.set(k, g = f()); return g; };
+import { madeOf, type Solved } from './store.ts';
+export interface Site { world: Kind; ground: (coarse?: boolean) => Ground; cam: Cam | ((g: Ground) => Cam); note: string; exposure?: number; pct?: number }
+const memo = new Map<string, { made: Ground; fields: Solved[] }>(), slow = new Set<Site['ground']>(), solvedIn = new WeakMap<Ground, readonly Solved[]>();
+const once = (k: string, f: () => Ground) => () => {
+  let g = memo.get(k);
+  if (!g) { memo.set(k, g = madeOf(f)); solvedIn.set(g.made, g.fields); }
+  return g.made;
+};
+const solved = (k: string, f: (coarse: boolean) => Ground) => {
+  const fine = once(k, () => f(false)), first = once(k + ' coarse', () => f(true)), ground = (coarse = false) => coarse ? first() : fine();
+  slow.add(ground);
+  return ground;
+};
+export const isSlow = (id: string) => slow.has(SITES[id]!.ground);
+export const fieldsOf = (id: string): readonly Solved[] => solvedIn.get(SITES[id]!.ground()) ?? [];
 const gold: { sand: [Material, number][]; floor: [Material, number][] } = {
   sand: [['sand', 1], ['redRock', 0.22]],
   floor: [['gravel', 1], ['soil', 0.45]],
@@ -20,21 +33,21 @@ const namib: { sand: [Material, number][]; floor: [Material, number][] } = {
   sand: [['sand', 1], ['redRock', 0.55]],
   floor: [['limestone', 1], ['soil', 0.35]],
 };
-const trans = once('trans', () => new SandSea({ regime: 'transverse', ...gold })), barchan = once('barchan', () => new SandSea({ regime: 'barchan', ...gold })), linear = once('linear', () => new SandSea({ regime: 'linear', size: 2, ...namib })), star = once('star', () => new SandSea({ regime: 'star', size: 3, ...namib }));
-const mars = once('mars', () => new SandSea({ regime: 'barchan', size: 1.6, turn: 25, sand: [['marsSand', 1], ['marsDust', 0.08]], floor: [['marsRock', 1], ['marsDust', 0.7]], ripple: 2.6, soil: true, seed: 9 }));
+const trans = solved('trans', coarse => new SandSea({ coarse, regime: 'transverse', ...gold })), barchan = solved('barchan', coarse => new SandSea({ coarse, regime: 'barchan', ...gold })), linear = solved('linear', coarse => new SandSea({ coarse, regime: 'linear', size: 2, ...namib })), star = solved('star', coarse => new SandSea({ coarse, regime: 'star', size: 3, ...namib }));
+const mars = solved('mars', coarse => new SandSea({ coarse, regime: 'barchan', size: 1.6, turn: 25, sand: [['marsSand', 1], ['marsDust', 0.08]], floor: [['marsRock', 1], ['marsDust', 0.7]], ripple: 2.6, soil: true, seed: 9 }));
 export function facing(g: Ground, w: { x: number; y: number; r: number }, from: number, back: number, up: number, o: { fov: number; sunAz: number; sunEl: number; el?: number; aim?: number }): Cam {
   let b = -1e9, X = w.x, Y = w.y; const s = w.r / 60; for (let y = w.y - w.r; y <= w.y + w.r; y += s) for (let x = w.x - w.r; x <= w.x + w.r; x += s) { const h = g.height(x, y, 2 * s); if (h > b) { b = h; X = x; Y = y; } }
   const a = from * Math.PI / 180, x = X + back * Math.sin(a), y = Y + back * Math.cos(a), h = g.height(x, y, 0.3); return { x, y, up, az: from + 180 + (o.aim ?? 0), el: o.el ?? Math.atan2(b * 0.6 - h - up, back) * 180 / Math.PI, fov: o.fov, sunAz: o.sunAz, sunEl: o.sunEl };
 }
-const para = once('para', () => new SandSea({ regime: 'parabolic', ...gold, floor: [['soil', 1]], green: [['dryGrass', 1], ['forest', 0.35]] }));
-const canyon = once('canyon', () => new Cliffs({ seed: 21, age: 20, relief: 620, column: 3, area: 2.4e6, dx: 10 })), mesas = once('mesas', () => new Cliffs({ seed: 21, age: 330, relief: 300, column: 5, area: 5e5, dx: 8 })), buttes = once('buttes', () => new Cliffs({ seed: 21, age: 560, relief: 260, column: 10, area: 5e5, dx: 8, plant: 0.35 }));
-const yard = once('yard', () => new Yardangs({ H: 45, W: 150, seed: 4, age: 0.35 })), salt = once('salt', () => new SaltPan({ seed: 6 })), chaos = once('chaos', () => new IceGround({ seed: 12, chaos: 1 })), slideE = once('slideE', () => new Slide({ seed: 8, n: 384, dx: 8, H: 420, g: 9.81, mu: 0.2, world: 'earth' })), slideM = once('slideM', () => new Slide({ seed: 15, n: 384, dx: 120, H: 6000, g: 3.71, mu: 0.12, world: 'mars' }));
-const riftG = once('rift', () => new Crust({ kind: 'rift', seed: 5, time: 14, column: 10 })), foldG = once('folds', () => new Crust({ kind: 'folds', seed: 9, time: 60, column: 5 }));
+const para = solved('para', coarse => new SandSea({ coarse, regime: 'parabolic', ...gold, floor: [['soil', 1]], green: [['dryGrass', 1], ['forest', 0.35]] }));
+const canyon = solved('canyon', coarse => new Cliffs({ coarse, seed: 21, age: 20, relief: 620, column: 3, area: 2.4e6, dx: 10 })), mesas = solved('mesas', coarse => new Cliffs({ coarse, seed: 21, age: 330, relief: 300, column: 5, area: 5e5, dx: 8 })), buttes = solved('buttes', coarse => new Cliffs({ coarse, seed: 21, age: 560, relief: 260, column: 10, area: 5e5, dx: 8, plant: 0.35 }));
+const yard = once('yard', () => new Yardangs({ H: 45, W: 150, seed: 4, age: 0.35 })), salt = once('salt', () => new SaltPan({ seed: 6 })), chaos = solved('chaos', coarse => new IceGround({ coarse, seed: 12, chaos: 1 })), slideE = solved('slideE', coarse => new Slide({ coarse, seed: 8, n: 384, dx: 8, H: 420, g: 9.81, mu: 0.2, world: 'earth' })), slideM = solved('slideM', coarse => new Slide({ coarse, seed: 15, n: 384, dx: 120, H: 6000, g: 3.71, mu: 0.12, world: 'mars' }));
+const riftG = solved('rift', coarse => new Crust({ coarse, kind: 'rift', seed: 5, time: 14, column: 10 })), foldG = solved('folds', coarse => new Crust({ coarse, kind: 'folds', seed: 9, time: 60, column: 5 }));
 const hood = once('hood', () => new Hoodoos(3)), fins = once('fins', () => new Fins(14));
 const cold = (k: 'blades' | 'grooves' | 'cantaloupe' | 'hollows', s: number) => once(k, () => new ColdGround(k, s));
 const TITAN = { top: 250e3, ray: 2.2e-6, hr: 21e3, mie: 1.3e-5, hm: 55e3, mieSlope: 1.2, ssa: (um: number) => Math.min(0.97, 0.55 + 1.6 * (um - 0.4)), g: 0.6, ozone: 0, ground: 0.1 };
-const titan = once('titan', () => { const g = new SandSea({ regime: 'linear', size: 4, turn: 0, sand: [['soil', 1], ['basalt', 0.5]], floor: [['shale', 1], ['oldIce', 0.22]], seed: 31 }); g.air = TITAN; return g; });
-const joined = once('joined', () => new SandedCliffs({ seed: 21, age: 520, relief: 260, column: 10, area: 5e5, dx: 8, plant: 0.12, x: 1900, y: 1800, winds: [{ to: 0.35, share: 0.65 }, { to: -0.6, share: 0.35 }], mean: 5, turns: 1500 }));
+const titan = solved('titan', coarse => { const g = new SandSea({ coarse, regime: 'linear', size: 4, turn: 0, sand: [['soil', 1], ['basalt', 0.5]], floor: [['shale', 1], ['oldIce', 0.22]], seed: 31 }); g.air = TITAN; return g; });
+const joined = solved('joined', coarse => new SandedCliffs({ coarse, seed: 21, age: 520, relief: 260, column: 10, area: 5e5, dx: 8, plant: 0.12, x: 1900, y: 1800, winds: [{ to: 0.35, share: 0.65 }, { to: -0.6, share: 0.35 }], mean: 5, turns: 1500 }));
 export const SITES: Record<string, Site> = {
   'joined-desert-ground': { world: 'earth', ground: joined, cam: { x: 3050, y: 3180, up: 2, az: 300, el: 4, fov: 60, sunAz: 215, sunEl: 20 }, note: '' },
   'joined-desert': { world: 'earth', ground: joined, cam: { x: 3950, y: 2050, up: 210, az: 312, el: -9, fov: 54, sunAz: 235, sunEl: 20 }, note: '' },

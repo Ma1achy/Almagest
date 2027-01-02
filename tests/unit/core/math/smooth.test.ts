@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { risingRamp, smoothstep01 } from '../../../../src/core/math/smooth';
+import { hermiteWeightF32, risingRamp, smoothstep01 } from '../../../../src/core/math/smooth';
 import { smoothStep as settlement } from '../../../../src/makers/built/settlements/units';
 import { smoothStep as mind } from '../../../../src/makers/life/minds/math';
 import { smoothStep as motion } from '../../../../src/makers/shared/motion/det';
@@ -25,4 +25,9 @@ it('preserves the sharp rising transitions of the galaxy shape law', () => {
     expect(risingRamp(start, end, start + 5e-7)).toBeCloseTo(.5, 8);
     expect(risingRamp(start, end, start + 2e-6)).toBe(1);
   }
+});
+
+it('rounds each operation of the single-precision noise weight', () => {
+  expect(hermiteWeightF32(Math.fround(.106))).toBe(0.031325969845056534);
+  expect(hermiteWeightF32(Math.fround(.9))).toBe(0.9719999432563782);
 });

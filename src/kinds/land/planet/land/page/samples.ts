@@ -1,0 +1,116 @@
+import laws from '../../../../../makers/land/terrain/patterns/chip/index.gen.json';
+import { siteOf } from '../../../../../makers/land/planet-sites/site-place';
+import { brightOf, lawOf as madeLawOf } from '../../../../../makers/land/planet-sites/made/index';
+import { soilNames } from '../../../../../makers/land/planet-sites/made/soils';
+import { len, unit } from '../../../../../core/math/vec';
+import { datumRadiusM } from '../../../../../makers/land/planet-sites/land/ground/datum';
+import { soilRows } from '../../../../../engine/render/matter/surface/soil';
+import { coverOf, heatCode, heatOf, lightTold, packCoverShares, pageRelief, toneCode, toneOf, toneOver } from '../../../../../engine/render/ground/relief';
+import { CELLS, STORE, texelM } from '../../../../../core/math/geometry/cube';
+import { whole } from '../../../../../core/math/det';
+import type { Vec3 } from '../../../../../core/physics/frames/coordinates';
+import type { GroundSamples } from '../../../../../engine/render/matter/gives';
+import { listOf, type Land } from '../../../../../makers/land/planet-sites/land/ground/relief';
+import { CROWNS_M } from '../../../../../makers/life/flora/sites/places';
+import { PAINTED } from '../../../../../makers/land/planet-sites/land/paint';
+import type { TileAt } from '../../../../../universe/address/place-key';
+import type { Patch } from '../ground/patch';
+import { soilsSend } from './tone';
+import { SIDE } from '../ground/under';
+import { shareOf, type Page } from './index';
+
+// source: kinds/land/planet/land/page/land.wgsl (painted_soil)
+export function paintedSoilIndex(way: number, count: number): number {
+  let soil = 3;
+  if (way === 2) soil = 7;
+  else if (way === 6 || way === 7 || way === 10) soil = 6;
+  else if (way === 11) soil = 4;
+  else if (way === 12) soil = 0;
+  return soil < count ? soil : Math.min(3, count - 1);
+}
+
+// source: tools/build/law/write.mjs, the law of each recorded place that has one on the chip
+const LAWS: Readonly<Record<string, string>> = laws;
+const lawOf = (land: Land) => LAWS[siteOf(land.made)?.site ?? ''];
+
+// source: flora/sites/places.ts CROWNS_M, where a texel is wider than a crown the crowns are the ground that is seen, and nearer the floor under them
+const seenAt = (names: readonly string[], texel: number): string[] => names.map(name => name === 'leaves' && texel >= CROWNS_M[0] ? 'crowns' : name);
+
+export function groundSamples(land: Land, radiusM: number, tile: TileAt, page: Page | Patch, pointsM: Vec3[]): GroundSamples {
+  const law = lawOf(land);
+  function packed(samples: GroundSamples) {
+    const { minerals, datum } = land;
+    if (minerals && !samples.missing) {
+      const { bed, frost } = minerals;
+      const names = frost ? [bed, frost.mineral] : [bed];
+      const shares = new Float32Array(pointsM.length * names.length);
+      for (const [i, point] of pointsM.entries()) {
+        const top = frost && len(point) - (datum ? datumRadiusM(datum, unit(point)) : radiusM) >= frost.aboveM;
+        shares[i * names.length + (top ? 1 : 0)] = 1;
+      }
+      samples = { ...samples, names, shares };
+    }
+    return { ...samples, ...law && { law }, ...'painted' in page && page.painted && { painted: true as const }, rows: soilRows(samples, fields, 'stones' in page ? page.stones : undefined) };
+  }
+  const fields = new Float32Array(4 * pointsM.length);
+  if ('heightM' in page) {
+    const samples = { relief: page.relief, ...land.datum && { datum: land.datum }, tile, radiusM, pointsM, names: land.planet ? seenAt(page.names, texelM(radiusM, tile.level)) : page.names, shares: page.shares, missing: page.missing };
+    for (let n = 0; n < pointsM.length; n++) {
+      fields[4 * n] = page.damp?.[n] ?? 0;
+      if (land.planet && page.warmthK) fields[4 * n + 1] = page.warmthK[n]!;
+      fields[4 * n + 2] = page.pebbles?.[n] ?? 0;
+      fields[4 * n + 3] = page.waters[n]!;
+    }
+    return packed(samples);
+  }
+  const made = page;
+  const isPainted = page.names?.[0] === PAINTED;
+  const names = page.soils ? page.soilNames ?? soilNames : !page.names?.length ? [] : listOf(land);
+  const width = names.length, shares = new Float32Array(pointsM.length * width);
+  const texel = new Float32Array(width);
+  function soilsAt(x: number, y: number, k: number) {
+    texel.fill(0);
+    if (made.soils) {
+      const at = ((y + 1) * (STORE + 2) + x + 1) * width;
+      for (let i = 0; i < width; i++) texel[i] = made.soils[at + i]! / 255;
+    } else if (isPainted) texel[paintedSoilIndex(made.share[4 * k + 3]! >> 4, width)] = 1;
+    else {
+      let rest = 1;
+      made.names.forEach((index, c) => {
+        const weight = shareOf(made, k, c);
+        texel[index] = weight;
+        rest -= weight;
+      });
+      if (rest > 0) made.rest.forEach((weight, index) => { texel[index]! += rest * weight; });
+    }
+    return texel;
+  }
+  if (width || land.minerals) for (let n = 0; n < pointsM.length; n++) {
+    const x = 1 + n % (SIDE + 1) * CELLS / SIDE, y = 1 + Math.floor(n / (SIDE + 1)) * CELLS / SIDE;
+    const k = y * STORE + x;
+    fields[4 * n] = land.made && !isPainted ? 0 : page.state[4 * k + 1]! / 255;
+    for (let c = page.stones ? 0 : 3; c < 4; c++) fields[4 * n + 2]! += whole(page.cover[4 * k + c]! / 255, 2);
+    fields[4 * n + 3] = page.state[4 * k + 2]! / 255;
+    if (!land.minerals) shares.set(soilsAt(x, y, k), n * width);
+  }
+  const relief = pageRelief(page, SIDE, texelM(radiusM, tile.level));
+  if (land.made && madeLawOf({ made: land.made }).hot !== 0) {
+    const heat = heatOf(relief);
+    for (let k = 0; k < heat.length; k++) heat[k] = heatCode(page.height[2 * k + 1]!);
+  }
+  if (width && width <= 8 && !land.minerals) {
+    const cover = coverOf(relief);
+    const tone = toneOf(relief), told = !page.soils || !!page.soilNames, sent = told ? soilsSend(names) : [], bright = land.made ? brightOf({ made: land.made }) : 1;
+    for (let k = 0; k < cover.length; k++) {
+      const parts = soilsAt(k % STORE, Math.floor(k / STORE), k), word = cover[k] = packCoverShares(parts);
+      if (!told || isPainted && !page.soils) continue;
+      if (!isPainted) { tone[k] = toneCode(word, parts, sent, bright); continue; }
+      let painted = 0;
+      for (let c = 0; c < 3; c++) painted += whole(page.share[4 * k + c]! / 255, 2);
+      const soils = lightTold(word, sent);
+      tone[k] = toneOver(soils > 0 ? painted / soils : 1);
+    }
+  }
+  const samples = { ...land.datum && { datum: land.datum }, tile, radiusM, pointsM, names: land.planet ? seenAt(names, texelM(radiusM, tile.level)) : names, shares };
+  return packed({ ...samples, relief });
+}

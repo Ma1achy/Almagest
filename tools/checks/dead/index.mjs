@@ -3,6 +3,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { category, graph, inventory } from './files.mjs';
 import { shaderUses } from './shaders.mjs';
+import { rustUses } from './rust.mjs';
+import { joinedReport, wasmInventory } from './joined.mjs';
 
 const runtime = root => root === 'page' || root.startsWith('worker:');
 function symbols(nodes) {
@@ -55,9 +57,9 @@ function symbols(nodes) {
   return result;
 }
 
-export function reach(files) {
-  const nodes = graph(files), rows = [];
-  function record({ file, kind, name, line = 1, who, from, internal }) {
+export function reach(files, wasmExports) {
+  const nodes = graph(files, Boolean(wasmExports)), rows = [];
+  function record({ file, kind, name, line = 1, who, from, internal, stage, symbolType }) {
     const id = kind + ' ' + file + (name ? '#' + name : '');
     const host = nodes.get(file);
     const live = [...host.who].some(runtime);
@@ -65,12 +67,14 @@ export function reach(files) {
     if (kind === 'setting' && live) dead = ![...who].some(runtime);
     if (kind === 'worker') dead = !who.has('worker:' + file);
     const launchedBy = kind === 'worker' ? [...host.launches].sort() : undefined;
-    rows.push({ id, file, kind, name, line, who: [...who].sort(), from: [...from].sort(), internal, launchedBy, dead });
+    rows.push({ id, file, kind, name, line, who: [...who].sort(), from: [...from].sort(), internal, launchedBy, dead,
+      ...wasmExports && (stage || symbolType) && { stage, symbolType } });
   }
   for (const [file, node] of nodes) if (/^(src|assets|public|data)\//.test(file)) {
     record({ file, kind: node.worker ? 'worker' : category(file), ...node });
   }
   for (const item of [...symbols(nodes), ...shaderUses(files, nodes)]) record(item);
+  if (wasmExports) for (const item of rustUses(files, nodes, wasmExports)) record(item);
   return rows.sort((a, b) => a.id.localeCompare(b.id));
 }
 
@@ -94,10 +98,17 @@ export function against(waiting, rows) {
   return { fresh, mended: [...reasons.keys()], errors };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+  const files = inventory(root), args = process.argv.slice(2);
+  if (args.includes('--joined')) {
+    const wasm = wasmInventory(root, files);
+    const match = args.find(arg => arg.startsWith('--match='))?.slice('--match='.length);
+    console.log(JSON.stringify(joinedReport(reach(files, wasm.exports), { match, full: args.includes('--full'), faults: wasm.faults })));
+    return;
+  }
   const path = join(root, 'tools/checks/dead/dead.json');
-  const waiting = JSON.parse(readFileSync(path, 'utf8')), rows = reach(inventory(root));
+  const waiting = JSON.parse(readFileSync(path, 'utf8')), rows = reach(files);
   const { fresh, mended, errors } = against(waiting, rows);
   const less = process.argv.includes('--less');
   if (less && !errors.length) {
@@ -119,3 +130,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
   process.exitCode = fresh.length || errors.length || !less && mended.length ? 1 : 0;
 }
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

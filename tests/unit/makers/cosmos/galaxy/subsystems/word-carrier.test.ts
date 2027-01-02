@@ -1,25 +1,26 @@
 import { stellarView } from '../../../../../../src/engine/render/camera/flight/stellar';
 import { describe, expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { CameraStarfieldRefiner } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
-import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../../../../../src/makers/cosmos/galaxy/subsystems/writer';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent } from '../../../../../../src/makers/cosmos/galaxy/types';
-import { defaultCamera } from '../../../../../../src/engine/render/camera/flight/state';
+import { StellarPointWriter, type EmitPrimitiveArgs } from '../../../../../../src/makers/cosmos/galaxy/subsystems/writer';
+import { STELLAR_POINT_FLOATS, SourceShape, GalacticComponent } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { sunPose } from '../../../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
+import { defaultCamera, type CameraState } from '../../../../../../src/engine/render/camera/flight/state';
 
 const seedWitnesses = [0, 0x80000000, 0x7f800000, 0xff800000, 0x7f800001, 0xff802342, 0x7fc08302];
-const stride = RADIATIVE_SPLAT_3D_FLOATS;
+const stride = STELLAR_POINT_FLOATS;
 const primitive: EmitPrimitiveArgs = {
   x: 0.5, y: -0.3, z: 0.1,
   sx: 0.12, sy: 0.12, sz: 0.12,
   qx: 0, qy: 0, qz: 0, qw: 1,
   lum1e6Lsun: 1, u0: 8, u1: -0.5, tauV0: 0, microDetail: 0.25, dustOrNeb: 0,
-  clsId: 9, component: SplatComponent.DISC, archetype: SplatArchetype.DIFFUSE_STELLAR,
+  clsId: 9, component: GalacticComponent.DISC, archetype: SourceShape.DIFFUSE_STELLAR,
   seedId: 7,
 };
 
-describe('64-byte splat integer carriers', () => {
+describe('64-byte stellar point integer carriers', () => {
   it('writes sign, payload and binary16 lane order without crossing a floating Number', () => {
-    const writer = new SplatBufferWriter(seedWitnesses.length);
+    const writer = new StellarPointWriter(seedWitnesses.length);
     for (const seedId of seedWitnesses) {
       writer.emit({ ...primitive, seedId, u0: -0, u1: 0.124999, tauV0: Infinity, microDetail: NaN });
     }
@@ -35,12 +36,12 @@ describe('64-byte splat integer carriers', () => {
   });
 
   it('carries seed bytes through cell prefetch copies, worker transfer and upload staging', () => {
-    const scene = generateProceduralSplats({
+    const scene = makeGalaxyPopulation({
       ...PRESETS.spiral, qualityTier: 'laptop_32k', nStellar: 2400, nDustEmit: 600,
     });
-    const camera = defaultCamera(512, 512);
-    camera.zoom = 2048;
-    camera.panGal = [0.94, 0.38, 0];
+    const camera: CameraState = {
+      ...defaultCamera(512, 512), ...sunPose(0, 0, 60), flyPos: [.94, .38, .008], nearClip: .00015,
+    };
     const worker = new CameraStarfieldRefiner();
     worker.setWorkerContext('word-witness', scene.structureCtx);
     const blockFor = (key: number) => worker['cellCache'].get(key)!.block;
@@ -65,7 +66,7 @@ describe('64-byte splat integer carriers', () => {
     expect(main.ingestPrefetchedCells('word-witness', delivered)).toBe(delivered.length);
     const staging = new Float32Array(12000 * stride);
     const weights = new Float32Array(12000);
-    for (const pose of [camera, { ...camera, panGal: [0.945, 0.38, 0] as [number, number, number] }, camera]) {
+    for (const pose of [camera, { ...camera, flyPos: [.945, .38, .008] as [number, number, number] }, camera]) {
       const { dynamicPrimCount } = main.updateDynamicOctree(stellarView(pose), staging, weights, 0, 12000);
       const upload = new Uint32Array(staging.buffer, staging.byteOffset, dynamicPrimCount * stride);
       const ids = new Set<number>();

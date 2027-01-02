@@ -3,7 +3,7 @@ import { birthGas } from '../../../makers/cosmos/galaxy/physics/birth-gas';
 import { alphaFePrior, composition, ELEMENTS, MASS } from '../../../makers/cosmos/galaxy/physics/abundances';
 import meta from '../../../makers/cosmos/galaxy/physics/data/light/element-emissivity.json';
 import { oh12 } from '../../../makers/cosmos/galaxy/physics/gas/light/metallicity';
-import { PHASE_NH } from '../../../makers/cosmos/galaxy/physics/nebular/fields';
+import { PHASE_NH } from '../../../makers/cosmos/galaxy/physics/nebular/regions/fields';
 import { elementWeights } from '../../../makers/cosmos/galaxy/physics/spectrum/element-emissivity';
 import { entries, log, missing, share } from '../../field.ts';
 import type { FieldSite } from '../site';

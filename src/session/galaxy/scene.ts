@@ -1,4 +1,3 @@
-import { TODAY, TODAY_COSMIC_GYR } from '../../universe/time/now';
 import { defaultCosmology } from '../../core/physics/cosmology';
 import { broken } from '../../core/result';
 import { catalogueAddress } from '../../universe/catalogue/address';
@@ -16,11 +15,10 @@ export function tiered(p: ProceduralGalaxyParams, tier: ProceduralGalaxyParams['
   q.qualityTier = tier; q.nStellar = b.nStellarMacro; q.nDustEmit = q.dust > 0.01 ? b.nDustMacro : 0;
   return q;
 }
-export const galaxyScene = (g: Galaxy, seed: number, tier: ProceduralGalaxyParams['qualityTier'] = 'desktop_96k', eta = TODAY.eta) => {
+export const galaxyScene = (g: Galaxy, seed: number, tier: ProceduralGalaxyParams['qualityTier'] = 'desktop_96k', eta?: number, law = defaultCosmology()) => {
   const params = tiered(drawnParams(g, undefined, seed), tier);
-  if (eta !== TODAY.eta) {
-    const cosmos = defaultCosmology();
-    params.stellarTimeMyr = (cosmos.ageGyr(cosmos.redshiftAtEtaMpc(eta)) - TODAY_COSMIC_GYR) * 1000;
+  if (eta !== undefined && eta !== law.etaNowMpc) {
+    params.stellarTimeMyr = (law.ageGyr(law.redshiftAtEtaMpc(eta)) - law.ageGyr(0)) * 1000;
     params.catalogueClock = true;
   }
   return params;

@@ -19,8 +19,13 @@ fn co_quiet(n: vec3f, px: f32, bz: f32) -> vec3f {
   let s = co.seed; let e = normalize(cross(select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), abs(n.z) < 0.9), n)); let f = cross(n, e); let h = 0.012; let a = co_large(n); let ax = (co_large(normalize(n + e * h)) - a) / h; let ay = (co_large(normalize(n + f * h)) - a) / h; let near = abs(a) / (sqrt(ax * ax + ay * ay) + 0.8);
   let ragged = 1.0 + 0.45 * sn_noise(n * 9.0, s + 311u) + 0.3 * sn_noise(n * 26.0, s + 312u); let chan = exp(-min(sn_sq(near / (0.030 * max(ragged, 0.35))), 80.0)) * sn_smooth(-0.5, 0.7, sn_noise(n * 3.1, s + 313u)); let along = sn_noise(n * 5.2, s + 314u) + 0.35 * sn_noise(n * 31.0, s + 315u);
   let wf = max(0.0062 * (1.0 + 0.5 * sn_noise(n * 40.0, s + 316u) + 0.35 * sn_noise(n * 90.0, s + 317u)), 0.5 * px); let fil = exp(-min(sn_sq((near + 0.0025 * sn_noise(n * 60.0, s + 318u)) / wf), 80.0)) * sn_smooth(0.05, 0.6, along) * sn_smooth(1.4, 0.7, abs(bz) / 90.0);
-  let t = normalize(e * ax + f * ay); let q = n + sn_noise3(n * 7.0, s + 321u) * 0.035; let big = 0.62 * sn_noise(n * 2.3 + vec3f(5.0, 0.0, 0.0), s + 322u) + 0.42 * sn_noise(n * 5.1, s + 323u); let m1 = co_wisp(q, t, 15.0, s + 324u, 0.42); var m2 = 0.0; var m3 = 0.0; if (px < 0.012) { m2 = co_wisp(q, t, 42.0, s + 325u, 0.40); } if (px < 0.005) { m3 = co_wisp(q, t, 105.0, s + 326u, 0.38); }
-  let rough = sn_smooth(-0.8, 1.2, sn_noise(n * 4.1, s + 327u)); var l = exp(0.60 * big + (0.15 + 0.30 * rough) * m1 + (0.08 + 0.26 * rough) * m2 + (0.04 + 0.20 * rough) * m3 - 0.22);
+  let t = normalize(e * ax + f * ay); let q = n + sn_noise3(n * 7.0, s + 321u) * 0.035; let big = 0.62 * sn_noise(n * 2.3 + vec3f(5.0, 0.0, 0.0), s + 322u) + 0.42 * sn_noise(n * 5.1, s + 323u); let m1 = co_wisp(q, t, 15.0, s + 324u, 0.42); var m2 = 0.0; var m3 = 0.0; var m4 = 0.0; var m5 = 0.0;
+  if (px < 0.012) { m2 = co_wisp(q, t, 42.0, s + 325u, 0.40); }
+  if (px < 0.005) { m3 = co_wisp(q, t, 105.0, s + 326u, 0.38); }
+  if (px < 0.0024) { m4 = co_wisp(q, t, 240.0, s + 328u, 0.36) * sn_smooth(0.0024, 0.0010, px); }
+  if (px < 0.0011) { m5 = co_wisp(q, t, 520.0, s + 329u, 0.34) * sn_smooth(0.0011, 0.00045, px); }
+  let sp = n * (1.0 / max(co.super_, 0.01)); let sq = sp + sn_noise3(sp * 1.3, s + 346u) * 0.22 + sn_noise3(sp * 4.1, s + 347u) * 0.07; let sc = sn_cells(sq * 0.8, s + 348u, co.t / 30.0); let net = exp(-sn_sq(max(sc.e, 0.0) / 0.16)) * clamp(0.55 + 0.55 * sn_noise(sp * 3.0, s + 349u), 0.0, 1.0);
+  let rough = sn_smooth(-0.8, 1.2, sn_noise(n * 4.1, s + 327u)); var l = exp(0.58 * big + (0.15 + 0.30 * rough) * m1 + (0.08 + 0.26 * rough) * m2 + (0.05 + 0.22 * rough) * m3 + (0.04 + 0.18 * rough) * m4 + (0.03 + 0.15 * rough) * m5 - 0.22) * (1.0 + 0.65 * net);
   let u = n * (co.mm / 60.0); let c0 = vec3i(floor(u)); var bp = 0.0;
   for (var m = 0; m < 27; m++) {
     let at = c0 + vec3i(m / 9, (m / 3) % 3, m % 3) - 1; let tt = co.t / 8.0 + sn_01(sn_hash(at.x, at.y, at.z, s + 331u)); let hh = sn_hash(at.x, at.y, at.z, s + 332u + u32(i32(floor(tt))) * 31u); if (sn_01(hh) > 0.20) { continue; } let h2 = (hh * 0x9e3779b1u) ^ (hh >> 13u);
@@ -30,15 +35,66 @@ fn co_quiet(n: vec3f, px: f32, bz: f32) -> vec3f {
   let pole = sn_smooth(0.86, 0.94, abs(n.z) + 0.035 * sn_noise(n * 6.0, s + 341u) + 0.012 * sn_noise(n * 24.0, s + 342u)); let gap = sn_smooth(0.42, 0.98, 0.62 * sn_noise(n * 1.55 + vec3f(0.0, 3.0, 0.0), s + 343u) + 0.17 * sn_noise(n * 7.0, s + 344u) + 0.08 * sn_noise(n * 24.0, s + 345u)) * sn_smooth(50.0, 20.0, abs(bz)); let hole = max(pole, gap);
   l *= 1.0 - 0.50 * chan; l = mix(l, 0.12 + 0.24 * l, hole) + bp * 0.75; return vec3f(l, fil, hole);
 }
+// source: Del Zanna et al., ApJ 909, 38 (2021) CHIANTI v10; Boerner et al., Sol. Phys. 275, 41 (2012)
+fn co_chianti(log10T: f32) -> array<f32, 5> {
+  let center = array<f32, 5>(4.85, 5.88, 6.17, 6.28, 6.90);
+  let width = array<f32, 5>(0.20, 0.13, 0.13, 0.12, 0.15);
+  let peak = array<f32, 5>(2.2, 3.0, 1.0, 0.6, 0.055);
+  var resp = array<f32, 5>(0.0, 0.0, 0.0, 0.0, 0.0);
+  for (var i = 0u; i < 5u; i++) {
+    let x = (log10T - center[i]) / width[i];
+    resp[i] = peak[i] * exp(-min(0.5 * x * x, 60.0));
+  }
+  return resp;
+}
+fn co_chapman(p: f32, half: f32, on: bool, hEm: f32) -> f32 {
+  let h = max(hEm, 1e-4);
+  if (!on) { return sqrt(6.2831853 * p * h) * exp(-min((p - 1.0) / h, 80.0)); }
+  let x = half / sqrt(2.0 * h);
+  let erfcx = select(0.56418958 / (x + 0.5 / (x + 1.0 / (x + 1.5 / x))), exp(x * x) * (1.0 - erf(x)), x < 3.5);
+  return sqrt(1.5707963 * h) * erfcx;
+}
 fn co_look(b: Ball, d: vec3f, m: vec3f, sin_t: f32, cos_t: f32, pixel: f32, id: vec2u) -> vec4f {
   co_load(); let away = b.dist / b.radius; let way = co_own(d); let off = co_own(cross(b.dir, m) * cos_t - b.dir * (sin_t * sin_t)) * away; let p = length(off); let on = p < 1.0 && cos_t > 0.0; if (p > 2.6) { return vec4f(0.0); }
   let half = sqrt(max(1.0 - p * p, 0.0)); let n = normalize(off - way * half); let px = pixel * max(away * cos_t - half, 0.0);
-  let rays = exp(0.55 * sn_noise(n * 8.0, co.seed + 351u) + 0.40 * sn_noise(n * 23.0, co.seed + 352u) + 0.3 * sn_noise(n * 61.0, co.seed + 353u) - 0.25); let thin = 0.052; let column = select(sqrt(6.2831853 * p * thin) * exp(-(p - 1.0) / thin), thin / max(half, sqrt(0.6366 * thin)), on);
-  var gas = array<f32, 5>(0.0, 0.0080, 0.0040, 0.0020, 0.0); for (var i = 0u; i < 5u; i++) { gas[i] *= column * rays * mix(1.0, 0.5, sn_smooth(0.8, 0.95, abs(n.z))); }
+  let rays = exp(0.55 * sn_noise(n * 8.0, co.seed + 351u) + 0.40 * sn_noise(n * 23.0, co.seed + 352u) + 0.3 * sn_noise(n * 61.0, co.seed + 353u) - 0.30);
+  let hScale = clamp(695.7 / max(co.mm, 50.0), 0.1, 4.0);
+  let hCool = 0.0338 * 0.90 * hScale; let hWarm = 0.0338 * 1.55 * hScale;
+  let cCool = co_chapman(p, half, on, hCool); let cWarm = co_chapman(p, half, on, hWarm);
+  let gCool = co_chianti(log(9.0e5) * 0.4342945);
+  let poleOpen = sn_smooth(0.80, 0.95, abs(n.z));
+  var bz = 0.0; var q = vec3f(1.0, 0.0, poleOpen);
+  if (on) { bz = co_field(n); q = co_quiet(n, px, bz); }
+  let hole = max(q.z, poleOpen);
+  let tCor = mix(1.55e6, 0.95e6, hole);
+  let gCor = co_chianti(log(tCor) * 0.4342945);
+  let chDens2 = 1.0 - 0.78 * hole;
+  let bgScale = select(1.0, 0.35, on) * rays * chDens2;
+  var gas = array<f32, 5>(0.0, 0.0, 0.0, 0.0, 0.0);
+  for (var i = 0u; i < 5u; i++) { gas[i] = (0.0014 * gCool[i] * cCool + 0.0015 * gCor[i] * cWarm) * bgScale; }
   if (on) {
-    let bz = co_field(n); let q = co_quiet(n, px, bz); let mu = max(half, 0.12); let lim = 1.0 / (mu + 0.15); let g = 0.55 * q.x; let absorb = 1.0 - 0.72 * q.y * (1.0 - q.z); let keep = mix(1.0, absorb, 0.6); for (var i = 0u; i < 5u; i++) { gas[i] *= keep; }
-    let plage = sn_smooth(25.0, 300.0, abs(bz)) * sn_smooth(2400.0, 1200.0, abs(bz)); let moss = sn_smooth(-0.5, 1.1, sn_noise(n * (co.mm / 1.6), co.seed + 79u));
-    gas[0] += (0.020 * g + 0.07 * plage) * (0.5 + 0.3 * lim); gas[1] += (0.0062 * g * absorb + 0.010 * plage * moss) * (0.55 + 0.16 * lim); gas[2] += (0.0024 * g + 0.006 * plage * moss) * lim * 0.6; gas[3] += (0.0013 * g + 0.003 * plage * moss) * lim * 0.6;
+    // source: Anzer & Heinzel, ApJ 622, 714 (2005) H I / He I EUV continuum photoionization sigma ~ lambda^2.8
+    let sigmaRel = array<f32, 5>(4.9, 1.0, 1.4, 1.8, 0.19);
+    let tau171 = 1.35 * q.y * (1.0 - hole);
+    for (var i = 0u; i < 5u; i++) { gas[i] *= exp(-min(tau171 * sigmaRel[i], 20.0)); }
+    let plage = sn_smooth(25.0, 300.0, abs(bz)) * sn_smooth(2400.0, 1200.0, abs(bz));
+    let mossCell = sn_fbm(n * (co.mm / 3.2), co.seed + 79u, 3u, 0.65);
+    let mossFine = sn_noise(n * (co.mm / max(1.4, 2.5 * px * co.mm)), co.seed + 80u);
+    let moss = sn_smooth(-0.35, 1.0, mossCell) * (0.45 + 0.85 * sn_smooth(-0.4, 0.9, mossFine));
+    let hTr = 0.006 * hScale; let cTr = co_chapman(p, half, true, hTr);
+    let cMoss = co_chapman(p, half, true, 0.0338 * 0.80 * hScale);
+    let cAr = co_chapman(p, half, true, 0.0338 * 1.95 * hScale);
+    let gTr = co_chianti(log(7.5e4) * 0.4342945);
+    let gMoss = co_chianti(log(8.0e5) * 0.4342945);
+    let gAr = co_chianti(log(1.95e6) * 0.4342945);
+    let trThick = 1.0 - exp(-min(1.5 * cTr / hTr, 20.0));
+    let emTr = (0.0055 * q.x + 0.038 * plage) * trThick;
+    let emMoss = (0.040 * q.x + 0.18 * plage * moss) * cMoss;
+    let emAr = (0.022 * q.x * chDens2 + 0.16 * plage * moss) * cAr;
+    for (var i = 0u; i < 5u; i++) {
+      let atten = exp(-min(0.65 * tau171 * sigmaRel[i], 20.0));
+      gas[i] += emTr * gTr[i] + emMoss * gMoss[i] * atten + emAr * gAr[i];
+    }
   }
   var light = vec3f(0.0); for (var i = 0u; i < 5u; i++) { light += co_row(5u + i).rgb * gas[i]; }
   return vec4f((light + co_threads(id)) * co.unit, f32(on));
@@ -73,22 +129,44 @@ fn co_front_mean(e: u32, A: CoFront, B: CoFront, r: f32) -> f32 {
   var o = lum * co_slab(A.f, B.f, 1.0, 0.016) + 0.60 * exp(0.9 * sn_noise(w * 3.1, s + 12u) - 0.4) * co_slab(A.f, B.f, 1.0 + g1, 0.012) + 0.30 * exp(0.9 * sn_noise(w * 2.6, s + 13u) - 0.4) * co_slab(A.f, B.f, 1.0 + g2, 0.022) + 0.16 * lum * co_slab(A.f, B.f, 0.95, 0.075);
   o += 0.10 * sn_smooth(1.012, 0.985, sm) * sn_smooth(0.97, 1.02, fm) * (1.0 + 1.4 * sn_smooth(0.86, 1.0, sm)); return o * ahead * co_row(e + 2u).y / (r * r);
 }
+// source: Billings, A Guide to the Solar Corona (1966) p. 150; van de Hulst, BAN 11, 135 (1950)
+fn co_thomson(r: f32, cs: f32, limbU: f32) -> f32 {
+  let s = min(1.0 / max(r, 1.0001), 0.9999);
+  let s2 = s * s; let c = sqrt(max(1.0 - s2, 0.0)); let c2 = 1.0 - s2;
+  let lnTerm = 0.5 * log((1.0 + s) / max(1.0 - s, 1e-7));
+  let A = c * s2;
+  let B = select(0.66666667 * s2 - 0.26666667 * s2 * s2, -0.125 * (1.0 - 3.0 * s2 - (c2 / s) * (1.0 + 3.0 * s2) * lnTerm), s > 0.06);
+  let C = 1.33333333 - c - 0.33333333 * c * c2;
+  let D = select(0.66666667 * s2, 0.125 * (5.0 + s2 - (c2 / s) * (5.0 - s2) * lnTerm), s > 0.06);
+  let sin2Chi = max(1.0 - cs * cs, 0.0);
+  let k = ((1.0 - limbU) * C + limbU * D) - 0.5 * sin2Chi * ((1.0 - limbU) * A + limbU * B);
+  return 0.375 * 6.6524587e-17 * max(k, 0.0);
+}
 fn co_white(b: Ball, d: vec3f, m: vec3f, sin_t: f32, cos_t: f32, id: vec2u) -> vec4f {
   co_load(); let mask = co_row(10u); let away = b.dist / b.radius; let way = co_own(d); let off = co_own(cross(b.dir, m) * cos_t - b.dir * (sin_t * sin_t)) * away; let p = length(off); let on = p < 1.0 && cos_t > 0.0;
   if (on && mask.y <= 0.0) { return vec4f(0.0, 0.0, 0.0, -1.0); } let shown = select(1.0, sn_smooth(mask.x, mask.y, p), mask.y > 0.0); if (shown <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
   let R = 14.0; let mid = away * cos_t; if (p >= R) { return vec4f(0.0, 0.0, 0.0, 1.0 - shown); } let half = sqrt(R * R - p * p); let h = max(p, 0.6); let t0 = max(-half, -mid); let t1 = select(half, -sqrt(max(1.0 - p * p, 0.0)), on); if (t1 <= t0) { return vec4f(0.0, 0.0, 0.0, 1.0 - shown); }
   let u0 = asinh(t0 / h); let u1 = asinh(t1 / h); let steps = 110u; let jitter = sn_01(sn_hash(i32(id.x), i32(id.y), 3, 17u)); let fronts = u32(mask.z); var sum = 0.0; var old = array<CoFront, 2>(); var last = 0.0;
+  let limbU = clamp(b.albedo, 0.0, 0.95);
   for (var i = 0u; i < steps; i++) {
-    let u = mix(u0, u1, (f32(i) + jitter) / f32(steps)); let t = h * sinh(u); let ds = h * cosh(u) * (u1 - u0) / f32(steps); let p0 = off + way * t; var at = p0; let r = max(length(p0), 1.001); let cs = dot(p0, way) / r; let bm = sqrt(max(1.0 - 1.0 / (r * r), 0.0));
-    let sent = 6.652e-17 * 0.5 * (1.0 - bm) * ((1.0 - bm) + bm * 0.75 * (1.0 + cs * cs)) * ds * co.mm; var left = 1.0; var thrown = 0.0;
+    let u = mix(u0, u1, (f32(i) + jitter) / f32(steps)); let t = h * sinh(u); let ds = h * cosh(u) * (u1 - u0) / f32(steps); let p0 = off + way * t; var at = p0; let r = max(length(p0), 1.001); let cs = dot(p0, way) / r;
+    let sent = co_thomson(r, cs, limbU) * ds * co.mm; var left = 1.0; var thrown = 0.0;
     for (var j = 0u; j < fronts; j++) {
       let A = co_front(11u + 3u * j, p0); if (i > 0u) { thrown += co_front_mean(11u + 3u * j, old[j], A, r) * (t - last) / ds; } old[j] = A; left *= mix(0.13, 1.0, sn_smooth(0.93, 1.03, A.f));
       if (A.f > 0.9 && A.f < 2.2) { let k = co_row(11u + 3u * j).xyz; at -= (p0 - k * dot(p0, k)) * (0.24 * exp(-max(A.f - 1.0, 0.0) / 0.28) * sn_smooth(1.2, 2.5, r)); }
     }
     last = t; let rn = max(length(at), 1.001); let n = at / rn; let line = co_follow(n, min(rn, CO_RSS * 0.985));
-    let belt = exp(-min(sn_sq(co_edge(n) / (0.10 + 0.26 * sn_smooth(2.6, 1.2, rn))), 80.0)); let fine = co_strands(line.xyz); var w = 0.20 * exp(0.8 * fine - 0.1) + (0.45 + 1.3 * sn_smooth(0.4, 1.6, line.w)) * sn_smooth(4.4, 1.5, line.w) * exp(0.8 * fine);
-    if (belt > 1e-3 && rn > 1.2) { w += 2.3 * belt * co_streamer(n) * sn_smooth(1.2, 2.5, rn); }
-    sum += ((2.99e8 * pow(r, -16.0) + 1.55e8 * pow(r, -6.0) + 0.036e8 * pow(r, -1.5)) * w * left + thrown) * sent;
+    // source: Saito, Poland & Munro, Solar Phys. 55, 121 (1977); Gibson et al., JGR 104, 9691 (1999)
+    let r214 = pow(r, -2.14); let r613 = pow(r, -6.13); let r16 = pow(r, -16.0);
+    let nOpen = 0.50e6 * r214 + 0.35e8 * r613 + 0.60e8 * r16;
+    let nClosed = 1.36e6 * r214 + 1.68e8 * r613 + 2.99e8 * r16;
+    let nSheet = 4.2e6 * r214 + 1.1e8 * r613;
+    let closed = sn_smooth(4.4, 1.5, line.w);
+    let tube = exp(0.65 * co_strands(line.xyz) - 0.21);
+    let belt = exp(-min(sn_sq(co_edge(n) / (0.10 + 0.26 * sn_smooth(2.6, 1.2, rn))), 80.0)) * sn_smooth(1.2, 2.5, rn);
+    var ne = mix(nOpen, nClosed * (0.65 + 0.70 * sn_smooth(0.4, 1.6, line.w)), closed) * tube;
+    if (belt > 1e-3) { ne += nSheet * belt * co_streamer(n); }
+    sum += (ne * left + thrown) * sent;
   }
   return vec4f(co_row(5u).rgb * ((sum + co_threads(id).x) * shown), 1.0 - shown);
 }

@@ -1,17 +1,25 @@
 import type { SettlementCostReport } from '../../run/level/cost';
 import type { Frame, Vec3 } from '../../../core/physics/frames/coordinates';
 import type { WorldCivilisation, WorldRegionPatch } from '../../../makers/built/settlements/world';
-import type { Cell, WorldLevel } from '../level/world';
+import type { Cell, Eye, WorldLevel } from '../level/world';
 import type { SettlementSite } from '../../../makers/built/settlements/siting/sites';
+import type { CivilisationSnapshot } from '../../../makers/built/settlements/people';
 import { type TownPlan, type TownBlockSummary, type TownPlot, buildTownAt } from '../../../makers/built/settlements/town';
 import { eyeInBodyFrame, distanceToPointM, routeColour, plotColour } from './region';
-import { makeBodyTangentFrame, drawSiteMark, SETTLEMENT_COLOURS, drawPolyline3, localPointToBody3, drawFlatRing, drawExtrudedBox } from './draw';
-import { Shape } from '../debug-picture/scene';
+import { makeBodyTangentFrame, drawSiteMark, SETTLEMENT_COLOURS, drawPolyline3, localPointToBody3, drawFlatRing, drawExtrudedBox, type BodyTangentFrame } from './draw';
+import { drawLandUse } from './land';
+import { Shape, type FlatScene } from '../debug-picture/scene';
+import { plotExtent, PLOT_BUILDING } from './building';
+import { CROSSINGS } from './routes/crossing';
+import type { Answer, Face, Faces } from '../../../universe/address/faces';
 
 export interface SettlementLevelContext {
   readonly bodyFrame: Frame;
   readonly world: WorldCivilisation;
   readonly showDebugOverlay?: boolean;
+  readonly showLand?: () => boolean;
+  readonly routed?: (region: WorldRegionPatch, request?: boolean) => WorldRegionPatch | undefined;
+  readonly ground?: Answer<Faces['ground'] extends Face<infer Reading> ? Reading : never>;
 }
 
 export interface PeopleWorldCell extends Cell {
@@ -54,20 +62,22 @@ const BYTES_PER_MARK = 12 * 4;
 
 export interface SettlementWorldLevels {
   readonly levels: {
-    readonly 'people-world': WorldLevel<PeopleWorldCell>;
-    readonly 'people-region': WorldLevel<PeopleRegionCell, PeopleWorldCell>;
-    readonly 'people-town': WorldLevel<PeopleTownCell, PeopleRegionCell>;
-    readonly 'people-block': WorldLevel<PeopleBlockCell, PeopleTownCell>;
-    readonly 'people-building': WorldLevel<PeopleBuildingCell, PeopleBlockCell>;
+    readonly 'settlements/world': WorldLevel<PeopleWorldCell>;
+    readonly 'settlements/land': WorldLevel<PeopleRegionCell, PeopleRegionCell>;
+    readonly 'settlements/region': WorldLevel<PeopleRegionCell, PeopleWorldCell>;
+    readonly 'settlements/town': WorldLevel<PeopleTownCell, PeopleRegionCell>;
+    readonly 'settlements/block': WorldLevel<PeopleBlockCell, PeopleTownCell>;
+    readonly 'settlements/building': WorldLevel<PeopleBuildingCell, PeopleBlockCell>;
   };
   costReport(): SettlementCostReport;
   resetCost(): void;
 }
 
 export function makeSettlementLevels(
-  contexts: readonly SettlementLevelContext[],
+  contexts: readonly SettlementLevelContext[] | ((parent: Cell, eye: Eye) => readonly SettlementLevelContext[]),
+  detailed = false,
 ): SettlementWorldLevels {
-  const townCache = new Map<string, TownPlan>();
+  const townCache = new WeakMap<WorldCivilisation, WeakMap<SettlementSite, TownPlan>>();
   const itemsByLevel: Record<string, number> = {};
   let patchesEmitted = 0;
   let linesEmitted = 0;
@@ -77,19 +87,31 @@ export function makeSettlementLevels(
     itemsByLevel[level] = (itemsByLevel[level] ?? 0) + 1;
   };
 
-  const getTown = (context: SettlementLevelContext, region: WorldRegionPatch, site: SettlementSite): TownPlan => {
-    const key = `${site.address}@${context.world.snapshot.moment.toString()}`;
-    let plan = townCache.get(key);
+  const drawRuins = (scene: FlatScene, tangent: BodyTangentFrame, region: WorldRegionPatch) => {
+    for (const ruin of region.settlements.ruins) {
+      drawSiteMark(scene, tangent, ruin.centre, ruin.elevationM, SETTLEMENT_COLOURS.ruinMark, 4, ruin.radiusM * 2, Shape.cross);
+      marksEmitted++;
+    }
+  };
+
+  const getTown = (context: SettlementLevelContext, region: WorldRegionPatch, site: SettlementSite, occupied: CivilisationSnapshot): TownPlan => {
+    let towns = townCache.get(context.world);
+    if (!towns) {
+      towns = new WeakMap<SettlementSite, TownPlan>();
+      townCache.set(context.world, towns);
+    }
+    let plan = towns.get(site);
     if (!plan) {
-      plan = buildTownAt(site, region.grid, context.world.record, context.world.snapshot, context.world.snapshot.moment);
-      townCache.set(key, plan);
+      plan = buildTownAt(site, region.grid, context.world.record, occupied, context.world.snapshot.moment);
+      towns.set(site, plan);
     }
     return plan;
   };
 
   const worldLevel: WorldLevel<PeopleWorldCell> = {
-    here() {
-      return contexts.map(context => ({
+    here(parent, eye) {
+      const ready = typeof contexts === 'function' ? contexts(parent, eye) : contexts;
+      return ready.map(context => ({
         address: `${context.world.causes.bodyAddress}/people`,
         kind: 'world' as const,
         context,
@@ -106,13 +128,12 @@ export function makeSettlementLevels(
         errorM: Math.max(radiusM * 0.08, 12000),
       };
     },
-    children: ({ context }) => (context.world.regions.length > 0 ? ['people-region'] : []),
+    children: ({ context }) => (context.world.regions.length > 0 ? ['settlements/region'] : []),
     flat({ context }, _, scene) {
-      countItem('people-world');
+      countItem('settlements/world');
       const frameIndex = scene.space(context.bodyFrame);
-      const radiusM = context.world.causes.radiusM;
       for (const region of context.world.regions) {
-        const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, radiusM);
+        const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes);
         for (const site of region.settlements.sites) {
           drawSiteMark(
             scene,
@@ -126,6 +147,7 @@ export function makeSettlementLevels(
           );
           marksEmitted++;
         }
+        drawRuins(scene, tangent, region);
         if (region.nightLightPowerW > 1e5) {
           drawSiteMark(scene, tangent, [0, 0], 10, SETTLEMENT_COLOURS.nightLight, 5, region.grid.halfExtentM, Shape.diamond);
           marksEmitted++;
@@ -153,12 +175,20 @@ export function makeSettlementLevels(
         errorM: Math.max(800, region.grid.halfExtentM * 0.14),
       };
     },
-    children: ({ region }) => (region.settlements.sites.length > 0 ? ['people-town'] : []),
+    children: ({ region }) => (region.settlements.sites.length || region.settlements.ruins.length ? ['settlements/town'] : []),
+    attached: ({ context, region }) => {
+      const routed = context.routed ? context.routed(region, false) : region;
+      return [
+        ...context.showLand?.() ? ['settlements/land'] : [],
+        ...context.ground && routed?.routes.works.some(work => work.kind === 'bridge') ? [CROSSINGS] : [],
+      ];
+    },
     flat({ context, region }, _, scene) {
-      countItem('people-region');
+      countItem('settlements/region');
+      const routed = context.routed ? context.routed(region, false) : region;
       const frameIndex = scene.space(context.bodyFrame);
-      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes.radiusM);
-      for (const route of region.routes.routes) {
+      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes);
+      for (const route of routed?.routes.routes ?? []) {
         linesEmitted += drawPolyline3(scene, tangent, route.points, route.elevationsM, routeColour(route.kind), 1.0);
       }
       for (const site of region.settlements.sites) {
@@ -174,27 +204,41 @@ export function makeSettlementLevels(
         );
         marksEmitted++;
       }
-      for (const ruin of region.settlements.ruins) {
-        drawSiteMark(scene, tangent, ruin.centre, ruin.elevationM, SETTLEMENT_COLOURS.ruinMark, 4, ruin.radiusM * 2, Shape.cross);
-        marksEmitted++;
-      }
+      drawRuins(scene, tangent, region);
+    },
+  };
+
+  const landLevel: WorldLevel<PeopleRegionCell, PeopleRegionCell> = {
+    here: region => [region],
+    size: (region, eye) => ({ ...regionLevel.size(region, eye), errorM: 0 }),
+    children: () => [],
+    flat({ context, region }, _, scene) {
+      countItem('settlements/land');
+      const tangent = makeBodyTangentFrame(scene.space(context.bodyFrame), region.centreDir, context.world.causes);
+      linesEmitted += drawLandUse(scene, tangent, region.grid, region.settlements);
     },
   };
 
   const townLevel: WorldLevel<PeopleTownCell, PeopleRegionCell> = {
-    here(parent) {
-      return parent.region.settlements.sites.map(site => ({
+    *here(parent) {
+      const { context } = parent;
+      const region = context.routed ? context.routed(parent.region) : parent.region;
+      if (!region) return;
+      const { sites, ruins, beforeAbandonment } = region.settlements;
+      const townAt = (site: SettlementSite, occupied: CivilisationSnapshot): PeopleTownCell => ({
         address: site.address,
-        kind: 'town' as const,
-        context: parent.context,
-        region: parent.region,
+        kind: 'town',
+        context,
+        region,
         site,
-        town: getTown(parent.context, parent.region, site),
-      }));
+        town: getTown(context, region, site, occupied),
+      });
+      for (const site of sites) yield townAt(site, context.world.snapshot);
+      if (beforeAbandonment) for (const ruin of ruins) yield townAt(ruin.formerSite, beforeAbandonment);
     },
     size({ context, region, site, town }, eye) {
       const eyePos = eyeInBodyFrame(eye, context.bodyFrame);
-      const tangent = makeBodyTangentFrame(0, region.centreDir, context.world.causes.radiusM);
+      const tangent = makeBodyTangentFrame(0, region.centreDir, context.world.causes);
       const pos = localPointToBody3(tangent, site.centre, site.elevationM);
       return {
         distanceM: distanceToPointM(eyePos, pos),
@@ -202,11 +246,11 @@ export function makeSettlementLevels(
         errorM: Math.max(36, town.radiusM * 0.15),
       };
     },
-    children: ({ town }) => (town.blocks.length > 0 ? ['people-block'] : []),
+    children: ({ town }) => (town.blocks.length > 0 ? ['settlements/block'] : []),
     flat({ context, region, town }, _, scene) {
-      countItem('people-town');
+      countItem('settlements/town');
       const frameIndex = scene.space(context.bodyFrame);
-      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes.radiusM);
+      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes);
       for (const street of town.streets) {
         linesEmitted += drawPolyline3(
           scene,
@@ -264,7 +308,7 @@ export function makeSettlementLevels(
     },
     size({ context, region, block }, eye) {
       const eyePos = eyeInBodyFrame(eye, context.bodyFrame);
-      const tangent = makeBodyTangentFrame(0, region.centreDir, context.world.causes.radiusM);
+      const tangent = makeBodyTangentFrame(0, region.centreDir, context.world.causes);
       const pos = localPointToBody3(tangent, block.centre, block.baseElevationM);
       const radiusM = Math.max(18, Math.sqrt(block.totalFootprintM2));
       return {
@@ -273,11 +317,11 @@ export function makeSettlementLevels(
         errorM: Math.max(6, radiusM * 0.2),
       };
     },
-    children: ({ block }) => (block.plotIds.length > 0 ? ['people-building'] : []),
+    children: ({ block }) => (block.plotIds.length > 0 ? ['settlements/building'] : []),
     flat({ context, region, block }, _, scene) {
-      countItem('people-block');
+      countItem('settlements/block');
       const frameIndex = scene.space(context.bodyFrame);
-      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes.radiusM);
+      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes);
       patchesEmitted += drawExtrudedBox(
         scene,
         tangent,
@@ -292,9 +336,7 @@ export function makeSettlementLevels(
 
   const buildingLevel: WorldLevel<PeopleBuildingCell, PeopleBlockCell> = {
     here(parent) {
-      const ids = new Set(parent.block.plotIds);
-      return parent.town.plots
-        .filter(plot => ids.has(plot.id))
+      return parent.town.plotsInBlock(parent.block.id)
         .map(plot => ({
           address: plot.building.id,
           kind: 'building' as const,
@@ -303,21 +345,12 @@ export function makeSettlementLevels(
           plot,
         }));
     },
-    size({ context, region, plot }, eye) {
-      const eyePos = eyeInBodyFrame(eye, context.bodyFrame);
-      const tangent = makeBodyTangentFrame(0, region.centreDir, context.world.causes.radiusM);
-      const pos = localPointToBody3(tangent, plot.centre, plot.elevationM);
-      return {
-        distanceM: distanceToPointM(eyePos, pos),
-        radiusM: Math.max(6, Math.sqrt(plot.areaM2) * 0.6),
-        errorM: 0,
-      };
-    },
-    children: () => [],
+    size: plotExtent,
+    children: () => detailed ? [PLOT_BUILDING] : [],
     flat({ context, region, plot }, _, scene) {
-      countItem('people-building');
+      countItem('settlements/building');
       const frameIndex = scene.space(context.bodyFrame);
-      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes.radiusM);
+      const tangent = makeBodyTangentFrame(frameIndex, region.centreDir, context.world.causes);
       patchesEmitted += drawExtrudedBox(
         scene,
         tangent,
@@ -345,11 +378,12 @@ export function makeSettlementLevels(
 
   return {
     levels: {
-      'people-world': worldLevel,
-      'people-region': regionLevel,
-      'people-town': townLevel,
-      'people-block': blockLevel,
-      'people-building': buildingLevel,
+      'settlements/world': worldLevel,
+      'settlements/region': regionLevel,
+      'settlements/land': landLevel,
+      'settlements/town': townLevel,
+      'settlements/block': blockLevel,
+      'settlements/building': buildingLevel,
     },
     costReport(): SettlementCostReport {
       const totalItems = Object.values(itemsByLevel).reduce((s, n) => s + n, 0);

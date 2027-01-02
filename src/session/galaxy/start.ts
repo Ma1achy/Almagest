@@ -12,7 +12,7 @@ export const STARTS = {
 export type Start = keyof typeof STARTS;
 export const startOf = (value: string | null): Start => value && Object.hasOwn(STARTS, value) ? value as Start : 'spiral';
 export type StartFault = PickFault | { kind: 'catalogue'; message: string; cause: unknown };
-export async function firstGalaxy(start: Start, now: Now, ask: (wish: Wish) => Promise<Result<Address, PickFault>>,
+export async function firstGalaxy(start: Start, now: Now, ask: (wish: Wish) => Promise<Result<Address, StartFault>>,
   stopped: () => boolean): Promise<Result<Address, StartFault>> {
   const chosen = STARTS[start];
   const wish: Wish = {
@@ -26,7 +26,7 @@ export async function firstGalaxy(start: Start, now: Now, ask: (wish: Wish) => P
     cause => ({ kind: 'catalogue', message: 'Could not find a starting galaxy', cause } as const));
   let answer = await request(wish);
   if (now !== TODAY) for (const lower of [9.5, 7.5]) {
-    if (!answer.ok || answer.value.ok || stopped()) break;
+    if (!answer.ok || answer.value.ok || answer.value.error.kind !== 'no match' || stopped()) break;
     answer = await request({ ...wish, logStars: [lower, wish.logStars?.[1] ?? 12.5] });
   }
   return answer.ok ? answer.value : answer;

@@ -17,6 +17,7 @@ export interface EmissionPart {
   readonly axis?: Vec3;
   readonly halfAngleRad?: number;
   readonly bipolar?: boolean;
+  readonly reflected?: true;
   readonly basis: Basis;
   readonly source: string;
 }
@@ -261,6 +262,11 @@ export function directionalIntensityWPerSr(
 // source: Lambert cosine law normalised over the emitting hemisphere.
 export const diffusePerSr = (cosine: number) => Math.max(0, cosine) / Math.PI;
 
+// source: The solid angle of a spherical cap, doubled for opposite jets.
+export function beamSolidAngleSr(cosEdge: number, bipolar: boolean): number {
+  return (bipolar ? 4 : 2) * Math.PI * Math.max(1e-9, 1 - cosEdge);
+}
+
 function partIntensityWPerSr(
   watts: number,
   direction: DirectionClass,
@@ -291,7 +297,7 @@ function partIntensityWPerSr(
       const c = dotVec(d, frame.beamAxis);
       const inside = frame.bipolarBeam ? Math.abs(c) >= cosEdge : c >= cosEdge;
       if (!inside) return 0;
-      const solidAngle = (frame.bipolarBeam ? 4 : 2) * Math.PI * Math.max(1e-9, 1 - cosEdge);
+      const solidAngle = beamSolidAngleSr(cosEdge, frame.bipolarBeam);
       return watts / solidAngle;
     }
     default:

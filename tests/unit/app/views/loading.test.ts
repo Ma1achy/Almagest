@@ -1,23 +1,29 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { visitControls } from '../../../../src/app/visit';
 import { answerFrame } from '../../../../src/session/frames';
-import { jobTimes } from '../../../../src/engine/run/jobs/crew';
+import { jobTimes } from '../../../../src/engine/run/jobs/measure';
 import type { BareSelection } from '../../../../src/session/selection';
+import type { BareSession } from '../../../../src/session';
 import type { BareRequest } from '../../../../src/engine/render/frame/choice';
+import { defaultCamera } from '../../../../src/engine/render/camera/flight/state';
+import { sessionFor, visitCanvas } from '../../engine/render/frame/session';
 
 const calls = vi.hoisted(() => ({
-  controls: vi.fn(() => ({ button: vi.fn(), steerLook: vi.fn() })),
+  controls: vi.fn((_session: BareSession, _canvas: HTMLCanvasElement, _query: URLSearchParams, _flight: unknown, _asked: unknown) => ({ button: vi.fn(() => ({ setAttribute: vi.fn() })), steerLook: vi.fn() })),
+  bar: { button: vi.fn(() => ({ setAttribute: vi.fn() })) },
   watch: vi.fn(() => vi.fn()),
   panel: vi.fn(() => vi.fn()),
 }));
+vi.mock('../../../../src/app/flight/bar', () => ({ visitBar: () => calls.bar }));
 vi.mock('../../../../src/app/views/controls.dev', () => ({ bareControls: calls.controls }));
 vi.mock('../../../../src/app/measure/frame/late.dev', () => ({ watchFrames: calls.watch }));
 vi.mock('../../../../src/app/views/picture.dev', () => ({ barePanel: calls.panel }));
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 it.each(['', 'numbers=0'])('opens the requested view once on entry and honours %s', async flags => {
-  const session = { markDirty: vi.fn() };
-  const visit = visitControls(session as never, {} as HTMLCanvasElement, new URLSearchParams('view=patches&' + flags), () => false, vi.fn());
+  const canvas = visitCanvas();
+  const session = sessionFor(1, defaultCamera(), undefined, canvas);
+  const visit = visitControls(session, canvas, new URLSearchParams('view=patches&' + flags), () => false, vi.fn());
   visit.frame(1);
   visit.drawn(true);
   await vi.dynamicImportSettled();
@@ -28,25 +34,28 @@ it.each(['', 'numbers=0'])('opens the requested view once on entry and honours %
   await visit.enter();
   await vi.dynamicImportSettled();
   expect(calls.controls).toHaveBeenCalledOnce();
-  expect(calls.controls).toHaveBeenCalledWith(session, {}, expect.any(URLSearchParams), expect.objectContaining({ value: expect.objectContaining({ view: 'patches' }) }));
+  const [received, element, query, flight, asked] = calls.controls.mock.calls[0]!;
+  expect(received).toBe(session);
+  expect(element).toBe(canvas);
+  expect(query.get('view')).toBe('patches');
+  expect(flight).toBe(calls.bar);
+  expect(asked).toMatchObject({ value: { view: 'patches' } });
   expect(calls.watch).toHaveBeenCalledOnce();
   expect(calls.panel).toHaveBeenCalledTimes(flags ? 0 : 1);
 });
 
 it('loads the worker overlay and timing log only when requested and forwards each span once', async () => {
-  const postMessage = vi.fn();
-  vi.stubGlobal('self', { postMessage });
   const selection = { answer: () => ({ result: {}, transfer: [] }) } as unknown as BareSelection;
   const request = { debug: {} } as BareRequest;
-  await answerFrame(selection, request, vi.fn());
+  const frames = [await answerFrame(selection, request, vi.fn())];
   expect(selection.overlay).toBeUndefined();
   expect(jobTimes.log).toBeUndefined();
   request.profile = request.debug.showAxesAndDustBox = true;
-  await answerFrame(selection, request, vi.fn());
+  frames.push(await answerFrame(selection, request, vi.fn()));
   expect(selection.overlay).toBeTypeOf('function');
   const span = { lane: 'maker', name: 'tiles', startMs: 1, ms: 2 };
   jobTimes.log!.note(span);
-  await answerFrame(selection, request, vi.fn());
-  await answerFrame(selection, request, vi.fn());
-  expect(postMessage.mock.calls.map(([frame]) => frame.spans)).toEqual([undefined, undefined, [span], undefined]);
+  frames.push(await answerFrame(selection, request, vi.fn()));
+  frames.push(await answerFrame(selection, request, vi.fn()));
+  expect(frames.map(({ result }) => result.spans)).toEqual([undefined, undefined, [span], undefined]);
 });

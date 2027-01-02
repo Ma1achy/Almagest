@@ -1,6 +1,7 @@
 import { bellDraw, draw } from '../../../../../core/random/chain';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
 import { risingRamp, smoothstep01 } from '../../../../../core/math/smooth';
+import { unevenOfBulge } from '../../../../../universe/census/galaxy';
 import type { GalaxyCausesRecord, GalaxyShapeRecord, NeighbourCause } from '../types';
 
 function clamp(value: number, low: number, high: number): number {
@@ -37,9 +38,11 @@ export function meetingDisturbance(causes: GalaxyCausesRecord): number {
   return Math.max(last, next);
 }
 
-// source: physics/gas/uneven.ts: 1 is the unevenness measured in disc galaxies; a spheroid has no disc to be uneven
-export function unevenStrengthFromBulge(bulgeShare: number): number {
-  return 1 - smoothstep01(0.72, 0.94, bulgeShare);
+// source: Hubble (1926) sequence, a disc without arms is a lenticular once its star formation has ended
+export function discKind(ended: boolean, { armCount, flocculence, barStrength }: Pick<GalaxyShapeRecord, 'armCount' | 'flocculence' | 'barStrength'>): GalaxyShapeRecord['kind'] {
+  if (armCount === 0) return ended ? 'lenticular' : 'irregular';
+  if (flocculence > 0.68 && barStrength === 0) return 'flocculent';
+  return barStrength > 0.2 ? 'barred-spiral' : 'spiral';
 }
 
 export function shapeFromCauses(
@@ -196,17 +199,13 @@ export function shapeFromCauses(
 
   const unevenStrength = options.unevenOverride !== undefined
     ? clamp(options.unevenOverride, 0, 3)
-    : unevenStrengthFromBulge(bulgeShare);
+    : unevenOfBulge(bulgeShare);
 
   const kind: GalaxyShapeRecord['kind'] =
     disturbed > 0.58 ? 'merger'
     : collisionalRingStrength > 0.35 || polarRingStrength > 0.35 ? 'ring'
     : isSpheroid ? 'elliptical'
-    : quenched > 0.55 ? 'lenticular'
-    : armCount === 0 ? 'irregular'
-    : flocculence > 0.68 && barStrength === 0 ? 'flocculent'
-    : barStrength > 0.2 ? 'barred-spiral'
-    : 'spiral';
+    : discKind(quenched > 0.55, { armCount, flocculence, barStrength });
 
   return {
     kind,

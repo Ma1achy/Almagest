@@ -1,4 +1,4 @@
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../types';
+import { STELLAR_POINT_FLOATS as stride, Word } from '../../types';
 import { f16BitsToF32 } from '../../presets/procedural/half';
 import { catalogueShare, measuredPowerKpc2, ownedByCatalogue, proceduralShare } from './solar-neighbourhood';
 

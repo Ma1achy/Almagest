@@ -64,3 +64,8 @@ tmp-scratch/
 src/engine/simulate/light/lens/metric/core/target/
 tools/measure/proof/*.tsv
 tools/measure/proof/*.svg
+.almagest-*.json
+
+# Built by cargo
+target/
+.almagest-*

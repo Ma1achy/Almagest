@@ -2,8 +2,9 @@ use crate::door::Fault;
 use crate::{air::NL, phase::NT};
 use std::cell::RefCell;
 
-const TABLES: [&str; 5] =
-    ["/earth.air", "/drop.ph", "/ice.ph", "/rain.ph", "/earth.air.40-8-8-4-false-1-0.7-0.6.tab2"];
+pub const KEPT: usize = 5;
+const TABLES: [&str; 6] =
+    ["/earth.air", "/drop.ph", "/ice.ph", "/rain.ph", "/earth.air.40-8-8-4-false-1-0.7-0.6.tab2", "/solved.kept"];
 
 thread_local! {
     static DATA: RefCell<[Option<Vec<f32>>; TABLES.len()]> = const { RefCell::new([const { None }; TABLES.len()]) };
@@ -12,7 +13,9 @@ thread_local! {
 fn dimensions(data: &[f32]) -> Result<usize, Fault> {
     let header: &[f32; 6] = data.first_chunk().ok_or(Fault::InvalidRecord)?;
     let [bands, heights, angles, scatter, absorb, levels] = header.map(|f| f.to_bits() as u64);
-    if bands != NL as u64 || angles != NT as u64 || heights < 2 || levels < 2 || scatter == 0 {
+    // source: sky-light inputs.py tiled each of four bands four times for planet-air.
+    if ![NL as u64, 16].contains(&bands) || angles != NT as u64 || heights < 2 || levels < 2
+        || !(1..=crate::field::KA as u64).contains(&scatter) {
         return Err(Fault::InvalidRecord);
     }
     let count = data.len() as u64;
@@ -36,6 +39,7 @@ pub fn install(kind: usize, data: Vec<f32>) -> Result<(), Fault> {
             0 => {
                 dimensions(&data)?;
                 tables[4] = None;
+                tables[KEPT] = None;
             }
             1..=3 => {
                 if data.len() != 4 * (NT + 1) {
@@ -53,6 +57,7 @@ pub fn install(kind: usize, data: Vec<f32>) -> Result<(), Fault> {
                     return Err(Fault::InvalidRecord);
                 }
             }
+            KEPT => {}
             _ => return Err(Fault::InvalidIndex),
         }
         tables[kind] = Some(data);
@@ -82,3 +87,6 @@ pub fn floats(name: &str) -> Vec<f32> {
     given(name)
         .expect("light_check requires air and drops, and tests for each optional phase before loading it")
 }
+
+#[path = "tables/request.rs"]
+mod request;

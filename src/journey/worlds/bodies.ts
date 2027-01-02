@@ -1,9 +1,10 @@
 import { gasScaleM, pressurePerDensityM2S2 } from '../../core/physics/matter/gas-scale';
-import { atan2 } from '../../core/math/det';
+import { atan2, log, pow } from '../../core/math/det';
 import type { Moment } from '../../universe/time/clock';
 import { bodyOf, gravity, luminosity, massOf, periodOf, type Body, type Orbit as Way, type StarSystem } from '../../universe/systems/record';
 import { gravityM3KgS2 as G } from '../../core/physics/orbits/period';
 import { equator, orbitAxes } from '../../universe/systems/orbits/orbit';
+import { figureOfBody } from '../../makers/cosmos/strange/of-body';
 import { System, type Air, type Orbit, type World } from './system';
 import { across, acos, clamp, cross, dot, TAU, type Vector3 } from '../../core/math/vec';
 
@@ -12,12 +13,12 @@ function elements(o: Way, [P, Q, N]: [Vector3, Vector3, Vector3], period: number
   const node = flat ? 0 : atan2(N[0], -N[1]), peri = flat ? atan2(up ? P[1] : -P[1], P[0]) : atan2(P[2], Q[2]);
   return { a: o.a, e: o.e, inc: acos(clamp(N[2], -1, 1)), node, peri, turn: o.phase, period };
 }
-const reach = (o: Way, m: number, M: number) => o.a * (1 - o.e) * Math.pow(m / M, .4);
+const reach = (o: Way, m: number, M: number) => o.a * (1 - o.e) * pow(m / M, .4);
 function airOf(b: Body): Air | undefined {
   const giant = b.make === 'giant' || b.make === 'neptune', pressure = giant ? 1e5 : b.air; if (b.kind === 'star' || !(pressure > 1)) return undefined;
   const molarKg = giant ? .0023 : b.make === 'sea' ? .029 : .044, temperatureK = Math.max(30, b.warmth);
   const scale = gasScaleM({ molarKg, temperatureK }, gravity(b)), density = pressure / pressurePerDensityM2S2(temperatureK, molarKg);
-  return { density, scale, top: scale * Math.max(1, Math.log(density / 1e-7)) };
+  return { density, scale, top: scale * Math.max(1, log(density / 1e-7)) };
 }
 export function worldsOf(s: StarSystem): World[] {
   const inPair = new Map(s.pairs.flatMap(p => p.members.map(m => [m, p] as const))), out: World[] = [];
@@ -40,13 +41,13 @@ export function worldsOf(s: StarSystem): World[] {
   for (const { id, primary, orbit, massKg } of new Set(twins.values())) out.push({ id, name: '', kind: 'middle', radius: 0, mu: G * massKg,
     pole: orbitAxes(s, primary.id, orbit)[2], ...place(primary.id, primary.about, primary.orbit) });
   for (const b of s.bodies) {
-    const [x, , pole] = equator(s, b), x0 = across(pole), from = atan2(dot(x, cross(pole, x0)), dot(x, x0)) / TAU, locked = b.locked && b.orbit, giant = b.make === 'giant' || b.make === 'neptune', air = airOf(b);
+    const [x, , pole] = equator(s, b), x0 = across(pole), from = atan2(dot(x, cross(pole, x0)), dot(x, x0)) / TAU, locked = b.locked && b.orbit, giant = b.make === 'giant' || b.make === 'neptune', air = airOf(b), figure = figureOfBody(s, b);
     out.push({ id: b.id, name: b.name, kind: b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : giant ? 'giant' : 'planet', ...place(b.id, twins.get(b.id)?.id ?? b.about, b.orbit), mu: G * b.mass, radius: b.radius, pole,
       day: locked ? periodOf(s, b.id) : b.day, dayTurn: from + (locked ? b.orbit!.phase + .5 : b.turn), ...(air ? { air } : {}), ...(b.kind === 'star' ? { light: luminosity(b) } : giant ? {} : { relief: 9000 }),
+      ...(figure ? { datum: figure } : {}),
       ...(b.ring ? { rings: [{ name: 'Ring', inner: b.ring.inner, outer: b.ring.outer, tau: b.ring.depth }] } : {}) });
   }
   return out;
 }
 export const systemOf = (s: StarSystem, start: Moment) => new System(worldsOf(s), start);
 export const rootOf = (sys: System) => [...sys.worlds.values()].find(w => w.parent === null)!.id;
-export const named = (s: StarSystem, id: string) => bodyOf(s, id)?.name ?? '';

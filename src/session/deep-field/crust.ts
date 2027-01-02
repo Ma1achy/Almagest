@@ -1,22 +1,32 @@
-import { across, add, cross, len, scale, sub, unit, type Vector3 } from '../../core/math/vec';
+import { isSmallBody } from '../../universe/systems/record';
+import { eastNorth } from '../../core/physics/frames/stand';
+import { add, len, scale, sub, unit, type Vector3 } from '../../core/math/vec';
+import { BoundedMap } from '../../core/memory/cache';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { InsideProfile } from '../../makers/cosmos/interiors/records';
+import type { WorldState } from '../../makers/cosmos/interiors/past/record';
 import { crustOf, plateNode, plateVelocityMmYr, VENT_ROW, type Crust as CrustGrid } from '../../makers/land/planet-sites/living/crust';
 import type { Crust, CrustPlace, PlateEdge } from '../../makers/land/planet-sites/living/gives';
 import { livingPlanet } from '../../makers/land/planet-sites/living/of-body';
+import { held } from '../../makers/land/planet-sites/living/ground/relief';
 import { geologySoon } from '../../makers/land/terrain/geology';
-import type { AnswerFault, Faces, Take } from '../../universe/address/faces';
-import type { PlaceKey } from '../../universe/address/place-key';
+import type { Answer, AnswerFault, Faces, PlaceAsked, Take } from '../../universe/address/faces';
+import { placeKey, placeParts, type PlaceKey } from '../../universe/address/place-key';
 import type { Body, StarSystem } from '../../universe/systems/record';
 import { YEAR_S } from '../../universe/time/clock';
 import { bodyAsked } from './body';
+import { atPlace } from '../../engine/run/fields/addressed';
+import { globeSoon } from './globe';
 
-export async function groundFromInterior(address: PlaceKey, system: StarSystem, body: Body, inside: InsideProfile): Promise<Result<CrustGrid, AnswerFault>> {
+async function groundFromInterior(address: PlaceKey, system: StarSystem, body: Body, inside: InsideProfile, dated?: WorldState): Promise<Result<CrustGrid, AnswerFault>> {
   if (inside.bodyClass !== 'rocky' && inside.bodyClass !== 'icy') {
     return failed({ kind: 'nothing-there', address, what: 'solid crust' });
   }
-  const planet = livingPlanet(system, body, inside);
+  if (isSmallBody(body)) return failed({ kind: 'nothing-there', address, what: 'a planetary crust on this small body' });
+  const planet = livingPlanet(system, body, inside, dated);
   if (!planet.tectonics) return failed({ kind: 'part-not-in-yet', what: 'interior-driven geology for this design' });
+  const crust = held(planet, inside.shape.meanRadiusM)?.crust;
+  if (crust) return succeeded(crust);
   const ready = await geologySoon();
   if (!ready.ok) return failed({ kind: 'not-loaded', face: 'crust', why: ready.error.message });
   return succeeded(crustOf(planet, inside.shape.meanRadiusM));
@@ -33,8 +43,7 @@ function crustSampler(crust: CrustGrid, radiusM: number): Crust {
     }
     const up = unit(direction, length);
     const center = plateNode(crust.n, up);
-    const east = across(up);
-    const north = cross(up, east);
+    const [east, north] = eastNorth(up);
     // source: two-point Gauss–Legendre quadrature for the mean over a square cell in the tangent plane.
     const offset = cellM / (2 * Math.sqrt(3) * radiusM);
     const probes = [-offset, offset].flatMap(x => [-offset, offset].map(y => unit(add(add(up, east, x), north, y))));
@@ -61,14 +70,50 @@ function crustSampler(crust: CrustGrid, radiusM: number): Crust {
 }
 
 export function crustFrom(take: Take): Faces['crust'] {
-  return { of: async asked => {
+  // source: globeOf keeps two world maps in makers/land/planet-sites/living/ground/relief.ts
+  const kept = new BoundedMap<string, Promise<Answer<Crust>>>(2);
+  function of(asked: PlaceAsked) {
+    const parts = placeParts(asked.address);
+    if (!parts.ok || !parts.value.star || !parts.value.body) {
+      return Promise.resolve(failed({ kind: 'nothing-there', address: asked.address, what: 'body with a crust' }));
+    }
+    const { galaxy, star, body, thing } = parts.value;
+    const address = placeKey({ galaxy, star, body, thing });
+    const key = `${address}@${asked.moment}`;
+    const pending = kept.getOrMake(key, () => open({ ...asked, address }).then(answer => {
+      if (!answer.ok && kept.peek(key) === pending) kept.delete(key);
+      return answer;
+    }));
+    return pending;
+  }
+  async function open(asked: PlaceAsked): Promise<Answer<Crust>> {
     const at = await bodyAsked(take, asked);
     if (!at.ok) return at;
-    const interior = await take('interior');
-    if (!interior.ok) return interior;
-    const inside = await interior.value.of(asked);
+    const { system, body } = at.value;
+    const dated = await atPlace(take, 'world-land', asked);
+    if (!dated.ok) return dated;
+    const { past, meanRadiusM, recipe: surface } = dated.value;
+    if (isSmallBody(body) || !past) {
+      const absent = failed({ kind: 'nothing-there', address: asked.address, what: 'a planetary crust on this small body' });
+      return succeeded({ surface, at: () => absent });
+    }
+    const planet = surface?.planet;
+    if (planet && !planet.tectonics) {
+      const absent = failed({ kind: 'part-not-in-yet', what: 'interior-driven geology for this design' });
+      return succeeded({ surface, at: () => absent });
+    }
+    if (surface?.land.planet && planet?.tectonics) {
+      const globe = await globeSoon(planet, surface.radiusM);
+      if (!globe.ok) return globe;
+      const grid = globe.value.crust;
+      if (!grid) return failed({ kind: 'part-not-in-yet', what: 'a plate grid for this surface' });
+      return succeeded({ ...crustSampler(grid, surface.radiusM), surface, grid });
+    }
+    const inside = await atPlace(take, 'interior', asked);
     if (!inside.ok) return inside;
-    const crust = await groundFromInterior(asked.address, at.value.system, at.value.body, inside.value);
-    return crust.ok ? succeeded(crustSampler(crust.value, inside.value.shape.meanRadiusM)) : crust;
-  } };
+    const crust = await groundFromInterior(asked.address, system, body, inside.value, past.now);
+    if (!crust.ok) return crust;
+    return succeeded({ ...crustSampler(crust.value, meanRadiusM), surface, grid: crust.value });
+  }
+  return { of };
 }

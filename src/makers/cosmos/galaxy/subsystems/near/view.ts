@@ -1,7 +1,7 @@
 import { risingRamp as smoothstep01 } from '../../../../../core/math/smooth';
 import { inReach, nearThreshold } from '../../scene/stellar/near-light';
 import { ownedByCatalogue, proceduralShare } from '../../scene/stellar/solar-neighbourhood';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../types';
+import { STELLAR_POINT_FLOATS as STRIDE, Word } from '../../types';
 import type { NearInput, NearView } from './stars';
 
 export function nearFraction(distanceKpc: number, limit: number, lum1e6LsunR: number) {

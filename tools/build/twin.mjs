@@ -6,8 +6,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { matterRecord } from './twin-matter.mjs';
 import { WgslParser } from '../../node_modules/wgsl_reflect/wgsl_reflect.module.js';
+import { resolveWgslImports } from '../../src/engine/render/gpu/wgsl-imports.mjs';
 
 import { scalarLaw } from './twin-scalar.mjs';
 import { rustNoise } from './twin-noise.mjs';
@@ -35,10 +35,44 @@ export const TWINS = {
     uses: { lattice_star: 'src/core/random/lattice.twin.ts' },
     wide: true,
   },
-  'src/core/random/lattice.twin.ts': { from: lattice, functions: ['lattice_xor', 'lattice_sum', 'lattice_finish', 'lattice_terrain', 'lattice_material', 'lattice_bark', 'lattice_star', 'lattice_weather', 'lattice_water', 'lattice_flight', 'lattice_page', 'lattice_skin', 'lattice_mix', 'lattice_debris', 'lattice_ring', 'lattice_gas'] },
+  'src/core/random/lattice.twin.ts': { from: lattice, functions: ['lattice_xor', 'lattice_sum', 'lattice_finish', 'lattice_terrain_word', 'lattice_terrain', 'lattice_material', 'lattice_bark', 'lattice_star', 'lattice_weather', 'lattice_water', 'lattice_flight', 'lattice_page', 'lattice_skin', 'lattice_mix', 'lattice_debris', 'lattice_ring', 'lattice_gas'] },
+  'src/makers/land/terrain/rock-look/solid.twin.ts': {
+    from: 'src/makers/land/terrain/rock-look/solid.wgsl', resolveImports: true,
+    functions: [
+      'rock_noise2', 'rock_noise3', 'rock_strat_height_m', 'rock_solid_eval',
+      'rock_solid_normal', 'rock_boulders_eval', 'rock_golombek_cover', 'rock_subpixel_stone_cover',
+      'rock_subpixel_roughness',
+    ],
+    uses: { lattice_terrain: 'src/core/random/lattice.twin.ts', lattice_weather: 'src/core/random/lattice.twin.ts' },
+  },
+  'src/makers/land/waters/shore/noise.twin.ts': {
+    from: 'src/engine/render/waters/surface/shore/noise.wgsl', resolveImports: true,
+    functions: ['shore_hash', 'shore_bit', 'shore_bell', 'shore_grad', 'shore_noise', 'shore_size', 'shore_late'],
+    uses: { lattice_weather: 'src/core/random/lattice.twin.ts' },
+  },
   'src/core/random/lattice.twin.rs': { from: lattice, functions: ['lattice_star', 'lattice_weather', 'lattice_water', 'lattice_skin', 'lattice_flight'], emit: rustWords },
+  'src/engine/simulate/surface/skin.twin.ts': { from: 'src/kinds/life/herb/skin.wgsl', functions: ['herb_even'], wide: true },
+  'src/engine/simulate/life/tree/spray.twin.ts': { from: 'src/kinds/life/tree/spray.wgsl', common: 'src/engine/render/shaders/flora.wgsl', functions: ['LIMB_SIDES', 'tree_limb_corner', 'tree_strewn', 'tree_spray_basis', 'tree_spray_vertex', 'tree_spray_corner'], wide: true },
   'src/core/physics/matter/hapke.twin.ts': {
     from: 'src/core/physics/matter/hapke.wgsl', functions: ['hapke', 'hapkeW', 'isotropicShare', 'slopesHide'], emit: scalarLaw,
+  },
+  'src/engine/run/level/share.twin.ts': {
+    from: 'src/engine/run/level/share.wgsl', functions: ['coarser_share'], emit: scalarLaw,
+  },
+  'src/engine/render/shaders/spread.twin.ts': {
+    from: 'src/engine/render/shaders/spread.wgsl', functions: ['spread_reach', 'spread_place', 'spread_halvings'],
+  },
+  'src/engine/render/crowds/passing.twin.ts': {
+    from: 'src/engine/render/crowds/passing.wgsl', functions: ['passing_most', 'passing_step', 'passing_within', 'passing_word'],
+  },
+  'src/engine/render/crowds/thin.twin.ts': {
+    from: 'src/engine/render/crowds/thin.wgsl', functions: ['thinned'], emit: scalarLaw,
+  },
+  'src/engine/render/camera/lens/eye/pigment.twin.ts': {
+    from: 'src/engine/render/camera/shaders/eye/pigment.wgsl', functions: ['cone_gone', 'rod_gone'], emit: scalarLaw,
+  },
+  'src/core/math/geometry/crowded.twin.ts': {
+    from: 'src/core/math/geometry/crowded.wgsl', functions: ['crowded_row'], emit: scalarLaw,
   },
   'src/core/physics/light/fresnel.twin.ts': {
     from: 'src/core/physics/light/fresnel.wgsl', functions: ['fresnel'], emit: scalarLaw,
@@ -53,7 +87,7 @@ export const TWINS = {
     from: 'src/core/math/integration/erf.wgsl', functions: ['erf', 'erfc'], emit: scalarLaw,
   },
   'src/makers/cosmos/galaxy/physics/remnant/front.twin.ts': {
-    from: 'src/kinds/cosmos/remnant/build.wgsl',
+    from: 'src/engine/render/volume/nebulae/shaders/sheet-build.wgsl',
     functions: ['rb_around', 'rb_blast', 'rb_steps_r', 'rb_layer', 'rb_density', 'rb_target', 'rb_weight', 'rb_blend', 'rb_column', 'rb_lines'],
     inputs: { rb_lines: 'RB_SPEEDS: u32, RB_DONES: u32, RB_SPEED: array<f32>, RB_DONE: array<f32>, RB_LINES: array<vec4f>' },
   },
@@ -67,11 +101,17 @@ export const TWINS = {
     from: 'src/engine/render/shaders/phase.wgsl',
     functions: ['INV_FOUR_PI', 'THREE_OVER_EIGHT_PI', 'phase_span', 'phase_hg', 'phase_hg3', 'phase_cs'],
   },
+  'src/makers/cosmos/galaxy/physics/stellar/bar.twin.ts': {
+    from: 'src/makers/cosmos/galaxy/physics/stellar/bar.wgsl', wide: true,
+    functions: ['BAR_N', 'BAR_C', 'BAR_Q', 'BAR_K', 'LENS_SHARE', 'LENS_LENGTH', 'LENS_C', 'BAR_THIN', 'lens_axis', 'bar_part', 'bar_shape'],
+  },
+  'src/engine/render/matter/feature.twin.ts': { from: 'src/engine/render/matter/feature.wgsl', functions: ['largest_feature'] },
+  'src/engine/render/volume/clouds/voxels.twin.ts': { from: 'src/engine/render/volume/clouds/voxels.wgsl', functions: ['vox_slot'] },
+  'src/engine/render/volume/clouds/puffs.twin.ts': { from: 'src/engine/render/volume/clouds/puffs.wgsl', functions: ['PUFF_ROUND', 'PUFF_SEEN', 'CLOCK_TURN_S', 'puff_radius', 'puff_thick', 'puff_shown'] },
   'src/core/physics/light/srgb.twin.ts': {
     from: 'src/engine/render/shaders/srgb.wgsl',
     functions: ['REC709_LUMA', 'rec709_luma', 'linear_to_srgb_scalar', 'linear_to_srgb', 'srgb_to_linear_scalar', 'srgb_to_linear'],
   },
-  'src/core/physics/matter/base.twin.ts': { from: 'src/engine/render/matter/base.wgsl', functions: ['matter_of'], emit: matterRecord },
   'src/engine/simulate/surface/ball.twin.ts': { from: 'src/engine/render/shaders/kind.wgsl', functions: ['ball_corner', 'unfolded'] },
   'src/makers/shared/motion/law.twin.ts': {
     from: 'src/makers/shared/motion/law.wgsl',
@@ -81,7 +121,9 @@ export const TWINS = {
       'pose_limb_joints', 'pose_sway_joint',
     ],
   },
-  'src/engine/simulate/particles/law.twin.ts': { from: 'src/engine/simulate/particles/law.wgsl', functions: ['particle_slot_timing', 'particle_wind_at', 'particle_tint', 'particle_evaluate'] },
+  'src/engine/simulate/light/lens/path/medium.twin.ts': { from: 'src/engine/render/light/lens/shaders/medium.wgsl', functions: ['group_sample', 'group_advance', 'group_distances'], wide: true },
+  'src/engine/simulate/light/lens/path/horizon.twin.ts': { from: 'src/engine/render/light/lens/path/kerr.wgsl', functions: ['kerr_horizon_u'], wide: true },
+  'src/engine/simulate/particles/law.twin.ts': { from: 'src/engine/simulate/particles/law.wgsl', common: 'src/engine/simulate/particles/thermal.wgsl', functions: ['particle_slot_timing', 'particle_wind_at', 'particle_tint', 'particle_evaluate'] },
 };
 
 /** The text of one top-level `fn` or `const`, with no more of the file around it. */
@@ -98,7 +140,7 @@ export function declaration(text, name) {
   throw Error(`${name}: no end found`);
 }
 
-const camel = name => /^[A-Z0-9_]+$/.test(name) ? name : name.replace(/_(\w)/g, (_, c) => c.toUpperCase());
+export const camel = name => /^[A-Z0-9_]+$/.test(name) ? name : name.replace(/_(\w)/g, (_, c) => c.toUpperCase());
 const SHORT = { f: 'f32', u: 'u32', i: 'i32' };
 function typeOf(node) {
   const name = node.name, vec = /^vec([234])([fui])?$/.exec(name);
@@ -210,7 +252,7 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
       `((a: number, b: number, t: number) => Math.fround(a + Math.fround(Math.fround(b - a) * t)))(${x}, ${y}, ${t})`);
     if (name === 'smoothstep') return each(a, widest, (lo, hi, x) =>
       `((t: number) => Math.fround(Math.fround(t * t) * Math.fround(3 - Math.fround(2 * t))))(Math.min(1, Math.max(0, Math.fround(Math.fround(${x} - ${lo}) / Math.fround(${hi} - ${lo})))))`);
-    if (['sin', 'cos', 'cosh', 'exp', 'log'].includes(name)) return each(a, widest, x => `Math.fround(Math.${name}(${x}))`);
+    if (['sin', 'cos', 'cosh', 'exp', 'log', 'log2'].includes(name)) return each(a, widest, x => `Math.fround(Math.${name}(${x}))`);
     if (name === 'pow') return each(a, widest, (x, y) => `Math.fround(Math.pow(${x}, ${y}))`);
     if (name === 'fract') return each(a, widest, x => `Math.fround(${x} - Math.floor(${x}))`);
     if (name === 'sqrt') return each(a, widest, x => `Math.fround(Math.sqrt(${x}))`);
@@ -220,6 +262,7 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
     if (name === 'clamp') return each(a, widest, (x, lo, hi) => `Math.min(Math.max(${x}, ${lo}), ${hi})`);
     if (name === 'select') { const t = a[1].type.kind === 'vec' ? a[1].type : a[0].type; return each(a, t, (no, yes, c) => `(${c} ? ${yes} : ${no})`); }
     if (name === 'dot') return { type: one, code: `((p: readonly number[], q: readonly number[]) => ${dot(a[0], a[1])}[0]!)(${a[0].code}, ${a[1].code})` };
+    if (name === 'cross') { const part = (i, j) => `Math.fround(Math.fround(p[${i}]! * q[${j}]!) - Math.fround(p[${j}]! * q[${i}]!))`; return { type: a[0].type, code: `((p: readonly number[], q: readonly number[]) => [${part(1, 2)}, ${part(2, 0)}, ${part(0, 1)}])(${a[0].code}, ${a[1].code})` }; }
     if (wide && name === 'length') return { type: one, code: 'Math.hypot(...' + a[0].code + ')' };
     if (name === 'length' || name === 'normalize') {
       const sum = dot(a[0], a[0]).slice(1, -1), length = `Math.fround(Math.sqrt(${sum}))`;
@@ -339,8 +382,9 @@ export function translate(source, functions, buffers = {}, inputs = {}, uses = {
 }
 
 export function write(root, path) {
-  const { from, functions, emit, buffers, inputs, uses = {}, wide, common, samples } = TWINS[path];
-  const source = (common ? readFileSync(join(root, common), 'utf8') : '') + readFileSync(join(root, from), 'utf8');
+  const { from, functions, emit, buffers, inputs, uses = {}, wide, common, samples, resolveImports } = TWINS[path];
+  const readSource = file => readFileSync(join(root, file), 'utf8');
+  const source = (common ? readSource(common) : '') + (resolveImports ? resolveWgslImports(from, readSource) : readSource(from));
   const imports = Object.entries(uses).map(([fn, file]) => {
     if (!TWINS[file].functions.includes(fn)) throw Error('Export ' + fn + ' from ' + file);
     const location = posix.relative(posix.dirname(path), file).replace(/\.ts$/, '');

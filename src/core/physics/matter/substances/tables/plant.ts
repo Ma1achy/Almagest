@@ -1,29 +1,21 @@
 import paints from '../../../light/colour/paints.json';
 import { season, type Pigment } from '../../../light/colour/pigment';
-import { formulaElements, mixElementShares } from './elements';
+import { EL_CELLULOSE, EL_LEAF, SRC_LEAVES } from './ingredients';
 import type { StuffSeed } from './numbers';
 import { LEAF_M, TURNED, barkLight, leafLight, slabOf, thinLight, type ThinLight } from '../leaves';
 import { WILD_LEAVES, WILD_PAINTS } from '../wild';
 
 const SRC_GROWING = 'living-ground/plants.ts and herbs.ts (cloud/living-places adea8756b): likely values, not measured';
-const SRC_LEAVES = 'core/light/pigment.ts up to 0.75 um; beyond it water absorption from memory';
 const SRC_DRAW = 'photo-real/src/draw.rs (cloud/photo-real a27722a7e): three-colour leaf slab, not measured';
 const SRC_LIVING = 'PRIOR: Niklas (1992) Plant Biomechanics & moist plant tissue tables';
 const SRC_RADIO = 'PRIOR: Ulaby & El-Rayes (1987) microwave dielectric spectrum of vegetation';
-
-const EL_BARK = formulaElements('C6 H10 O5');
-const EL_LEAF = mixElementShares([
-  { elements: formulaElements('H2 O'), massShare: 0.72 },
-  { elements: EL_BARK, massShare: 0.26 },
-  { elements: formulaElements('C55 H72 Mg N4 O5'), massShare: 0.02 },
-]);
 
 function opaquePlantSeed(id: string, refl: readonly number[]): StuffSeed {
   return {
     id,
     kind: 'wood',
     bonding: 'organic',
-    elements: EL_BARK,
+    elements: EL_CELLULOSE,
     elementsSource: SRC_LIVING,
     densityKgM3: 500,
     grainDensityKgM3: 1450,
@@ -128,6 +120,7 @@ function makerLeafSeeds(label: string, thinFactor: number): StuffSeed[] {
         sent: slotMap.map(slot => (slot === channel ? 0.5 : 0.02)),
         lossPerM: stepLosses.map(val => val / LEAF_M),
         scatterPerM: scatter / LEAF_M,
+        sheetM: LEAF_M,
       },
       SRC_DRAW,
     );

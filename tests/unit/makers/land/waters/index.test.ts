@@ -4,16 +4,16 @@ import { direction } from '../../../../../src/core/math/geometry/cube';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { newFields } from '../../../../../src/engine/run/fields/stubs';
 import { watersFieldOwners } from '../../../../../src/engine/simulate/waters/fields';
-import { WORLDS, landOf } from '../../../../../src/makers/land/planet-sites/living/record';
+import { WORLDS, landOf, molar } from '../../../../../src/makers/land/planet-sites/living/record';
 import { globeOf } from '../../../../../src/makers/land/planet-sites/living/ground/relief';
 import { watersWorldOf } from '../../../../../src/kinds/land/planet/living/sea/waters-of';
 import { coloursOf, toward } from '../../../../../src/kinds/land/planet/maps/projection';
 import { groundOf } from '../../../../../src/kinds/land/planet/maps/ground';
 import { cutKnownSea, waterMaps } from '../../../../../src/kinds/land/planet/maps/waters';
-import { bentPlaceM } from '../../../../../src/makers/land/waters/sea/inland';
+import { bentPlaceM } from '../../../../../src/makers/land/waters/rivers/inland';
 import { add, scale, unit } from '../../../../../src/makers/land/terrain/noise';
-import { cutThroughSea } from '../../../../../src/makers/land/waters/debug';
-import { debugFlowArrows, debugWaterPicture } from '../../../../../src/makers/land/waters/debug-map';
+import { cutThroughSea } from '../../../../../src/makers/land/waters/debug/cut';
+import { debugFlowArrows, debugWaterPicture } from '../../../../../src/makers/land/waters/debug/map';
 import {
   openWaters,
   waterAt,
@@ -38,6 +38,7 @@ import { places } from '../../../../../src/universe/systems/orbits/orbit';
 import type { StarSystem } from '../../../../../src/universe/systems/record';
 
 function earthLikeWorld(overrides: Partial<WatersWorld> = {}): WatersWorld {
+  const gases = overrides.gases ?? { o2: 0.21, co2: 0.0004 };
   return {
     bedHeightM: d => 900 * Math.sin(3 * d[0] + 1) * Math.cos(2 * d[1]) + 1800 * d[2] * d[2] - 700,
     climateAt: d => ({ warmthK: 299 - 30 * d[2] * d[2], windEastMS: 7, windNorthMS: 1, rainMYr: 0.9, currentWarmingK: 0, inlandShare: 0.2 }),
@@ -51,7 +52,8 @@ function earthLikeWorld(overrides: Partial<WatersWorld> = {}): WatersWorld {
     waterShare: 0.71,
     warmthK: 288,
     pressurePa: 101_325,
-    gases: { o2: 0.21, co2: 0.0004 },
+    gases,
+    airMolarMassKgMol: molar(gases),
     haze: 0.08,
     hazeKind: 'salt',
     saltGKg: 35,
@@ -399,7 +401,7 @@ describe('five physical laws beyond BASE.md', () => {
       const subLunarSys: Vector3 = [dx / dist, dy / dist, dz / dist];
       const subLunarBody: Vector3 = [
         subLunarSys[0] * Math.cos(spinAngle) + subLunarSys[1] * Math.sin(spinAngle),
-        subLunarSys[0] * Math.sin(spinAngle) - subLunarSys[1] * Math.cos(spinAngle),
+        subLunarSys[1] * Math.cos(spinAngle) - subLunarSys[0] * Math.sin(spinAngle),
         subLunarSys[2],
       ];
 

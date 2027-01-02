@@ -63,7 +63,7 @@ export function marchRow(l: Lit, m: March | undefined, w: number, h: number, row
 export const starsOf = (n: LitName): readonly number[][] => (OLD.points as Partial<Record<LitName, number[][]>>)[n] ?? [];
 export const behindOf = (n: LitName): readonly number[][] => n === 'first-explosion' ? OLD.behind['first-stars'].map(v => v.map((x, i) => i > 4 ? x * OLD.dimmer : x)) : (OLD.behind as Partial<Record<LitName, number[][]>>)[n] ?? [];
 // source: cloud/early-universe web_view.py (_stamps)
-export function stamped(list: readonly number[][], w: number, h: number): Float32Array<ArrayBuffer> | null {
+export function stamped(list: readonly (readonly number[])[], w: number, h: number): Float32Array<ArrayBuffer> | null {
   if (!list.length) return null;
   const img = new Float32Array(4 * w * h);
   for (const [X, Y, S, flat, turn, r, g, b] of list as [number, number, number, number, number, number, number, number][]) {

@@ -1,6 +1,9 @@
-import { made } from './mixture';
+import { grainM } from '../../../core/physics/matter/substances/face';
+import { designed } from './patterns';
+import { FINISHES } from './finishes';
+import { blockSpacingM, made } from './mixture';
 
-export const KINDS = {
+export const KINDS = designed({
   shingle: (seed = 1) => made(
     'grains',
     {
@@ -28,11 +31,12 @@ export const KINDS = {
   'seabed sand': (seed = 1) => made(
     'grains',
     {
-      of: [['calcite', .7], ['quartz', .3], ['', 0], ['beach sand', 0]],
-      rough: .75,
-      relief: .014,
-      piece: [.012, .003, .003, 0],
-      own: [.4, .7, .035, .2, .14, .010, .05],
+      of: [['calcite', .62], ['quartz', .38], ['', 0], ['beach sand', 0]],
+      rough: .78,
+      relief: .012,
+      piece: [.0045, .0014, .0014, 0],
+      // source: Allen (1982) wave-formed sand ripple steepness H/L ≈ 0.16 (0.022 m on 0.14 m wavelength)
+      own: [.4, .7, .012, .2, .14, .022, .05, .15],
       film: ['dirt', 80],
       answers: { life: .15 } },
     seed
@@ -44,8 +48,9 @@ export const KINDS = {
       rough: .9,
       relief: .06,
       piece: [.016, .006, .01, 0],
-      own: [.38, .3, .55, .22, 0, 0, .3],
-      film: ['moss coat', 4000],
+      // source: specimen design, root fragments three humus grains across and one fifth of the fines from broken clods
+      own: [.38, .3, .55, .22, 0, 0, .3, .2, 0, 3 * grainM('humus')],
+      exposure: 'shoots', film: ['moss coat', 4000],
       answers: { life: .22 } },
     seed
   ),
@@ -55,8 +60,9 @@ export const KINDS = {
       of: [['quartz', .32], ['orthoclase', .34], ['albite', .24], ['biotite', .1]],
       rough: .45,
       relief: .012,
-      piece: [.0055, 0, 0, 0],
-      own: [.06, .022, .18, .1, .5],
+      // source: owner’s upper bound for feldspar, specimen prior for cleavage roughness
+      piece: [grainM('granite'), 0, 0, blockSpacingM],
+      own: [.06, .005, .18, .1, .5, 0, 0, grainM('biotite'), .14],
       film: ['grey lichen', 400],
       answers: { life: .6 } },
     seed
@@ -92,7 +98,7 @@ export const KINDS = {
   ),
   ice: (seed = 1) => made(
     'ice',
-    { of: [['clear ice', 1], ['bubbly ice', 0], ['old snow', 0]], rough: .07, relief: .006, own: [.42, .5, .45, .003, .14, .5, .7, .6], film: ['dirt', 80], answers: { wind: .15 } },
+    { of: [['bubble-free ice', 1], ['bubbly ice', 0], ['old snow', 0]], rough: .07, relief: .006, own: [.42, .5, .45, .003, .14, .5, .7, .6], film: ['dirt', 80], answers: { wind: .15 } },
     seed
   ),
   'laid stone': (seed = 1) => made(
@@ -171,7 +177,7 @@ export const KINDS = {
   gravel: (seed = 1) => made(
     'grains',
     {
-      of: [['flint', .3], ['quartz', .3], ['calcite', .4], ['beach sand', 0]],
+      of: [['flint', .32], ['granite', .28], ['limestone', .40], ['beach sand', 0]],
       rough: .6,
       relief: .005,
       piece: [.03, .013, .01, 0],
@@ -182,7 +188,7 @@ export const KINDS = {
   ),
   'dune sand': (seed = 1) => made(
     'grains',
-    { of: [['quartz', .8], ['haematite', .2], ['', 0], ['beach sand', 0]], rough: .85, relief: .010, piece: [.0009, .0004, 0, 0], own: [.5, .8, .5, .2, .11, .006, .4] },
+    { exposure: 'sorted', of: [['quartz', .8], ['haematite', .2], ['', 0], ['beach sand', 0]], rough: .85, relief: .010, piece: [.0009, .0004, 0, 0], own: [.5, .8, .5, .2, .11, .006, .4] },
     seed
   ),
   'lava rubble': (seed = 1) => made(
@@ -211,7 +217,11 @@ export const KINDS = {
   ),
   basalt: (seed = 1) => made(
     'crystal',
-    { of: [['basalt', .78], ['albite', .1], ['bitumen', .12]], rough: .6, relief: .016, piece: [.0012, 0, 0, 0], own: [.03, .005, .12, .1, .5], film: ['grey lichen', 400], answers: { life: .35 } },
+    // source: fine basalt specimen. Design priors for lath aspect, modal fractions and calcite occupying part of the original pore volume.
+    { of: [['basalt', .989], ['albite', .006], ['', 0], ['calcite', .005]], rough: .6, relief: .016,
+      // source: land-kinds/lands/wet.ts COLS cooling joint spacing in metres
+      exposure: 'columnar', piece: [grainM('basalt'), 0, 0, .46], own: [0, 0, .12, .1, .5, 0, 0, 0, 0, 5],
+      film: ['grey lichen', 400], answers: { life: .35 } },
     seed
   ),
   porphyry: (seed = 1) => made(
@@ -219,9 +229,10 @@ export const KINDS = {
     { of: [['haematite', .4], ['orthoclase', .3], ['basalt', .3]], rough: .3, relief: .003, piece: [.0009, 0, 0, 0], own: [.22, .012, .05, .08, .4], film: ['dirt', 80], answers: { wind: .1 } },
     seed
   ),
+  // source: design prior, folded lamina displaced 0.32 m at one metre scale with the original 3 percent illite
   marble: (seed = 1) => made(
     'crystal',
-    { of: [['calcite', .97], ['illite', .03]], rough: .25, relief: .001, piece: [.0018, 0, 0, 0], own: [0, .002, .04, .03, .5], film: ['dirt', 80], answers: { water: .15 } },
+    { exposure: 'veins', of: [['calcite', .97], ['illite', .03]], rough: .25, relief: .001, piece: [.0018, 0, 0, 0], own: [0, .002, .04, .03, .5, .32], film: ['dirt', 80], answers: { water: .15 } },
     seed
   ),
   'salt crust': (seed = 1) => made(
@@ -245,7 +256,8 @@ export const KINDS = {
       rough: .85,
       relief: .003,
       piece: [.13, .13, .03, .009],
-      own: [.07, .1, .02, .02, .06, 0, .02],
+      // source: design prior, shrinkage curls the lip of a mud plate upward
+      own: [.07, .1, .02, .02, .06, 0, .02, 1],
       film: ['dirt', 80],
       answers: { wind: .1 } },
     seed
@@ -276,12 +288,12 @@ export const KINDS = {
   ),
   'old snow': (seed = 1) => made(
     'crystal',
-    { of: [['old snow', .9], ['fine snow', .1]], rough: .5, relief: .035, piece: [.002, 0, 0, 0], own: [0, .003, .5, .05, .5], film: ['dirt', 80], answers: { wind: .4 } },
+    { exposure: 'drifted', of: [['old snow', .9], ['fine snow', .1]], rough: .5, relief: .035, piece: [.002, 0, 0, 0], own: [0, .003, .5, .05, .5], film: ['dirt', 80], answers: { wind: .4 } },
     seed
   ),
   'blue ice': (seed = 1) => made(
     'ice',
-    { of: [['clear ice', 1], ['bubbly ice', 0], ['old snow', 0]], rough: .09, relief: .012, own: [.75, 1.4, .8, .002, .02, .5, .35, 2], film: ['dirt', 80], answers: { wind: .05 } },
+    { of: [['bubble-free ice', 1], ['bubbly ice', 0], ['old snow', 0]], rough: .09, relief: .012, own: [.75, 1.4, .8, .002, .02, .5, .35, 2], film: ['dirt', 80], answers: { wind: .05 } },
     seed
   ),
   ashlar: (seed = 1) => made(
@@ -418,7 +430,7 @@ export const KINDS = {
   ),
   'brushed aluminium': (seed = 1) => made(
     'metal',
-    { of: [['aluminium', 1], ['grey', 0]], rough: .16, relief: .0003, own: [.2, .0002, .2, .5, 0, .1, .35, .0003], film: ['dirt', 80], answers: { wind: .1, touch: .2 } },
+    { exposure: 'brushed', of: [['aluminium', 1], ['grey', 0]], rough: .16, relief: .0003, own: [.2, .0002, .2, .5, 0, .1, .35, .0003], film: ['dirt', 80], answers: { wind: .1, touch: .2 } },
     seed
   ),
   'copper roof': (seed = 1) => made(
@@ -439,6 +451,8 @@ export const KINDS = {
     { of: [['iron', .5], ['mill scale', .5]], rough: .5, relief: .006, own: [.08, .0004, .2, .05, .5, .05, 0, .001], film: ['rust', 60], answers: { water: 1, time: .5 } },
     seed
   ),
-} as const;
+} as const);
 export type KindOfMatter = keyof typeof KINDS;
-export const isKindOfMatter = (name: string): name is KindOfMatter => Object.hasOwn(KINDS, name);
+
+export const RECIPES = { ...KINDS, ...FINISHES };
+export const isRecipe = (name: string): name is keyof typeof RECIPES => Object.hasOwn(RECIPES, name);

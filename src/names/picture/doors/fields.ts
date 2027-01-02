@@ -38,6 +38,7 @@ export const doorFields: readonly Field[] = [{
   source: 'names/picture/doors/codec.ts',
   reads: [],
   sample: site => packSave(saveForSite(site.address.seed, site.address.how, site.time)).length,
+  faces: ['doors'],
   from: async (asked, take) => {
     const face = await take('doors');
     if (!face.ok) return face;

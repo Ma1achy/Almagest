@@ -1,5 +1,7 @@
 // source: cloud/cmb, cloud/early-universe, tools/studies/objects/cmb/make-tables.py
 import { heldFile, loadMakerFile, wasmCore } from '../../../core/loading/wasm';
+import type { FileFault } from '../../../core/loading/held-file';
+import { succeeded, type Result } from '../../../core/result';
 
 export type Triple = readonly [number, number, number];
 interface Core {
@@ -10,9 +12,16 @@ interface Core {
   deflection(rings: number): void; rings(n: number): void; merger(w: number, h: number, step: number, row: number, rows: number, n: number): void;
   blurred(n: number): void; fronts(n: number, na: number, nb: number, row: number, rows: number): void; cleared(nx: number, ny: number, nz: number, step: number): void;
 }
-const CORE = wasmCore<Core>('early', () => new URL('./early.wasm', import.meta.url), '62084a43bca8');
+const CORE = wasmCore<Core>('early', () => new URL('./early.wasm', import.meta.url), 'b8f3f937e771');
 export const TABLES = heldFile('first light', () => new URL('./tables.bin', import.meta.url));
 export const EARLY_MAKER = CORE.version;
+export const earlyReady = (onHere?: () => void): boolean => CORE.here(onHere) && TABLES.here(onHere);
+export async function earlySoon(): Promise<Result<void, FileFault>> {
+  const [program, tables] = await Promise.all([CORE.soon(), TABLES.soon()]);
+  if (!program.ok) return program;
+  if (!tables.ok) return tables;
+  return succeeded(undefined);
+}
 
 const loaded = new WeakSet<Core>();
 function ask(given: ArrayLike<number> | null, f: (c: Core) => void): Float32Array<ArrayBuffer> {
@@ -31,8 +40,18 @@ export const project = (what: (typeof SOURCES)[number], directions: ArrayLike<nu
 export const RINGS = 1536;
 export const SKY_TOP = 5;
 export const BEND_RINGS = 384;
-export const skyPiece = (row: number, rows: number, col: number, cols: number, seed: number, from: Triple, bend: ArrayLike<number> | null, rings = RINGS) =>
-  ask(bend, c => c.sky(rings, row, rows, col, cols, SKY_TOP, 1, bend ? BEND_RINGS : 0, seed, ...from));
+export function smoothRings(want: number): number {
+  let n = Math.min(RINGS, Math.max(48, Math.ceil(want)));
+  while (n < RINGS) {
+    let q = n;
+    for (const p of [2, 3, 5]) while (q % p === 0) q /= p;
+    if (q === 1) return n;
+    n++;
+  }
+  return RINGS;
+}
+export const skyPiece = (row: number, rows: number, col: number, cols: number, seed: number, from: Triple, bend: ArrayLike<number> | null, rings = RINGS, top = SKY_TOP) =>
+  ask(bend, c => c.sky(rings, row, rows, col, cols, top, 1, bend ? BEND_RINGS : 0, seed, ...from));
 
 export interface Slab { axis: Triple; half: readonly [number, number]; du: number; dr: number; bands: number }
 export const bakePart = (s: Slab, seed: number, i0: number, i1: number, j0: number, j1: number) => ask([...s.axis, ...s.half, s.du, s.dr, s.bands], c => c.bake(seed, i0, i1, j0, j1));

@@ -1,5 +1,5 @@
 import { steps, type Moment } from '../../../../../universe/time/clock';
-import { giantVortexCenterAt } from '../../giants';
+import { giantVortexCenterAt } from '../../giant/index';
 import type { GiantRecord, WeatherWorld } from '../../records';
 import { stormName, type StormRecord } from './storm-record';
 

@@ -1,6 +1,6 @@
 import { BoundedMap } from '../../../core/memory/cache';
 import { broken, unhandled } from '../../../core/result';
-import { groundHeight } from '../../../makers/land/planet-sites/land/ground/relief';
+import { groundRelief } from '../../../makers/land/planet-sites/land/ground/relief';
 import { climateFromGlobe, climateOverDryGround, weatherWorldFromPlanet } from '../../../kinds/land/planet/living/air/weather-climate';
 import { skyOf } from '../../../makers/land/climate';
 import { activeStormsAt, weatherAt, type ClimateMean, type StormRecord, type WeatherError, type WeatherSample, type WeatherWorld } from '../../../makers/land/weather';
@@ -9,7 +9,7 @@ import type { FieldSite } from '../../../search/field/site';
 
 interface WeatherSiteCache {
   readonly world: WeatherWorld;
-  readonly climate: ClimateMean;
+  readonly climate?: ClimateMean;
   readonly storms: readonly StormRecord[];
 }
 
@@ -31,7 +31,7 @@ function resolveCache(site: FieldSite): WeatherSiteCache | null {
   if (hit) return hit;
 
   const world = weatherWorldFromPlanet(planet, body.radius, sky), climate = climateUnder(site);
-  if (!climate) return null;
+  if (!climate && !world.giant) return null;
   const storms = activeStormsAt(world, climate, site.time);
   if (!storms.ok) return noWeather(storms.error);
   const entry: WeatherSiteCache = { world, climate, storms: storms.value };
@@ -42,13 +42,14 @@ function resolveCache(site: FieldSite): WeatherSiteCache | null {
 function climateUnder(site: FieldSite): ClimateMean | undefined {
   const living = site.living(), climate = site.climate(), world = site.world();
   if (living) return climateFromGlobe(living.planet, living.globe);
-  if (climate && world) return climateOverDryGround(climate, groundHeight(world, 0));
-  return site.planet()?.giant ? { sampleAt: () => broken('a ball of gas is asked for no ground') } : undefined;
+  if (climate && world) return climateOverDryGround(climate, groundRelief(world, 0));
+  return undefined;
 }
 
 function noWeather(fault: WeatherError): null {
   switch (fault.kind) {
     case 'no-atmosphere': return null;
+    case 'climate-not-in-yet':
     case 'invalid-direction':
     case 'invalid-altitude':
     case 'invalid-span':

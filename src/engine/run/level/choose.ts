@@ -1,3 +1,4 @@
+import { motionErrorPx } from './forecast';
 import { largest } from './visible';
 import type { AnyKind, Level } from '../things/kind';
 import type { Seen } from '../things/items';
@@ -10,6 +11,8 @@ export const MOST_ITEMS = 4096;
 
 export interface LevelChoice { lengthM: number; light: number; pxPerM?: number }
 export const inPixels = (distM: number, focalPx: number, e: number): LevelChoice => ({ lengthM: e * distM / focalPx, light: LIGHT_ERROR * e, pxPerM: focalPx / distM });
+export const inMotionPixels = (distM: number, focalPx: number, baseErrorPx: number, speedMPerS: number, leadS: number): LevelChoice =>
+  inPixels(distM, focalPx, motionErrorPx(baseErrorPx, speedMPerS, distM, focalPx, leadS));
 export const DETAIL_STEP = 1.19;
 export function wanted<R>(levels: readonly Level<R>[], data: R, off: LevelChoice,
   errorAt: (i: number) => LevelChoice = i => levels[i]!.error(data), previous = -1): number {
@@ -29,16 +32,16 @@ export function choose(kind: AnyKind, data: object, off: LevelChoice, ready: (le
   return { want, draw };
 }
 
-export function inView(s: Seen, camera: { width: number; height: number }, focalPx: number): boolean {
-  const r = s.entry.reachM, [x, y, z] = s.at;
-  if (s.originM <= r) return true;
+export function sphereInView([x, y, z]: Seen['at'], r: number, camera: { width: number; height: number }, focalPx: number): boolean {
+  if (Math.hypot(x, y, z) <= r) return true;
   if (z > r) return false;
   const w = 0.5 * camera.width / focalPx, h = 0.5 * camera.height / focalPx;
   return (Math.abs(x) + w * z) / Math.hypot(1, w) < r && (Math.abs(y) + h * z) / Math.hypot(1, h) < r;
 }
+export const inView = (s: Seen, camera: { width: number; height: number }, focalPx: number): boolean => sphereInView(s.at, s.entry.reachM, camera, focalPx);
 
 export const outOfRange = (s: Seen): boolean => { const r = s.entry.kind.rangeM?.(s.entry.item.data);
-return !!r && (s.originM + s.entry.reachM < r[0] || s.distM > r[1]); };
+return !s.entry.holds && !!r && (s.originM + s.entry.reachM < r[0] || s.distM > r[1]); };
 const wide = (s: Seen) => s.originM <= s.entry.reachM ? Infinity : s.entry.reachM / s.originM;
 export function pick(
   all: Iterable<Seen>,

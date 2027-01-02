@@ -9,7 +9,7 @@ import { TWELVE_BANDS } from '../../../../../src/core/physics/light/spectrum/ban
 
 it('draws only the requested report, including faults, and releases the reading on exit', async () => {
   const plug = plugs.find(p => p.id === 'light')!;
-  expect(plug.views?.map(view => view.id)).toEqual(['spectrum', 'sources']);
+  expect(plug.views?.map(view => view.id)).toEqual(['spectrum', 'sources', 'glow-sources']);
   assert.isDefined(plug.world);
   const universe = { seed: 42, how: NONE };
   const take = facesFor([plug], universe)(plug);

@@ -1,5 +1,5 @@
 import { params as p } from '../../physics/data/params';
-import { columnArea, splatTau } from '../../physics/dust-budget';
+import { columnArea, cloudOpticalDepth } from '../../physics/dust-budget';
 import { cloudCatalogue, goldenStep, quantile, random } from '../../physics/gas/clouds';
 import { eddyStrain, bins, type AnalyticDiscGas } from '../../physics/gas/field';
 import { azimuth, modulation, radialPair } from '../../physics/gas/structure/columns';
@@ -141,7 +141,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
   const scale = resolved ? fraction * t.mH2 / resolved : 1;
   const clamps = Number(scale < 1 - 1e-9);
   let mDust = 0, mHI = 0, mH2 = 0, budget = 0;
-  const splats: { x:number; y:number; z:number; sx:number; sy:number; sz:number;
+  const cloudRows: { x:number; y:number; z:number; sx:number; sy:number; sz:number;
     orientation: number[]; tau:number; detail:number; index:number; phase:string }[] = [];
   function add(i: number, phase: 'cloud' | 'HI' | 'H2' | 'ep', index: number,
     r: number, phi: number, gas: number, dust: number, width: number, ridge = 0, bend = 0, cold = false) {
@@ -229,7 +229,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       [sx, sy, sz] = carved.axes;
       orientation = carved.orientation;
     }
-    const tau = splatTau(dust, sx, sy, sz, t.kpcPerUnit);
+    const tau = cloudOpticalDepth(dust, sx, sy, sz, t.kpcPerUnit);
     // source: Heyer linewidth; 10/100/8000 K sound speeds
     const molecular = phase === 'cloud' || phase === 'H2';
     const u25 = r / t.profiles.r25;
@@ -237,7 +237,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       molecular ? dispersionH2(u25, t.profiles) : dispersionHI(u25);
     const mach = Math.sqrt(3) * velocity / (molecular ? .19 : cold ? .8 : 7.2);
     const detail = 2 + columnSigma(mach) * (sheet ? .16 + (.48 - .32 * inner) * aligned : .20);
-    splats.push({ x, y, z, sx, sy, sz, orientation, tau, detail, index, phase });
+    cloudRows.push({ x, y, z, sx, sy, sz, orientation, tau, detail, index, phase });
     mDust += dust;
     if (phase === 'HI') mHI += gas;
     else if (phase !== 'ep') mH2 += gas;
@@ -260,7 +260,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
   const cloudDust = mDust;
   const molecularDust = t.rings.reduce((s, a) => s + a.mH2 * a.dg * (1 - t.ep), 0);
   const correction = cloudDust ? molecularDust * fraction / cloudDust : 1;
-  for (const s of splats) s.tau *= correction;
+  for (const s of cloudRows) s.tau *= correction;
   mDust *= correction;
   budget *= correction;
   const molecular = Math.round(count * (p.pool[0]! + p.pool[1]!)) - clouds.length;
@@ -276,7 +276,7 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       dustTotal += phase === 'ep' ? mass / t.mH2 * t.ep * t.dustMass : mass * a.dg * (1 - t.ep) * (phase === 'HI' ? a.coldMean : 1);
       cdf[i] = total;
     }
-    const start = splats.length;
+    const start = cloudRows.length;
     const shift = random(seed, start, 1);
     let assigned = 0;
     for (let j = 0; j < n; j++) {
@@ -315,12 +315,12 @@ export function emitGasFieldDust(field: AnalyticDiscGas, count: number, _activat
       add(i, phase, index, r, phi, mass, dust, width, ridge, bend, cold);
     }
     const factor = assigned ? dustTotal / assigned : 1;
-    for (let i = start; i < splats.length; i++) {
-      const s = splats[i]!;
+    for (let i = start; i < cloudRows.length; i++) {
+      const s = cloudRows[i]!;
       budget += turn * (factor - 1) * s.tau * columnArea(s.sx, s.sy, s.sz);
       s.tau *= factor;
     }
     mDust += dustTotal - assigned;
   }
-  return { nearby, splats, diagnostics: { clouds, clamps, mDust, mHI, mH2, budget } };
+  return { nearby, cloudRows, diagnostics: { clouds, clamps, mDust, mHI, mH2, budget } };
 }

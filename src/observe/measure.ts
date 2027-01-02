@@ -18,9 +18,11 @@ export interface Scene {
   airC?: number;
 }
 export const gainOf = (g: Gear, e: Exposure): Gain => g.sensor.gains[e.gain ?? 0] ?? g.sensor.gains[0];
+export const readVarianceE2 = (gain: Gain) => gain.readE ** 2 + gain.ePerStep ** 2 / 12;
+export const fullScaleE = (g: Gear, gain: Gain) => Math.min(gain.fullE, (2 ** g.sensor.bits - 1 - g.sensor.offset) * gain.ePerStep);
 export function pixelNoise(g: Gear, s: Scene, e: Exposure) {
   const gain = gainOf(g, e), dark = darkRate(g.sensor, s.airC ?? 10) * e.seconds;
-  return electrons(g, s.sky).map(r => ({ sky: r * pixelSr(g) * e.seconds, dark, read: gain.readE ** 2 + gain.ePerStep ** 2 / 12 }));
+  return electrons(g, s.sky).map(r => ({ sky: r * pixelSr(g) * e.seconds, dark, read: readVarianceE2(gain) }));
 }
 export function starSignal(g: Gear, star: Spectrum, noisePixels: number, s: Scene, e: Exposure) {
   const noise = pixelNoise(g, s, e), share = shares(g);

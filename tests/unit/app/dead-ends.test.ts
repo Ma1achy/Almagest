@@ -14,7 +14,7 @@ it('has one page and no retired session, renderer or drawing hosts', () => {
 });
 
 it('keeps old spike banks, dust splats and the untiled cloud pass out of the renderer', () => {
-  const points = read('src/engine/render/points/splat-types.wgsl');
+  const points = read('src/engine/render/points/point-types.wgsl');
   expect(points).not.toMatch(/spike_bank_count|PreppedSpike|ProjectedSplat2D|VolumetricUniform|eval_dust_filament|eval_hii_shell|eval_volumetric_inscatter/);
   expect(read('src/kinds/land/weather/columns/column.wgsl')).not.toMatch(/fn pages\(|@binding\([45]\)/);
 });

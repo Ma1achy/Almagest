@@ -1,7 +1,10 @@
+import type { FilterWindow } from '../filters/windows';
+
 export interface Bands {
   channels: [um: number, weight: number][][]; z: number;
 
   widths?: readonly (number | null)[];
+  readonly filters?: readonly { readonly id: string; readonly windows: readonly FilterWindow[] }[];
 }
 
 export const onLine = (b: Bands, c: number, um: number, most: number) => {

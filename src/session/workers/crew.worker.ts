@@ -1,12 +1,20 @@
+import { webBandWork } from '../../engine/render/web/band-work';
+import { catalogueWork } from './catalogue-work';
 import { attemptAsync, succeeded, type Result } from '../../core/result';
-import { READY, type CrewCall, type CrewNews, type CrewStep } from '../../engine/run/jobs/crew';
+import { sharedInput, READY, type CrewCall, type CrewNews, type CrewStep, type Fetching, type Waiting } from '../../engine/run/jobs/crew';
 import { galaxyJobs } from '../../engine/render/web/galaxy-work';
-import { webTileJobs } from '../../engine/simulate/web/work';
+import { searchCatalogueHere } from '../../universe/catalogue/here';
+import { webCatalogue, webTileJobs } from '../../engine/simulate/web/work';
 import { slices } from '../../engine/run/memory/slices';
+import { asksJobs } from '../../engine/run/fields/asks';
 import { pluggedJobs, pluggedNews, type Run } from '../plug/jobs';
 
-const always = [galaxyJobs, webTileJobs], run = slices(always);
-const ofSystems = pluggedJobs(), newsOfSystems = pluggedNews(), running = new Map<number, Run>();
+// source: measured in Node for two galaxies of seed 1, a sky of its own took each galaxy 0.6 to 2.1 s of processor to find its record again
+searchCatalogueHere(webCatalogue);
+const receiveInput = sharedInput();
+const tell = (news: Waiting) => { self.postMessage(news); };
+const always = [galaxyJobs, webTileJobs, catalogueWork, webBandWork, asksJobs], run = slices(always, undefined, undefined, tell);
+const ofSystems = pluggedJobs(undefined, tell), newsOfSystems = pluggedNews(), running = new Map<number, Run>();
 
 type NewsFault = { kind: 'news'; topic: string; cause: unknown };
 let news: Promise<Result<void, NewsFault>> = Promise.resolve(succeeded(undefined));
@@ -14,8 +22,19 @@ let news: Promise<Result<void, NewsFault>> = Promise.resolve(succeeded(undefined
 const runOf = (source: string, job: string) =>
   always.some(s => s.id === source) ? succeeded(run) : ofSystems(source, job) ?? succeeded(run);
 
+const have = new Set<string>();
+async function fetched({ id, source, job }: CrewCall) {
+  const name = source + ' ' + job;
+  if (have.has(name) || always.some(s => s.id === source)) return runOf(source, job);
+  self.postMessage({ id, fetching: true } satisfies Fetching);
+  const of = await runOf(source, job);
+  if (of.ok) have.add(name);
+  self.postMessage({ id, fetching: false } satisfies Fetching);
+  return of;
+}
+
 async function answer(call: CrewCall | CrewStep) {
-  const of = 'step' in call ? succeeded(running.get(call.id) ?? run) : await runOf(call.source, call.job);
+  const of = 'step' in call ? succeeded(running.get(call.id) ?? run) : await fetched(call);
   if (!of.ok) return { reply: { id: call.id, error: `The work of ${of.error.system} did not load: ${of.error.why}` }, move: [] };
   running.set(call.id, of.value);
   const result = await of.value(call);
@@ -33,6 +52,7 @@ self.onmessage = async ({ data }: MessageEvent<CrewCall | CrewNews | CrewStep>) 
     if (!applied.ok) globalThis.reportError(new Error(`Could not apply worker news for ${applied.error.topic}`, { cause: applied.error.cause }));
     return;
   }
+  if ('job' in data) receiveInput(data);
   const applied = await news;
   if (!applied.ok) {
     self.postMessage({ id: data.id, error: `Could not apply worker news for ${applied.error.topic}` });

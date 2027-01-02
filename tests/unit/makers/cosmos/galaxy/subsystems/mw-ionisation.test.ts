@@ -6,7 +6,6 @@ import { reynoldsLayer } from '../../../../../../src/makers/cosmos/galaxy/physic
 import { findScenario } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { buildGalaxyStructureContext } from '../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { emitHiiNebulaeSubsystem } from '../../../../../../src/makers/cosmos/galaxy/subsystems/hii-nebulae';
-import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../../../../../src/makers/cosmos/galaxy/subsystems/writer';
 
 const params = findScenario('milky_way')!.params;
 
@@ -24,22 +23,20 @@ it('recovers the WHAM vertical emission measure at the solar circle', () => {
 });
 
 it('partitions the same OB photons and light between local, diffuse and compact gas', () => {
-  const ctx = buildGalaxyStructureContext(params), gas = ctx.gas!;
   for (const count of [592, 798]) {
-    const writer = new SplatBufferWriter(count);
-    const packets: EmitPrimitiveArgs[] = [];
-    writer.emit = s => packets.push(s);
-    emitHiiNebulaeSubsystem(writer, ctx, count, 200, 1);
-    expect(packets.length).toBeLessThanOrEqual(count);
-    expect(packets.every(p => p.lum1e6Lsun >= 0 && p.dustOrNeb >= 0 && p.dustOrNeb <= 1)).toBe(true);
-    expect(packets.reduce((sum, p) => sum + p.lum1e6Lsun, 0)).toBeCloseTo(200, 8);
-    expect(gas.ionised!.photons / absorbedRate(gas, 1)).toBeCloseTo(1, 10);
-    expect(gas.ionised!.diffuse / gas.ionised!.photons).toBeCloseTo(DIG_FRACTION, 10);
-    const nearby = packets.filter(p =>
-      Math.hypot(p.x * gas.kpcPerUnit - MILKY_WAY.r0Kpc, p.y * gas.kpcPerUnit) < 1);
+    const ctx = buildGalaxyStructureContext(params), gas = ctx.gas!;
+    emitHiiNebulaeSubsystem(ctx, count, 200, 1);
+    const regions = ctx.anchors.filter(region => region.kind === 2);
+    expect(regions.length).toBeLessThanOrEqual(count);
+    expect(regions.every(region => region.lum1e6Lsun >= 0)).toBe(true);
+    expect(regions.reduce((sum, region) => sum + region.lum1e6Lsun, 0)).toBeCloseTo(200, 8);
+    expect(gas.ionised.photons / absorbedRate(gas, 1)).toBeCloseTo(1, 10);
+    expect(gas.ionised.diffuse / gas.ionised.photons).toBeCloseTo(DIG_FRACTION, 10);
     if (count === 798) {
-      expect(nearby.length).toBeGreaterThanOrEqual(6);
-      expect(nearby.every(p => p.dustOrNeb === 1)).toBe(true);
+      const local = reynoldsLayer(gas).filter(region =>
+        Math.hypot(region.x * gas.kpcPerUnit - MILKY_WAY.r0Kpc, region.y * gas.kpcPerUnit) < 1);
+      expect(local.length).toBeGreaterThanOrEqual(6);
+      expect(local.every(region => !region.diffuse && region.share > 0 && region.share <= 1)).toBe(true);
     }
   }
 });

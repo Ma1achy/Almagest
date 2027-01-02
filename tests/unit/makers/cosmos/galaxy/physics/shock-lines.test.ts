@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import buildSrc from '../../../../../../src/kinds/cosmos/remnant/build.wgsl?raw';
+import buildSrc from '../../../../../../src/engine/render/volume/nebulae/shaders/sheet-build.wgsl?raw';
 import table from '../../../../../../src/makers/cosmos/galaxy/physics/data/gas/shock-lines.json';
 import { shockLines, SHOCK_WGSL } from '../../../../../../src/makers/cosmos/galaxy/physics/remnant/shock';
-import { sectorLight, type Surroundings } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/surroundings';
+import { sectorLight, type Surroundings } from '../../../../../../src/makers/cosmos/galaxy/physics/nebular/regions/surroundings';
 import { nebulaGroupRatio } from '../../../../../../src/makers/cosmos/galaxy/spectrum/emission/nebular';
 
 const whole = (v: number) => shockLines(v, 1);

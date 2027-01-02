@@ -1,8 +1,8 @@
 {
-  "src/generated/abi.gen.ts": "04cfa52c3b716bb2f93cc82ff29e272224f08bcacd299bd9f127d0ada36ff87d",
-  "src/generated/shaders/abi.gen.wgsl": "1e65ed58f5f16ea3b4f7fea2bd975242714bfdf5ad6ed671ba85cfff1106d210",
-  "src/makers/cosmos/galaxy/presets/procedural/defaults.json": "7d25b73f51bb67a6342fdf130e6b9daafa561655e8c9c3bdbc4ebea992ce0c0d",
-  "src/generated/shaders/constants.gen.wgsl": "69674e7d81d8cf1341c244e34237c5183a5cb2799102072da104d76b68083fa9",
+  "src/generated/abi.gen.ts": "116fde7c60bf59972bc77e3d809dfc9b22d2c48e574bd5a60ccf397d4d2c5fd3",
+  "src/generated/shaders/abi.gen.wgsl": "60690de5724425bee98724dbdc792da04036e907d597dee2d24dce4eb26c7fe7",
+  "src/makers/cosmos/galaxy/presets/procedural/defaults.json": "c150e7671df8fb4e05b8f45e3c0ae9c36d923a0fdb1f3d49285cd8d35e6339e5",
+  "src/generated/shaders/constants.gen.wgsl": "3c92db4770b6a944879dd48506e2b408014140d73333e49022bff9433fa67bcd",
   "tools/checks/wgsl/words.json": "dc47d025dbd33274ec5f01a4aa0902defb3861d14a62fba567d87665ff28a3a9",
   "src/generated/default_sed_v2.json": "c005ee1b0eb39f9650858ef25a69a2089bfee5932c2f1e9bb9e7ebba38d1f5a3"
 }

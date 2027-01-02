@@ -1,5 +1,5 @@
 import { valueOf } from '../../names/value';
-import { recovery } from '../../../../src/app/recovery';
+import { recovery } from '../../../../src/app/storage/recovery';
 import { catalogueTile } from '../../../../src/engine/simulate/web/work';
 import { expect, it } from 'vitest';
 import { BareSteer } from '../../../../src/app/flight/steer';
@@ -7,8 +7,9 @@ import { aimCamera, cameraEye, cameraFocalPx, cameraPlace, enterFlyFromOrbit, pr
 import { madeGalaxy } from '../../../../src/engine/render/web/galaxy-work';
 import { positionAt, convert, type Frame, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
 import { viewAxes } from '../../../../src/engine/render/camera/flight/view-axes';
+import { selectView } from '../../../../src/engine/render/views/view-choice.dev';
 import { TURN_ROOM, type BareRequest, type Inquiry } from '../../../../src/engine/render/frame/choice';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS } from '../../../../src/makers/cosmos/galaxy/types';
 import { openAddress } from '../../../../src/session/workers/address';
 import { OpenGalaxies } from '../../../../src/session/galaxy/galaxies';
 import { inquiry } from '../../../../src/session/inquiry/index';
@@ -17,6 +18,7 @@ import { BareSession } from '../../../../src/session/index';
 import { OpenUniverse } from '../../../../src/session/world';
 import { EndlessWeb } from '../../../../src/session/web/stream';
 import { galaxyIn } from '../../../../src/session/galaxy/frame';
+import { galaxyDistance } from '../../../../src/session/flight/galaxy-eye';
 import { goToPlace } from '../../../../src/ui/flight/moves.dev';
 import { STILL } from '../../../../src/ui/controls/pilot';
 import { parse } from '../../../../src/ui/verbs.mjs';
@@ -29,8 +31,8 @@ const destination = { at: null, seed: 1 };
 
 function farthest(stars: Float32Array) {
   let row = 0, most = 0;
-  for (let i = 0; i * RADIATIVE_SPLAT_3D_FLOATS < stars.length; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS, away = Math.hypot(stars[o]!, stars[o + 1]!, stars[o + 2]!);
+  for (let i = 0; i * STELLAR_POINT_FLOATS < stars.length; i++) {
+    const o = i * STELLAR_POINT_FLOATS, away = Math.hypot(stars[o]!, stars[o + 1]!, stars[o + 2]!);
     if (away > most) { most = away; row = i; }
   }
   return row;
@@ -70,7 +72,8 @@ function track(session: BareSession, steer: BareSteer, frame: Frame, inFlight?: 
 
 async function skyPage() {
   const { opened, sky, root, near } = valueOf(await openAddress(destination));
-  const session = new BareSession({} as HTMLCanvasElement, destination, {}, () => {}, recovery(undefined));
+  const session = new BareSession({} as HTMLCanvasElement, destination, () => {}, recovery(undefined));
+  selectView(session, 'bare');
   session.orbitIn({ frame: opened.frames.scene, params: opened.params }, false);
   const { camera } = session, steer = new BareSteer(session);
   Object.assign(camera, { width: 1280, height: 800 });
@@ -128,7 +131,7 @@ it('flies to a catalogue dot, changes axes without a cut, opens its stars and vi
   expect(session.params.seed).toBe(target.params.seed);
   expect(session.flightFrames().scene.id).toBe(target.frame.id);
   expect(steer.mode).toBe('orbit');
-  expect(2 * 4.4 * cameraFocalPx(camera) / Math.hypot(...cameraEye(camera))).toBeCloseTo(camera.height / 2);
+  expect(Math.hypot(...cameraEye(camera)) / galaxyDistance(camera)).toBeCloseTo(1, 6);
   const point = projectPoint3DToScreen(camera, 0, 0, 0)!;
   expect(point[0]).toBeCloseTo(camera.width / 2, 3);
   expect(point[1]).toBeCloseTo(camera.height / 2, 3);
@@ -139,7 +142,7 @@ it('flies to a catalogue dot, changes axes without a cut, opens its stars and vi
   const arrived = answer(), records = arrived.base!;
   expect(arrived.reading.eye.address).toBe(target.frame.id);
   expect(arrived.structure).toBeDefined();
-  expect(records.length).toBeGreaterThanOrEqual(RADIATIVE_SPLAT_3D_FLOATS);
+  expect(records.length).toBeGreaterThanOrEqual(STELLAR_POINT_FLOATS);
   Object.assign(flat, { heldStars: () => [records], structure: arrived.structure, starFrame: arrived.reading.eye.address });
   const [x, y] = projectPoint3DToScreen(camera, records[0]!, records[1]!, records[2]!)!;
   expect(await steer.pick(x, y)).toBe(true);
@@ -261,7 +264,7 @@ it('keeps the same stars and tiles and follows the flight pace through the final
 it('finds ground well inside the galaxy when asked from outside it, and arrives with the galaxy behind the world', async () => {
   const { session, camera, opened, steer, flat } = await skyPage();
   const made = madeGalaxy(opened.params), stars = made.stars, far: number[] = [];
-  for (let i = 0; i < stars.length; i += RADIATIVE_SPLAT_3D_FLOATS) far.push(Math.hypot(stars[i]!, stars[i + 1]!, stars[i + 2]!));
+  for (let i = 0; i < stars.length; i += STELLAR_POINT_FLOATS) far.push(Math.hypot(stars[i]!, stars[i + 1]!, stars[i + 2]!));
   far.sort((a, b) => a - b);
   Object.assign(flat, { heldStars: () => [stars], structure: made.data.structureCtx, starFrame: opened.address });
   enterFlyFromOrbit(camera);
@@ -276,6 +279,6 @@ it('finds ground well inside the galaxy when asked from outside it, and arrives 
   const eye = convert(cameraPlace(camera, session.flightFrames()), frame).offset, way = add(centre, eye, -1);
   expect(-(back[0]! * way[0] + back[1]! * way[1] + back[2]! * way[2]) / len(way)).toBeGreaterThan(.9);
 
-  const rim = [0, 1, 2].map(a => stars[RADIATIVE_SPLAT_3D_FLOATS * farthest(stars) + a]!), next = (await travel.nearestGroundedStar(rim))!;
+  const rim = [0, 1, 2].map(a => stars[STELLAR_POINT_FLOATS * farthest(stars) + a]!), next = (await travel.nearestGroundedStar(rim))!;
   expect(Math.hypot(...next.at)).toBeGreaterThan(far[Math.floor(.95 * far.length)]!);
 });

@@ -1,4 +1,5 @@
-import { generateProceduralSplats } from '../../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { HALPHA_UNIT } from '../../../../../../../../src/makers/cosmos/galaxy/physics/dust/gas/grid/maps';
+import { makeGalaxyPopulation } from '../../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { expect, it } from 'vitest';
 import { PRESETS } from '../../../../../../../../src/makers/cosmos/galaxy/presets/galaxies';
 import { shockSite } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/structure/shocks';
@@ -11,34 +12,35 @@ import {
 } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { emitHiiNebulaeSubsystem } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/hii-nebulae';
 import { emitGasFieldDust } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/dust/gas';
-import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/writer';
 import { nebularFraction, recombination, stromgrenPc } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/light/ionisation';
 import { sfActivityOf } from '../../../../../../../../src/makers/cosmos/galaxy/scene/stellar/populations';
 import { haPerMillionLsunR } from '../../../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
-import { catalogueMetrics } from '../../../../../../../../tools/measure/dust/dust-metrics';
+import { gasColumnProfile } from '../../../../../../../../tools/measure/dust/dust-metrics';
 import { p } from './samples';
 
 export function checkEmission() {
   it('keeps a declining optical dust profile and closes the energy budget', () => {
-    const scene = generateProceduralSplats(p);
-    const { scaleOverRd: scale, tauByQuarterRd: tau } = catalogueMetrics(scene).face;
+    const scene = makeGalaxyPopulation(p);
+    const { scaleOverRd: scale, tauByQuarterRd: tau } = gasColumnProfile(scene.structureCtx.gas!);
     expect(scale).toBeLessThan(4);
     expect(tau[14]!).toBeLessThan(.5 * tau[4]!);
     expect(scene.emittedIr1e6Lsun / scene.absorbedBol1e6Lsun).toBeCloseTo(1, 6);
   });
 
   it('keeps the dust scale length beyond the stellar one', () => {
-    expect(catalogueMetrics(generateProceduralSplats({ ...p, generator: 'measured' })).face.scaleOverRd).toBeGreaterThan(1);
+    expect(gasColumnProfile(makeGalaxyPopulation({ ...p, generator: 'measured' }).structureCtx.gas!).scaleOverRd).toBeGreaterThan(1);
   });
 
   it('uses case B at 10,000 K and requires an actual reservoir', () => {
     expect(stromgrenPc(1e49, 100)).toBeCloseTo(3.154, 2);
-    const ctx = build(p), writer = new SplatBufferWriter(380);
+    const ctx = build(p);
+    const noGas = { ...ctx, gas: null, anchors: [] };
     expect(ctx.gas).toBeTruthy();
-    emitHiiNebulaeSubsystem(writer, { ...ctx, gas: null }, 380, 100);
-    expect(writer.count).toBe(0);
-    emitHiiNebulaeSubsystem(writer, ctx, 380, 100);
-    expect(writer.count).toBeGreaterThan(0);
+    emitHiiNebulaeSubsystem(noGas, 380, 100);
+    expect(noGas.anchors).toHaveLength(0);
+    emitHiiNebulaeSubsystem(ctx, 380, 100);
+    expect(ctx.anchors.filter(region => region.kind === 2).length).toBeGreaterThan(0);
+    expect(ctx.gas!.ionised.ha).toBeGreaterThan(0);
   });
 
   it('matches the Case B line luminosity up to the interpolated template capacity', () => {
@@ -55,46 +57,18 @@ export function checkEmission() {
 
   it('conserves continuum and nebular light when resolving compact siblings', () => {
     const budgets = [380, 1520].map(count => {
-      const writer = new SplatBufferWriter(count);
-      const knots: EmitPrimitiveArgs[] = [];
-      writer.emit = s => knots.push(s);
-      emitHiiNebulaeSubsystem(writer, build(p), count, 100, sfActivityOf(p));
-      expect(knots.reduce((sum, s) => sum + s.lum1e6Lsun, 0)).toBeCloseTo(100, 7);
-      return knots.reduce((sum, s) => sum + s.lum1e6Lsun * s.dustOrNeb, 0);
+      const ctx = build(p);
+      emitHiiNebulaeSubsystem(ctx, count, 100, sfActivityOf(p));
+      const continuum = ctx.anchors.filter(region => region.kind === 2).reduce((sum, region) => sum + region.lum1e6Lsun, 0);
+      expect(continuum).toBeCloseTo(100, 7);
+      return ctx.gas!.ionised.ha / HALPHA_UNIT;
     });
     expect(budgets[0]).toBeGreaterThan(0);
     expect(budgets[0]).toBeCloseTo(budgets[1]!, 7);
   });
 
-  it('keeps compact fronts and gives older siblings less line emission', () => {
-    const ctx = build(p);
-    const writer = new SplatBufferWriter(1520);
-    const knots: EmitPrimitiveArgs[] = [];
-    writer.emit = s => knots.push(s);
-    emitHiiNebulaeSubsystem(writer, ctx, 1520, 100, sfActivityOf(p));
-    const compact = knots.filter(k => k.microDetail >= 2);
-    const diffuse = knots.filter(k => k.microDetail < 2 && k.lum1e6Lsun > 0);
-    expect(diffuse.length).toBeGreaterThan(0);
-    for (const k of diffuse) {
-      expect(k.dustOrNeb).toBeCloseTo(1, 10);
-      expect(k.sx).toBeGreaterThan(3 * k.sz);
-    }
-    const aspect = compact.map(k => k.sx / k.sy);
-    expect(Math.max(...aspect) / Math.min(...aspect)).toBeGreaterThan(3);
-    const byId = new Map(compact.map(k => [k.seedId, k]));
-    const pairs = compact.filter(k => (k.seedId - 50000) % 4 === 0 && byId.has(k.seedId + 2));
-    expect(pairs.length).toBeGreaterThan(10);
-    for (const core of pairs) {
-      const cleared = byId.get(core.seedId + 2)!;
-      expect(cleared.u0).toBeGreaterThan(core.u0);
-      expect(cleared.dustOrNeb).toBeLessThanOrEqual(core.dustOrNeb);
-      const sigmaPc = Math.sqrt(cleared.sx * cleared.sy) * ctx.gas!.kpcPerUnit * 1000;
-      expect(sigmaPc).toBeGreaterThan(7);
-    }
-  });
-
   it('disperses older associations across the local arm normal at both radii', () => {
-    const scene = generateProceduralSplats(p, { obRootDonorSceneRevision: 'test' });
+    const scene = makeGalaxyPopulation(p, { obRootDonorSceneRevision: 'test' });
     const ctx = scene.structureCtx, gas = ctx.gas!;
     for (const outer of [false, true]) {
       const young: number[] = [], old: number[] = [];
@@ -123,7 +97,7 @@ export function checkEmission() {
 
   it('joins cavities to the observed OB rank even after drift and replacement', () => {
     for (const stellarTimeMyr of [0, 21, 73]) {
-      const a = generateProceduralSplats({ ...p, stellarTimeMyr }, { obRootDonorSceneRevision: 'test' });
+      const a = makeGalaxyPopulation({ ...p, stellarTimeMyr }, { obRootDonorSceneRevision: 'test' });
       const donors = new Map(a.obRootDonors!.map(d => [d.id.candidateIndex, d]));
       expect(a.structureCtx.superbubbles.length).toBeGreaterThan(0);
       for (const b of a.structureCtx.superbubbles) {
@@ -135,11 +109,11 @@ export function checkEmission() {
   });
 
   it('retains the contributing winds in donor order across shell bins', () => {
-    const ctx = generateProceduralSplats(p).structureCtx;
+    const ctx = makeGalaxyPopulation(p).structureCtx;
     const gas = ctx.gas!;
-    const { nearby, splats } = emitGasFieldDust(gas, 512, 1);
+    const { nearby, cloudRows } = emitGasFieldDust(gas, 512, 1);
     let hits = 0;
-    for (const { x, y } of splats) {
+    for (const { x, y } of cloudRows) {
       const inside = (b: typeof ctx.superbubbles[number]) =>
         Math.hypot(x - b.x, y - b.y) <= b.radius + 2 * (.035 / gas.kpcPerUnit + .48 * b.radius);
       const full = ctx.superbubbles.filter(inside);
@@ -150,7 +124,7 @@ export function checkEmission() {
   });
 
   it('produces a finite empty-gas endpoint without legacy extinction', () => {
-    const a = generateProceduralSplats({ ...p, gasFraction: 0 });
+    const a = makeGalaxyPopulation({ ...p, gasFraction: 0 });
     expect(a.structureCtx.gas).toBeNull();
     expect(a.structureCtx.units.kpcPerUnit).toBeGreaterThan(0);
     expect(a.emittedIr1e6Lsun).toBe(0);

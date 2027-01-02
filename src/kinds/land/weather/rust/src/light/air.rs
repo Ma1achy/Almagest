@@ -1,4 +1,4 @@
-pub const NL: usize = 16;
+pub const NL: usize = 4;
 pub type V = [f32; NL];
 pub const ZERO: V = [0.; NL];
 pub type P3 = [f64; 3];
@@ -39,7 +39,14 @@ impl<T> Out<T> {
     }
 }
 
+#[path = "air_peak.rs"]
+mod air_peak;
+#[path = "air_solve.rs"]
+mod air_solve;
+pub use air_solve::Solving;
+
 pub struct Scat {
+    pub eddington: [bool; NL],
     pub prof: Vec<f32>,
     pub sca: V,
     pub abs: V,
@@ -61,6 +68,7 @@ pub struct Air {
     pub r: f64,
     pub top: f64,
     pub sun: f64,
+    pub oxygen_cd_m2: f32,
     pub lam: V,
     pub e: V,
     pub albedo: V,
@@ -87,6 +95,7 @@ pub struct Air {
     pub a: Vec<V>,
     pub gd: Vec<V>,
     pub sweeps: usize,
+    pub residual: f64,
 }
 pub struct Local {
     pub peak: V,
@@ -99,41 +108,42 @@ impl Air {
         let words = crate::tables::floats(path);
         let u = |i: usize| words[i].to_bits() as usize;
         let (nl, nz, nt, ns, na, nn) = (u(0), u(1), u(2), u(3), u(4), u(5));
-        assert_eq!(nl, NL);
+
         let f = &words[6..];
         let mut p = 0;
         let mut take = |n: usize| {
             p += n;
             f[p - n..p].to_vec()
         };
-        let v = |x: Vec<f32>| -> V { x.try_into().expect("each band vector takes NL words") };
+        let v = |x: Vec<f32>| -> V { std::array::from_fn(|i| x[i]) };
         let h = take(4);
-        let lam = v(take(NL));
-        let e = v(take(NL));
-        let albedo = v(take(NL));
-        let refr = v(take(NL));
+        let lam = v(take(nl));
+        let e = v(take(nl));
+        let albedo = v(take(nl));
+        let refr = v(take(nl));
         let dens = take(nz);
         let zn = take(nn);
-        let m = take(3 * NL);
+        let m = take(3 * nl);
         let mut rgb = [ZERO; 3];
         for i in 0..NL {
             for c in 0..3 {
-                rgb[c][i] = m[i * 3 + c]
+                rgb[c][i] = m[i * 3 + c] * (nl / NL) as f32
             }
         }
-        let absorb = (0..na).map(|_| (take(nz), v(take(NL)))).collect();
+        let absorb = (0..na).map(|_| (take(nz), v(take(nl)))).collect();
         let scat = (0..ns)
             .map(|_| {
                 let prof = take(nz);
-                let sca = v(take(NL));
-                let abs = v(take(NL));
-                let ph = take(nt * NL);
+                let sca = v(take(nl));
+                let abs = v(take(nl));
+                let ph = take(nt * nl);
                 Scat {
                     prof,
                     sca,
                     abs,
-                    phase: ph.as_chunks::<NL>().0.iter().copied().collect(),
+                    phase: ph.chunks_exact(nl).map(|row| std::array::from_fn(|i| row[i])).collect(),
                     chi: vec![],
+                    eddington: [false; NL],
                     peak: ZERO,
                 }
             })
@@ -142,6 +152,7 @@ impl Air {
             r: h[0] as f64,
             top: h[1] as f64,
             sun: h[2] as f64,
+            oxygen_cd_m2: h[3],
             lam,
             e,
             albedo,
@@ -156,8 +167,8 @@ impl Air {
             n: 0,
             nc: 0,
             quality: 1.,
-            tz: 96,
-            tm: 256,
+            tz: 0,
+            tm: 0,
             emin: vec![],
             tsun: vec![],
             tglow: vec![],
@@ -168,11 +179,12 @@ impl Air {
             a: vec![],
             gd: vec![],
             sweeps: 0,
+            residual: 0.,
         };
         let ext: Vec<f32> = (0..nz)
             .map(|i| {
                 let l = a.local_i(i);
-                l[3].max(l[12])
+                l[3].max(l[0])
             })
             .collect();
         let z = |i: usize| (a.top as f32) * (i as f32 / (nz - 1) as f32).powi(2);
@@ -191,7 +203,11 @@ impl Air {
             }
         }
         a.hs = hs;
+        a.across(96);
         a
+    }
+    pub fn across(&mut self, rows: usize) {
+        (self.tz, self.tm) = (rows, rows * 8 / 3);
     }
     fn local_i(&self, i: usize) -> V {
         let mut e = ZERO;
@@ -313,7 +329,7 @@ impl Air {
             }
         }
     }
-    fn sunlight(&mut self, bend: bool) {
+    pub fn sunlight(&mut self, bend: bool) {
         let (tz, tm) = (self.tz, self.tm);
         self.emin = vec![0.; tz];
         self.tsun = vec![ZERO; tz * tm];
@@ -331,7 +347,7 @@ impl Air {
             }
             for _ in 0..40 {
                 let m = 0.5 * (lo + hi);
-                if me.bent(z, m, 7, bend).is_some() {
+                if me.bent(z, m, 3, bend).is_some() {
                     hi = m
                 } else {
                     lo = m
@@ -341,7 +357,7 @@ impl Air {
             let mut s: Vec<(f64, f64, V, V)> = (0..n)
                 .map(|k| {
                     let a = hi + (hp - hi) * (k as f64 / (n - 1) as f64).powf(3.);
-                    let (b, t, t2) = me.bent(z, a, 7, bend).unwrap_or((0., [60.; NL], ZERO));
+                    let (b, t, t2) = me.bent(z, a, 3, bend).unwrap_or((0., [60.; NL], ZERO));
                     (a - b, a, t, t2)
                 })
                 .collect();
@@ -477,7 +493,7 @@ impl Air {
         self.beta = o.beta;
         let n = o.order;
         let nt = 4096;
-        for s in self.scat.iter_mut() {
+        for (index, s) in self.scat.iter_mut().enumerate() {
             let mut chi = vec![ZERO; n + 2];
             let np = s.phase.len();
             let mut tot = ZERO;
@@ -508,18 +524,7 @@ impl Air {
                 }
             }
             if o.delta > 0. {
-                let f = chi[n + 1];
-                for q in 0..NL {
-                    let d = o.delta * f[q].clamp(0., 0.95);
-                    s.peak[q] = s.sca[q] * d;
-                    s.sca[q] *= 1. - d;
-                    for l in 0..=n {
-                        chi[l][q] = (chi[l][q] - d) / (1. - d)
-                    }
-                    for p in s.phase.iter_mut() {
-                        p[q] /= 1. - d
-                    }
-                }
+                air_peak::scale_peak(s, &mut chi, n, o.delta, self.top as f32, index > 0);
             }
             s.chi = chi
         }
@@ -637,217 +642,8 @@ impl Air {
         self.solve(o);
     }
     pub fn solve(&mut self, o: &Opt) {
-        self.setup(o);
-        self.sunlight(o.bend);
-        let (ni, nj, nc) = (self.zn.len(), self.ax.len(), self.nc);
-        let (x, w) = gauss(o.ups);
-        let mut dirs: Vec<(f64, f64)> = x.iter().zip(&w).map(|(x, w)| (-(x + 1.) * 0.5, w * 0.25)).collect();
-        let d2: Vec<_> = dirs.iter().map(|d| (-d.0, d.1)).collect();
-        dirs.extend(d2);
-        struct Leg {
-            t: f64,
-            z: f64,
-            w: V,
-            loc: Local,
-        }
-        struct Path {
-            legs: Vec<Leg>,
-            end: Option<(f64, V)>,
-        }
-        let mut paths: Vec<Path> = (0..ni * dirs.len()).map(|_| Path { legs: vec![], end: None }).collect();
-        {
-            let out = Out::new(&mut paths);
-            let me: &Air = self;
-            let dirs = &dirs;
-            par(ni * dirs.len(), |q| {
-                let (i, u) = (q / dirs.len(), q % dirs.len());
-                let z0 = me.zn[i] as f64;
-                let m = dirs[u].0;
-                let mut legs = vec![];
-                let end = me.walk(z0, m, |t, z, w, loc| legs.push(Leg { t, z, w, loc }));
-                unsafe { out.set(q, Path { legs, end }) }
-            })
-        }
-        let me: &Air = self;
-        let size = ni * nj * nc;
-        let na = o.around;
-        let pi = std::f64::consts::PI;
-        let sweep = |a: &[V], gd: &[V], first: bool| -> (Vec<V>, Vec<V>) {
-            let mut oa = vec![ZERO; size];
-            let mut og = vec![ZERO; nj];
-            let (pa, pg) = (Out::new(&mut oa), Out::new(&mut og));
-            par(ni * nj, |q| {
-                let (i, j) = (q / nj, q % nj);
-                let ms = me.ax[j] as f64;
-                let sh = (1. - ms * ms).max(0.).sqrt();
-                let r0 = me.r + me.zn[i] as f64;
-                let mut mom = [ZERO; 91];
-                let mut down = ZERO;
-                for (u, &(m, w)) in dirs.iter().enumerate() {
-                    let path = &paths[i * dirs.len() + u];
-                    let st = (1. - m * m).sqrt();
-                    for p in 0..na {
-                        let cp = ((p as f64 + 0.5) * pi / na as f64).cos();
-                        let cs = m * ms + st * sh * cp;
-                        let mut l = ZERO;
-                        let ph = if first { me.blunt(cs) } else { [ZERO; 8] };
-                        for g in &path.legs {
-                            let r = me.r + g.z;
-                            let sm = ((r0 * ms + g.t * cs) / r).clamp(-1., 1.);
-                            if first {
-                                let e = me.lit(g.z, sm);
-                                if e[NL - 1] > 0. {
-                                    for (c, _) in me.scat.iter().enumerate() {
-                                        let d = g.loc.sca[c];
-                                        for x in 0..NL {
-                                            l[x] += g.w[x] * d * ph[c][x] * e[x]
-                                        }
-                                    }
-                                }
-                            } else if sm > -0.42 {
-                                let up = (r0 * m + g.t) / r;
-                                let den = ((1. - sm * sm) * (1. - up * up)).max(1e-12).sqrt();
-                                let s = me.later(
-                                    a,
-                                    g.z as f32,
-                                    &g.loc,
-                                    up as f32,
-                                    sm as f32,
-                                    ((cs - sm * up) / den).clamp(-1., 1.) as f32,
-                                );
-                                for x in 0..NL {
-                                    l[x] += g.w[x] * s[x]
-                                }
-                            }
-                        }
-                        if let Some((t, tr)) = &path.end {
-                            let sm = ((r0 * ms + t * cs) / me.r).clamp(-1., 1.);
-                            let e = if first {
-                                let mut e = me.lit(0., sm);
-                                for x in 0..NL {
-                                    e[x] *= sm.max(0.) as f32
-                                }
-                                e
-                            } else {
-                                let (j, g) = me.mu_at(sm as f32);
-                                let mut e = ZERO;
-                                for x in 0..NL {
-                                    e[x] = gd[j][x] * (1. - g) + gd[j + 1][x] * g
-                                }
-                                e
-                            };
-                            for x in 0..NL {
-                                l[x] += tr[x] * me.albedo[x] / std::f32::consts::PI * e[x]
-                            }
-                        }
-                        let mut b = [0f32; 91];
-                        me.basis(m as f32, cp as f32, &mut b);
-                        let w = (w / na as f64 * 1.) as f32;
-                        for k in 0..nc {
-                            let wb = w * b[k];
-                            for x in 0..NL {
-                                mom[k][x] += wb * l[x]
-                            }
-                        }
-                        if i == 0 && m > 0. {
-                            let wd = w * m as f32 * 4. * std::f32::consts::PI;
-                            for x in 0..NL {
-                                down[x] += wd * l[x]
-                            }
-                        }
-                    }
-                }
-                for k in 0..nc {
-                    unsafe { pa.set(q * nc + k, mom[k]) }
-                }
-                if i == 0 {
-                    unsafe { pg.set(j, down) }
-                }
-            });
-            (oa, og)
-        };
-        // source: Anderson mixing
-        let (b, bg) = sweep(&[], &[], true);
-        let join = |a: Vec<V>, g: Vec<V>| {
-            let mut a = a;
-            a.extend(g);
-            a
-        };
-        let b = join(b, bg);
-        let mut x = b.clone();
-        let (mut dx, mut df): (Vec<Vec<V>>, Vec<Vec<V>>) = (vec![], vec![]);
-        let (mut lx, mut lf): (Vec<V>, Vec<V>) = (vec![], vec![]);
-        let mut n = 0;
-        loop {
-            let (a, g) = sweep(&x[..size], &x[size..], false);
-            let mut f = join(a, g);
-            n += 1;
-            for k in 0..f.len() {
-                for l in 0..NL {
-                    f[k][l] += b[k][l] - x[k][l]
-                }
-            }
-            let (mut e, mut t) = ([0f64; NL], [0f64; NL]);
-            for k in 0..f.len() {
-                for l in 0..NL {
-                    e[l] += (f[k][l] as f64).powi(2);
-                    t[l] += (x[k][l] as f64).powi(2)
-                }
-            }
-            let err = (0..NL).map(|l| (e[l] / t[l].max(1e-300)).sqrt()).fold(0., f64::max);
-            if err < 2e-5 && n >= 5 || n > 160 {
-                if err >= 2e-5 {
-                    eprintln!("not settled: {err:.1e}");
-                }
-                for k in 0..f.len() {
-                    for l in 0..NL {
-                        x[k][l] += f[k][l]
-                    }
-                }
-                break;
-            }
-            if !lx.is_empty() {
-                dx.push(x.iter().zip(&lx).map(|(a, b)| sub(a, b)).collect());
-                df.push(f.iter().zip(&lf).map(|(a, b)| sub(a, b)).collect());
-                if dx.len() > 10 {
-                    dx.remove(0);
-                    df.remove(0);
-                }
-            }
-            lx = x.clone();
-            lf = f.clone();
-            let m = dx.len();
-            let mut y = x.clone();
-            for k in 0..y.len() {
-                for l in 0..NL {
-                    y[k][l] += f[k][l]
-                }
-            }
-            if m > 0 && err > 1e-4 {
-                for l in 0..NL {
-                    let mut g = vec![vec![0f64; m + 1]; m];
-                    for a in 0..m {
-                        for b in 0..=m {
-                            let v = if b < m { &df[b] } else { &f };
-                            g[a][b] = (0..f.len()).map(|k| df[a][k][l] as f64 * v[k][l] as f64).sum()
-                        }
-                        g[a][a] *= 1. + 1e-9
-                    }
-                    if let Some(c) = gaussj(g) {
-                        for a in 0..m {
-                            for k in 0..y.len() {
-                                y[k][l] -= c[a] as f32 * (dx[a][k][l] + df[a][k][l])
-                            }
-                        }
-                    }
-                }
-            }
-            x = y
-        }
-        self.gd = x[size..].to_vec();
-        x.truncate(size);
-        self.a = x;
-        self.sweeps = n + 1;
+        let mut work = Solving::begin(self, o);
+        while !work.sweep(self) {}
     }
     pub fn walk<F: FnMut(f64, f64, V, Local)>(&self, z0: f64, m: f64, mut f: F) -> Option<(f64, V)> {
         let r0 = self.r + z0;

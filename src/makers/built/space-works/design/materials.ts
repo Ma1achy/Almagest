@@ -158,14 +158,12 @@ export function availableMaterialsFor(
   elements: Inventory | undefined,
   allowImagined: boolean,
 ): readonly StructuralMaterial[] {
-  const matching = STRUCTURAL_MATERIALS.filter(
+  return STRUCTURAL_MATERIALS.filter(
     mat =>
       mat.minTechLevel <= techLevel &&
       (!mat.imagined || allowImagined) &&
       elementsProvideAtoms(elements, mat.requiredAtoms),
   );
-  if (matching.length > 0) return matching;
-  return [STRUCTURAL_MATERIALS[0]!];
 }
 
 export function specificStrengthOf(material: StructuralMaterial): number {
@@ -181,9 +179,9 @@ export function bestMaterialForTension(
   elements: Inventory | undefined,
   allowImagined: boolean,
   preferredJoin?: 'bolt' | 'weld' | 'spun' | 'grown',
-): StructuralMaterial {
+): StructuralMaterial | undefined {
   const pool = availableMaterialsFor(techLevel, elements, allowImagined);
-  let best = pool[0]!;
+  let best: StructuralMaterial | undefined;
   let bestScore = -1;
   for (const mat of pool) {
     const joinBonus = preferredJoin && mat.joinStyles.includes(preferredJoin) ? 1.15 : 1.0;

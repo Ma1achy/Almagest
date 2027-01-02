@@ -4,18 +4,22 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { expect, it } from 'vitest';
+import { LANDS, OUT as CHIP_FOLDER } from '../../../tools/build/law/write.mjs';
 
 const root = join(import.meta.dirname, '../../..');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
-const ELSEWHERE = 'its tool lies in the Galaxy-JEPA repository (galaxy_jepa.splats.generate_config), which this one only reads';
+const ABI = [
+  'src/generated/abi.gen.ts',
+  'src/generated/shaders/abi.gen.wgsl',
+  'src/generated/shaders/constants.gen.wgsl',
+];
 const CANNOT: Record<string, string> = {
-  'src/generated/abi.gen.ts': ELSEWHERE,
-  'src/generated/shaders/abi.gen.wgsl': ELSEWHERE,
-  'src/generated/shaders/constants.gen.wgsl': ELSEWHERE,
   'src/generated/hipparcos-data.gen.ts': 'tools/build/tables/hipparcos.py reads a table fetched from the ESA Gaia archive, which is not kept here',
   'src/generated/hole-far-table.gen.ts': 'kinds/cosmos/black-hole/rust/examples/far.rs traces its rays for a long while in Rust before pack.py packs them',
   'src/universe/kernels.wasm.gen.ts': 'tools/studies/objects/universe/build-kernels.mjs needs AssemblyScript, which is not a dependency',
 };
+/** Held to their laws by tools/build/law/write.test.mjs. */
+const CHIP_LAWS = LANDS.map((id: string) => `${CHIP_FOLDER}${id}.gen.wgsl`);
 /** The tool writes beside itself: it is run from a tree of its own. */
 const RUNS: Record<string, { tool: string; with: string }> = { 'src/generated/blue-noise.gen.ts': { tool: 'tools/build/tables/blue-noise.py', with: 'numpy' } };
 
@@ -25,7 +29,7 @@ const INSTRUMENTS = ['src/engine/run/config/physical-cameras.gen.ts', ...['bands
 it('knows every file that a tool writes', () => {
   const written = (f: string) => !f.includes('.twin.') && /\.(ts|wgsl)$/.test(f) && (f.startsWith('src/generated/') || /^\/[/*]+\s*(Generated|Made) by /.test(read(f)));
   const there = readdirSync(join(root, 'src'), { recursive: true, encoding: 'utf8' }).map(f => `src/${f}`).filter(written);
-  expect([...Object.keys(CANNOT), ...Object.keys(RUNS), ...INSTRUMENTS, 'src/core/physics/light/planck.gen.wgsl'].sort()).toEqual(there.sort());
+  expect([...ABI, ...Object.keys(CANNOT), ...Object.keys(RUNS), ...INSTRUMENTS, ...CHIP_LAWS, 'src/core/physics/light/planck.gen.wgsl'].sort()).toEqual(there.sort());
 });
 
 for (const [path, { tool, with: needs }] of Object.entries(RUNS)) {
@@ -40,3 +44,7 @@ for (const [path, { tool, with: needs }] of Object.entries(RUNS)) {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 }
+
+it('reproduces the renderer ABI from its packing definitions', () => {
+  execFileSync(process.execPath, ['tools/build/tables/renderer-abi.mjs', '--check'], { cwd: root });
+});

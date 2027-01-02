@@ -1,8 +1,9 @@
 import type { DynamoRegion, HeatBudget, InsideBodyInput, InsideProfile } from '../records';
 import { surfaceHeat } from '../heat';
 import { rockyLayers } from '../layers';
-import { coreState } from '../core';
+import { coreConvectionMS, coreState } from '../core';
 import { rockyZones } from '../shells';
+import { labelZones, splitIces } from '../ices';
 
 export function solveRockyIcyInside(input: InsideBodyInput): InsideProfile {
   const surface = surfaceHeat(input);
@@ -26,10 +27,9 @@ export function solveRockyIcyInside(input: InsideBodyInput): InsideProfile {
   const dynamoInnerM = innerCoreRadiusM;
   const shellThicknessM = Math.max(0, dynamoOuterM - dynamoInnerM);
   const outerCoreDensity = shellThicknessM > 0 ? meanRhoBetween(dynamoInnerM, dynamoOuterM) : 1e4;
-  // source: Christensen & Aubert 2006 GJI 166, 97 convective velocity scaling u ~ (F_B / rho)^0.4 * P_rot^0.2
   const absSpinS = Math.max(100, Math.abs(input.spinPeriodS));
   const convectiveVelocityMs = coreBuoyancyFluxWm2 > 0 && shellThicknessM > 0
-    ? 5e-4 * ((coreBuoyancyFluxWm2 / 0.03) ** 0.4) * ((absSpinS / 86400) ** 0.2)
+    ? coreConvectionMS(coreBuoyancyFluxWm2, absSpinS)
     : 0;
   const localRossby = shellThicknessM > 0 && convectiveVelocityMs > 0
     ? (convectiveVelocityMs * absSpinS) / (2 * Math.PI * shellThicknessM)
@@ -37,10 +37,6 @@ export function solveRockyIcyInside(input: InsideBodyInput): InsideProfile {
 
   for (let i = 0; i < grid.count; i++) {
     const r = grid.radiusM[i]!;
-    let zIdx = zones.findIndex(z => r >= z.innerRadiusM && r <= z.outerRadiusM + 1e-3);
-    if (zIdx < 0) zIdx = zones.length - 1;
-    grid.zoneIndex[i] = Math.max(0, zIdx);
-
     if (r <= coreRadiusM && coreRadiusM > 0) {
       const coreU = r / coreRadiusM;
       grid.warmthK[i] = centerWarmthK * (1 - 0.24 * coreU * coreU);
@@ -69,6 +65,8 @@ export function solveRockyIcyInside(input: InsideBodyInput): InsideProfile {
     }
   }
   grid.warmthK[grid.count - 1] = input.surfaceWarmthK;
+  const layered = splitIces(zones, grid, input.massKg);
+  labelZones(layered, grid.radiusM, grid.zoneIndex);
 
   const heat: HeatBudget = {
     radiogenicW: radiogenicAtAgeW,
@@ -111,7 +109,7 @@ export function solveRockyIcyInside(input: InsideBodyInput): InsideProfile {
     shape,
     heat,
     dynamo,
-    zones,
+    zones: layered,
     grid,
   };
 }

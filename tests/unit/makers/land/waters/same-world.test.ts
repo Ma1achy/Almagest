@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { direction, nodeAt } from '../../../../../src/core/math/geometry/cube';
+import { CELLS, direction, faceOf, levelForCellM, nodeAt, texelM } from '../../../../../src/core/math/geometry/cube';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { broadGroundM } from '../../../../../src/kinds/land/planet/living/ground/broad';
 import { CLIMATE_SIDE, broad, large, lapse, readAt } from '../../../../../src/makers/land/planet-sites/living/globe';
@@ -9,7 +9,7 @@ import { watersWorldOf } from '../../../../../src/kinds/land/planet/living/sea/w
 import { add, scale, unit } from '../../../../../src/makers/land/terrain/noise';
 import { waterBalance } from '../../../../../src/makers/land/waters/balance';
 import { openWaters, type WatersWorld } from '../../../../../src/makers/land/waters/face';
-import { bentPlaceM } from '../../../../../src/makers/land/waters/sea/inland';
+import { bentPlaceM } from '../../../../../src/makers/land/waters/rivers/inland';
 import { crustCause } from '../../../../../src/makers/land/planet-sites/living/crust';
 
 const radiusM = 6.2e6;
@@ -46,8 +46,30 @@ describe('water comes from the ground, crust and climate that the world has', ()
     const at = face(world);
     for (const dir of spread(24)) {
       const told = at(dir, 5000);
-      if (told.bodyKind === 'sea') expect(told.bedHeightM).toBeCloseTo(broadGroundM(planet, globe, dir), 6);
-      expect(world.bedHeightM(dir)).toBe(broad(large(planet, dir), globe.shore, planet));
+      if (told.bodyKind === 'sea') expect(told.bedHeightM).toBeCloseTo(broadGroundM(planet, globe, dir, levelForCellM(radiusM, 5000)), 6);
+      expect(world.bedHeightM(dir)).toBe(broadGroundM(planet, globe, dir));
+    }
+    for (const level of [5, 9]) {
+      const cellM = texelM(radiusM, level), half = radiusM / cellM;
+      let sea = 0, land = 0;
+      for (const sample of spread(24)) {
+        const { face: side, u, v } = faceOf(sample);
+        const x = Math.round((u + 1) * half), y = Math.round((v + 1) * half);
+        const x0 = Math.floor(x / CELLS) * CELLS, y0 = Math.floor(y / CELLS) * CELLS;
+        const page = livingSheet({ planet, globe, radiusM }, side, level, x0, y0, 1 + CELLS, 1 + CELLS);
+        const dir = direction(side, nodeAt(level, x), nodeAt(level, y));
+        const heightM = page.h[(y - y0) * page.nx + x - x0]!;
+        expect(world.bedHeightM(dir, cellM)).toBeCloseTo(heightM, 6);
+        if (heightM < -50) {
+          const told = at(dir, cellM);
+          expect(told.bodyKind).toBe('sea');
+          expect(told.bedHeightM).toBeCloseTo(heightM, 6);
+          sea++;
+        }
+        if (heightM > 0) land++;
+      }
+      expect(sea).toBeGreaterThan(0);
+      expect(land).toBeGreaterThan(0);
     }
   });
 
@@ -71,11 +93,11 @@ describe('water comes from the ground, crust and climate that the world has', ()
   it('takes rain and warmth from the climate, colder up high', () => {
     const rainless = face(watersWorldOf({ planet, globe: { ...globe, rain: new Float32Array(globe.rain.length) }, radiusM }));
     const rained = face(world);
-    const land = spread(400).filter(d => world.bedHeightM(d) > 300);
+    const land = spread(400).filter(d => world.bedHeightM(d, 5000) > 300);
     expect(land.some(d => rained(d, 5000).bodyKind === 'ground-water')).toBe(true);
     expect(land.every(d => rainless(d, 5000).bodyKind !== 'ground-water')).toBe(true);
     const high = land[0]!;
-    expect(rained(high, 5000).warmthK).toBeCloseTo(readAt(globe.warmth, CLIMATE_SIDE, high) - lapse(planet) * world.bedHeightM(high), 6);
+    expect(rained(high, 5000).warmthK).toBeCloseTo(readAt(globe.warmth, CLIMATE_SIDE, high) - lapse(planet) * world.bedHeightM(high, 5000), 6);
   });
 
   it('lets ground water run down its table, which stands higher where more rain falls, on flat ground too', () => {
@@ -162,5 +184,51 @@ describe('water comes from the ground, crust and climate that the world has', ()
     const told = face(windy(18))(here).wave;
     expect(told.swellSignificantHeightM).toBeGreaterThan(0.3);
     expect(told.directionNorth).toBeLessThan(0);
+  });
+
+  it('reads high dry ground-water from local neighbours without probing distant ocean fetch', () => {
+    let bedReads = 0;
+    const highland = face({
+      ...world,
+      rivers: undefined,
+      lakes: undefined,
+      closedBasinAt: undefined,
+      bedHeightM: () => { bedReads++; return 400; },
+      climateAt: d => ({ warmthK: 288, windEastMS: 12, windNorthMS: 0, rainMYr: 0.4 + 0.3 * Math.sin(40 * d[1]), currentWarmingK: 0, inlandShare: 0.2 }),
+    });
+    const told = highland([1, 0, 0], 1000);
+    expect(told.surfacePresent).toBe(false);
+    expect(told.bodyKind).toBe('ground-water');
+    expect(told.flowEastMS).toBeLessThan(0);
+    expect(bedReads).toBe(5);
+  });
+
+  it('reads coarse deep-sea surface presence and salinity from local bed depths without strait or fetch rays', () => {
+    let bedReads = 0;
+    const ocean = face({
+      ...world,
+      rivers: undefined,
+      lakes: undefined,
+      closedBasinAt: undefined,
+      bedHeightM: () => { bedReads++; return -400; },
+      climateAt: () => ({ warmthK: 288, windEastMS: 12, windNorthMS: 0, rainMYr: 1, currentWarmingK: 0, inlandShare: 0 }),
+    });
+    const told = ocean([1, 0, 0], 2500);
+    expect(told.surfacePresent).toBe(true);
+    expect(told.bodyKind).toBe('sea');
+    expect(told.depthM).toBeCloseTo(400, 1);
+    expect(told.saltGKg).toBeCloseTo(34.8, 6);
+    expect(bedReads).toBe(5);
+    expect(told.saltGKg).toBeCloseTo(told.column.saltGKg, 12);
+    expect(told.wave.heightM).toBe(0);
+    expect(told.wave.swashDepthM).toBe(0);
+
+    bedReads = 0;
+    const mid = ocean([1, 0, 0], 450);
+    expect(mid.surfacePresent).toBe(true);
+    expect(mid.bodyKind).toBe('sea');
+    expect(bedReads).toBe(5);
+    expect(mid.wave.heightM).toBe(0);
+    expect(mid.wave.swashDepthM).toBe(0);
   });
 });

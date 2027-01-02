@@ -15,6 +15,7 @@ export interface Making {
   readonly numbers: Numbers;
   readonly medium: SoundMedium;
   readonly seed: number;
+  readonly pulseSeed?: number;
   readonly events?: EventStream;
   readonly shape: BodyShape;
   readonly struck?: SoundSolid;

@@ -29,7 +29,7 @@ it('runs the sound strips worker with the actual seeded sound law', async () => 
     const expected = stripOf(emit, want, medium);
     expect(expected.ok).toBe(true);
     let heard;
-    const worker = new Worker(new URL('../../../src/engine/sound/mix/strips.worker.ts', import.meta.url), { type: 'module' });
+    const worker = new Worker(new URL('../../../src/engine/sound/mix/strips/make.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => { heard = data; };
     worker.postMessage({ medium, wanted: [want] });
     const until = AbortSignal.timeout(5000);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildWorldClimate, gridOf, seasonStateAt, skyOf, type WorldClimate } from '../../../../../src/makers/land/climate';
-import { atan2, dot3, unit3 } from '../../../../../src/makers/land/climate/math';
+import { atan2, dot3, unit3 } from '../../../../../src/universe/systems/air/climate/math';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
 import { steps } from '../../../../../src/universe/time/clock';
 import { places, turnOf } from '../../../../../src/universe/systems/orbits/orbit';
@@ -20,7 +20,7 @@ function sunOverGround(s: StarSystem, b: Body, seconds: number): Vector3 {
   const host = b.kind === 'moon' ? s.bodies.find(x => x.id === b.about)! : b;
   const sun = starsUnder(s, host.about!).reduce((p, q) => luminosity(q) > luminosity(p) ? q : p);
   const way = unit3(at.get(sun.id)!.map((x, i) => x - here[i]!));
-  return [dot3(way, axes[0]), -dot3(way, axes[1]), dot3(way, axes[2])];
+  return [dot3(way, axes[0]), dot3(way, axes[1]), dot3(way, axes[2])];
 }
 const systems = Array.from({ length: 60 }, (_, i) => makeSystem({ seed: i + 1, mass: i % 3 ? 0.9 : 0.35, age: 4.5, metals: 0 }));
 const wetBodies = systems.flatMap(s => s.bodies.filter(b => b.make === 'sea' && wet(livingPlanet(s, b))).map(b => ({ s, b, planet: livingPlanet(s, b) })));
@@ -55,7 +55,7 @@ describe('generated worlds', () => {
       expect(Math.abs(grid.mean(solution.meanSeaLevelK) - planet.warmth), b.id).toBeLessThan(1.5);
       expect(Math.max(...solution.meanSeaLevelK)).toBeLessThan(350);
       expect(Math.min(...solution.runoffKgM2S.flatMap(m => [...m]))).toBeGreaterThanOrEqual(0);
-      expect(Math.abs(solution.radiationBalanceWm2) < 8 || solution.greenhouse === 0, b.id).toBe(true);
+      expect(Math.abs(solution.radiationBalanceWm2) < 1 || solution.greenhouse === 0, b.id).toBe(true);
     }
   });
 

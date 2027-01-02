@@ -35,17 +35,23 @@ export function worldLevels(request: BareRequest, { around, selection, webSelect
   const camera = widened(request.camera, request.room ?? 0);
   const plugged = worlds?.levels({ request, camera, bodies, systems: scenes, shot });
   const known = bodies || supplied?.size || around.charts?.byFrame.size;
+  const surroundings = around.levels(request, camera, webSelection);
+  const { without } = request.debug, designsAlone = !!without?.includes('galaxies');
+  const delivered = supplied ?? new Map(bodies ? [[bodies.frame.id, bodies]] : []);
   const levels: Record<string, WorldLevel<Cell>> = {
-    ...around.levels(request, camera, webSelection),
-    ...starBranches(request, selection, supplied ?? new Map(bodies ? [[bodies.frame.id, bodies]] : []), scenes, around.charts, around.nearby, !!shot, !!ground),
-    ...ground && { ground: ground.level(patches, request.depthBar) },
+    ...surroundings,
+    galaxies: around.designs?.branches(surroundings.galaxies, delivered, designsAlone) ?? surroundings.galaxies,
+    ...starBranches(request, selection, delivered, scenes, around.charts, around.nearby, around.designs, !!shot, ground),
+    ...ground && { ground: ground.level(patches, request.depthBar, worlds?.groundTake && { universe: worlds.universe, take: worlds.groundTake, moment: request.time }, request.debug) },
     ...plugged?.levels,
     ...changeMarks?.length && { changes: changeLevel(changeMarks) },
   };
   worlds?.hang(levels);
   return {
-    roots: [...around.roots, ...known ? ['stars'] : [], ...plugged?.roots ?? [], ...changeMarks?.length ? ['changes'] : []],
+    roots: [...new Set([...around.roots, 'galaxies']), ...known ? ['stars'] : [], ...plugged?.roots ?? [], ...changeMarks?.length ? ['changes'] : []],
     spaces: [...around.spaces, ...plugged?.spaces ?? [], { frame: request.frames.scene, cell: [0, 0, 0] }],
     levels,
+    // source: design/branches.ts, a designed place hangs on the level of the galaxies, which without them holds the designs alone
+    without: around.designs ? without?.filter(level => level !== 'galaxies') : without,
   };
 }

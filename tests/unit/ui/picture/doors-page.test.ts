@@ -136,7 +136,7 @@ describe('pictures as doors on the page', () => {
       look: next => { freshCamera = next; },
       setMoment: next => { freshMoment = next; },
       go: async next => { freshAddress = next; return succeeded(undefined); },
-      change: (where, key, value) => { freshChanges.push([where, key, value]); return succeeded(undefined); },
+      change: async (where, key, value) => { freshChanges.push([where, key, value]); return succeeded(undefined); },
     };
 
     const applied = valueOf(await applyDoorSave(dropped.save, freshVisit));

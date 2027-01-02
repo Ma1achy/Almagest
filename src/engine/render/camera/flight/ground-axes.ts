@@ -1,5 +1,5 @@
 import { convertVector, sameFrame, type Frame } from '../../../../core/physics/frames/coordinates';
-import { mat3ToQuat } from '../../../../core/physics/frames/rotation';
+import { cameraQuaternionFromRows } from './orientation';
 import type { CameraState } from './state';
 
 function sameAxes(a: Frame | null, b: Frame | null): boolean {
@@ -25,7 +25,7 @@ export function turnWithGround(camera: CameraState, rows: () => Float64Array, fr
     const { rows } = basis, turned = [0, 3, 6].flatMap(k =>
       convertVector(convertVector([rows[k]!, rows[k + 1]!, rows[k + 2]!], scene, basis.frame), to, scene));
     const length = Math.hypot(turned[0]!, turned[1]!, turned[2]!);
-    camera.flyQuat = mat3ToQuat(turned.map(x => x / length));
+    camera.flyQuat = cameraQuaternionFromRows(turned.map(x => x / length));
   }
   basis.shown = camera.flyQuat;
   turning.set(camera, basis);

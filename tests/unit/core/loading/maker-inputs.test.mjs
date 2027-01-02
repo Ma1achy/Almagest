@@ -74,7 +74,7 @@ test('weather light tables reject truncated or inconsistent bands before install
   expect(send(1, drops)).toBe(0);
   expect(send(4, light.subarray(0, -4))).toBe(-4);
   expect(send(4, light)).toBe(0);
-  expect(send(5, drops)).toBe(-3);
+  expect(send(6, drops)).toBe(-3);
   air.writeUInt32LE(0xffffffff, 4);
   expect(send(0, air)).toBe(-4);
 });

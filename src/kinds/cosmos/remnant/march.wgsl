@@ -12,7 +12,7 @@ const SHELL_PHASE: u32 = 5u;  // x, y, z, smooth
 const RM_KNOTS: u32 = 24u;
 const RM_CLOSE: u32 = 4u;
 const RM_MIN_PX: f32 = 3.0;
-// source: kinds/cosmos/remnant/build.wgsl (RB_STEEP)
+// source: engine/render/volume/nebulae/shaders/sheet-build.wgsl (RB_STEEP)
 const RM_LEAN: f32 = 1.05;
 const RM_STRIDE: f32 = 0.92;
 // Reads a ray [M, three shells wider than the view]: this 36, difference from the reference 2 to 9 %; -1e6: 31, 4 to 8 %; RM_KNOTS 90 with RM_STRIDE 0.4, the reference: 82.

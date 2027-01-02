@@ -1,16 +1,13 @@
 import { keepPlaces } from '../../../../../src/makers/cosmos/galaxy/physics/gas/flow/place-disc';
 import { expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
-import { buildGalaxyScene } from '../../../../../src/makers/cosmos/galaxy/scene/galaxy-spec';
-import { deformSplatRange, placeBaseCatalogue, TidalMap } from '../../../../../src/makers/cosmos/galaxy/scene/deformation';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../../../../src/makers/cosmos/galaxy/types';
-import { buildGalaxyStructureContext } from '../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
-import { CameraStarfieldRefiner, joinStars, placedStars, regionStars } from '../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
+import { makeGalaxyPopulation, PRESETS } from '../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { STELLAR_POINT_FLOATS } from '../../../../../src/makers/cosmos/galaxy/types';
+import { CameraStarfieldRefiner, joinStars, regionStars } from '../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
 
 it.each(['spiral', 'barred', 'elliptical'] as const)(
   'matches serial %s stars word for word at the worker handoff', preset => {
     let early: Float32Array | undefined;
-    const data = generateProceduralSplats(PRESETS[preset], {
+    const data = makeGalaxyPopulation(PRESETS[preset], {
       onBirthsReady(ctx, resolved) {
         early = new CameraStarfieldRefiner().setModel('fork', { ...structuredClone(ctx), hii: undefined }, resolved).baseStars;
       },
@@ -19,7 +16,7 @@ it.each(['spiral', 'barred', 'elliptical'] as const)(
       'serial', data.structureCtx, data.resolvedStarLum1e6LsunR,
     ).baseStars;
     expect(early).toBeDefined();
-    early = joinStars([{ buf: early! as Float32Array<ArrayBuffer>, count: early!.length / RADIATIVE_SPLAT_3D_FLOATS }, regionStars(data.structureCtx)], false);
+    early = joinStars([{ buf: early! as Float32Array<ArrayBuffer>, count: early!.length / STELLAR_POINT_FLOATS }, regionStars(data.structureCtx)], false);
     expect(Buffer.from(early!.buffer).equals(Buffer.from(late.buffer))).toBe(true);
   },
 );
@@ -27,11 +24,12 @@ it.each(['spiral', 'barred', 'elliptical'] as const)(
 it.each([PRESETS.barred, PRESETS.edge_on, {...PRESETS.spiral, nStellar: 1200},
   {...PRESETS.spiral, gasFraction: 0}])('preserves packed order and donor joins for $seed', p => {
   const opts = {obRootDonorSceneRevision: 'placement'};
-  const serial = generateProceduralSplats(p, opts);
-  const fork = generateProceduralSplats(p, {...opts, onBirthsReady() {}});
-  expect(fork.count).toBe(serial.count);
-  for (const key of ['splats', 'residuals'] as const)
-    expect(Buffer.from(fork[key].buffer).equals(Buffer.from(serial[key].buffer))).toBe(true);
+  const serial = makeGalaxyPopulation(p, opts);
+  const fork = makeGalaxyPopulation(p, {...opts, onBirthsReady() {}});
+  const bytes = (points?: Float32Array) => points && Buffer.from(points.buffer, points.byteOffset, points.byteLength);
+  expect(bytes(fork.foreground)).toEqual(bytes(serial.foreground));
+  expect(fork).not.toHaveProperty('residuals');
+  expect(serial).not.toHaveProperty('residuals');
   expect(fork.obRootDonors).toEqual(serial.obRootDonors);
   expect(fork.structureCtx.anchors).toEqual(serial.structureCtx.anchors);
 });
@@ -40,7 +38,7 @@ it('moves the resolved outer layer continuously as thickness and warp change', (
   const p = {...PRESETS.edge_on!, stellarMixing: 1};
   keepPlaces(p);
   const layer = (step: number) => {
-    const data = generateProceduralSplats({...p, thick: p.thick + .004 * step,
+    const data = makeGalaxyPopulation({...p, thick: p.thick + .004 * step,
       warpAngleDeg: 18 + step, warpStrength: .48 + .01 * step});
     return { stars: new CameraStarfieldRefiner().setModel('edge', data.structureCtx, data.resolvedStarLum1e6LsunR).baseStars, regions: 16 * regionStars(data.structureCtx).count };
   };
@@ -57,20 +55,4 @@ it('moves the resolved outer layer continuously as thickness and warp change', (
   const full = shift(1);
   expect(full).toBeGreaterThan(0);
   expect(shift(.25) / full).toBeCloseTo(.25, 2);
-});
-
-it('preserves every packed point-star word when sharing the rigid shape transform', () => {
-  const p = PRESETS.antennae_merger;
-  const scene = buildGalaxyScene(p);
-  expect(scene.galaxies).toHaveLength(2);
-  for (const {spec, map} of scene.galaxies) {
-    expect(map).toBeInstanceOf(TidalMap);
-    const ctx = buildGalaxyStructureContext(spec.params, false);
-    const {buf, count} = placedStars(ctx, null, p.nStellar);
-    expect(count).toBeGreaterThan(1);
-    const serial = new Float32Array(buf.buffer.slice(0));
-    deformSplatRange(serial, new Uint32Array(serial.buffer), 0, count, map!);
-    placeBaseCatalogue(buf, count, map!);
-    expect(Buffer.from(buf.buffer).equals(Buffer.from(serial.buffer))).toBe(true);
-  }
 });

@@ -7,7 +7,7 @@ import {
   columnMips, columnSigma, columnTile, discSigma, fieldStretch, logVariance, MACH_CNM, regimeWeight, size,
 } from '../../../../../../../../src/makers/cosmos/galaxy/physics/gas/flow/turbulence';
 import { PRESETS } from '../../../../../../../../src/makers/cosmos/galaxy/presets/galaxies';
-import { generateProceduralSplats } from '../../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { buildGalaxyStructureContext } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
 import { evalCorrugationZ } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/disc/warp';
 import { shearShape } from '../../../../../../../../src/makers/cosmos/galaxy/subsystems/dust/gas';
@@ -156,8 +156,9 @@ describe('T-cont identities', () => {
   it('keeps every splat across 1% edits of MA and b', () => {
     const base = { ...PRESETS.spiral, seed: 628 } as ProceduralGalaxyParams;
     const ids = (params: ProceduralGalaxyParams) => {
-      const { splats, count } = generateProceduralSplats(params);
-      const w = new Uint32Array(splats.buffer, splats.byteOffset, count * 16);
+      const { foreground } = makeGalaxyPopulation(params);
+      const count = (foreground?.length ?? 0) / 16;
+      const w = foreground ? new Uint32Array(foreground.buffer, foreground.byteOffset, foreground.length) : new Uint32Array();
       return { ids: Array.from({ length: count }, (_, i) => w[16 * i + 15]!), pos: Array.from({ length: count }, (_, i) => w[16 * i]!) };
     };
     const ref = ids(base);

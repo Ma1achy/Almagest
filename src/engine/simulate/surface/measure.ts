@@ -5,7 +5,9 @@ import type { Vector3 } from '../solid/geometry/vec';
 import { distance } from '../../../makers/land/terrain/relief/shape';
 import { distanceTo } from './partition';
 
-export interface Surface extends Faces { light?: Float32Array }
+export interface Surface extends Faces { light?: Float32Array; mark?: Float32Array; share?: number }
+// source: crowds/cover.wgsl, a part shows at a place where its own lot there lies under its share
+export const coverLot = (part: number, place: number): number => { let h = Math.imul(part + 1, 374761393) ^ Math.imul(place + 7, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 export const identical: SurfaceError = { omittedM: 0, forwardM: 0, reverseM: 0, lengthM: 0, rmsM: 0, projectedM: 0, appearanceM: 0, light: 0, coverage: 0 };
 
 export function measuredM(e: SurfaceError, distributed = false) {
@@ -24,12 +26,14 @@ export function bounds(surfaces: readonly Surface[]) {
   return { centreM, widthM };
 }
 
-export function projection(side: number, centreM: Vector3, widthM: number, axis: number, capture = false) {
-  const visible = capture ? new Float32Array(9 * side * side) : undefined;
+export function projection(side: number, centreM: Vector3, widthM: number, axis: number, capture: boolean | 'faces' | 'kinds' = false) {
+  const visible = capture === true ? new Float32Array(9 * side * side) : undefined, facing = capture === 'kinds' ? new Float32Array(side * side) : undefined, marked = facing && new Float32Array(side * side), faces = capture && !facing ? new Int32Array(side * side).fill(-1) : undefined;
   const depth = new Float32Array(side * side).fill(-Infinity), light = new Float32Array(side * side);
   const x = (axis + 1) % 3, y = (axis + 2) % 3, scale = side / widthM;
   const ox = side / 2 - centreM[x]! * scale, oy = side / 2 - centreM[y]! * scale;
-  function draw({ p, f, light: sky }: Surface) {
+  function draw({ p, f, light: sky, mark, share = 1 }: Surface, contributions?: Float64Array) {
+    const weights = contributions && new Float32Array(depth.length * 3);
+    const triangles = contributions && new Uint32Array(depth.length);
     for (let t = 0; t < f.length; t += 3) {
       const a = 3 * f[t]!, b = 3 * f[t + 1]!, c = 3 * f[t + 2]!;
       const ax = ox + p[a + x]! * scale, ay = oy + p[a + y]! * scale;
@@ -49,14 +53,27 @@ export function projection(side: number, centreM: Vector3, widthM: number, axis:
         const v = ((j + .5 - ay) * ux - (i + .5 - ax) * uy) / det;
         if (u < 0 || v < 0 || u + v > 1) continue;
         const d = z + u * uz + v * vz, at = j * side + i;
-        if (d <= depth[at]!) continue;
+        if (d <= depth[at]! || share < 1 && coverLot(t / 3 >> 1, at) >= share) continue;
         depth[at] = d;
+        if (faces) faces[at] = t / 3;
+        if (weights && triangles) {
+          triangles[at] = t;
+          weights[3 * at] = cosine * (1 - u - v);
+          weights[3 * at + 1] = cosine * u;
+          weights[3 * at + 2] = cosine * v;
+        }
         if (visible) for (let k = 0; k < 3; k++) {
           visible[at * 9 + k] = p[a + k]!;
           visible[at * 9 + k + 3] = p[b + k]!;
           visible[at * 9 + k + 6] = p[c + k]!;
         }
+        if (facing) { facing[at] = cosine; marked![at] = mark ? mark[a / 3]! * (1 - u - v) + mark[b / 3]! * u + mark[c / 3]! * v : 0; }
         light[at] = cosine * (sky ? sky[a / 3]! * (1 - u - v) + sky[b / 3]! * u + sky[c / 3]! * v : 1);
+      }
+    }
+    if (contributions && weights && triangles) {
+      for (let i = 0; i < depth.length; i++) if (depth[i]! > -Infinity) {
+        for (let k = 0; k < 3; k++) contributions[f[triangles[i]! + k]!]! += weights[3 * i + k]!;
       }
     }
   }
@@ -65,10 +82,17 @@ export function projection(side: number, centreM: Vector3, widthM: number, axis:
     for (let i = 0; i < depth.length; i++) if (depth[i]! > -Infinity) { area++; flux += light[i]!; }
     return { area, flux, depth };
   }
-  return { draw, sum, depth, light, visible };
+  function clear() { depth.fill(-Infinity); light.fill(0); faces?.fill(-1); visible?.fill(0); }
+  return { draw, sum, clear, depth, light, visible, faces, facing, marked };
 }
 
-export function appearance(a: Surface, b: Surface, side = 96) {
+// source: Nyquist and Shannon, a part shows where two pixels lie across it
+// source: MEASURED on five small plants (1 January 2027): 96 pixels told 3 to 7 mm where 1536 told 0.1 to 0.7, and 384 and 768 come within 0.6 and 0.3 mm of those
+const LEAST_PX = 96, MOST_PX = 512;
+export const sideFor = (widthM: number, partM: number): number => Math.min(MOST_PX, Math.max(LEAST_PX, Math.ceil(2 * widthM / partM)));
+
+export const appearance = (a: Surface, b: Surface, partM = Infinity) => appearanceAcross(a, b, sideFor(bounds([a, b]).widthM, partM));
+export function appearanceAcross(a: Surface, b: Surface, side: number) {
   const { centreM, widthM } = bounds([a, b]);
   return compareViews([0, 1, 2].map(axis => {
     const see = (mesh: Surface) => {

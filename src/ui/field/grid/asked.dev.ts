@@ -1,3 +1,6 @@
+import { UniverseChanges } from '../../../names/change/updates';
+import { visitFaces } from '../../../session/plug/visit-faces';
+import { read } from '../../../universe/time/clock';
 import { FieldSource } from '../../../search/field/site';
 import { unusable } from '../../../session/agent-tools/answer';
 import { numberOf } from '../../../names/number';
@@ -14,18 +17,25 @@ export interface GridAsk {
   readonly ticks: string;
   readonly place?: { readonly galaxy: Address; readonly star?: StarPlace; readonly body?: string };
   readonly named: boolean;
+  readonly edits?: ReturnType<UniverseChanges['visible']>;
   readonly flags: Record<string, string>;
 }
 
-export function gridOf({ kind, seed, how, ticks, place, named, flags }: GridAsk): ReturnType<typeof fieldGrid> {
-  const source = new FieldSource(seed, how);
-  if (!place) return fieldGrid(source.host({ ticks }), kind, flags);
+export async function gridOf({ kind, seed, how, ticks, place, named, flags, edits }: GridAsk, live?: ReturnType<ReturnType<typeof visitFaces>>['take']) {
+  const time = read(ticks);
+  if (!time.ok) return unusable(time.error.message);
+  const changes = new UniverseChanges({ seed, recipe: how });
+  if (edits) changes.load(edits.changes, edits.tiles);
+  const take = live ?? visitFaces()({ seed, how }, changes).take;
+  const source = new FieldSource(seed, how, undefined, undefined, changes);
+  const grid = (host: ReturnType<FieldSource['host']>) => fieldGrid(host, kind, flags, take);
+  if (!place) return grid(source.host({ ticks }));
   const { galaxy } = place;
   const host = source.host({ ticks, galaxy });
   const record = host.source.sky.recordNow(galaxy, host.source.etaMpc);
   if (!record.ok) return unusable(record.error.message);
-  if (kind === 'galaxy') return fieldGrid(host, kind, flags);
-  if (place.star && place.body) return fieldGrid(source.host({ ticks, galaxy, star: place.star, body: place.body }), kind, flags);
+  if (kind === 'galaxy') return grid(host);
+  if (place.star && place.body) return grid(source.host({ ticks, galaxy, star: place.star, body: place.body }));
   if (named) return unusable('Give a world number or use here on the ground');
   const stars = host.source.far.ring(galaxy, [0, 0, 0], 0);
   if (!stars) return unusable('Stars not in yet at this address');
@@ -34,7 +44,7 @@ export function gridOf({ kind, seed, how, ticks, place, named, flags }: GridAsk)
     const at = { ticks, galaxy, star: star.in };
     const system = source.host(at).system();
     const body = system?.bodies.find(b => b.kind === 'planet' && b.make !== 'neptune' && b.make !== 'giant');
-    if (body && numberOf({ galaxy, star, body: body.id })) return fieldGrid(source.host({ ...at, body: body.id }), kind, flags);
+    if (body && numberOf({ galaxy, star, body: body.id })) return grid(source.host({ ...at, body: body.id }));
   }
   return unusable('No ground in the central star cells. Give a world number');
 }

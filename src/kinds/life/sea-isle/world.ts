@@ -1,6 +1,6 @@
 import { item, laidKind } from '../../../engine/simulate/things/laid-kind';
 import { type Copy, shapesOf } from '../../../makers/shared/laid/shapes';
-import { madeCell } from '../../../engine/run/things/made-land';
+import { madeCell } from '../../../engine/run/things/ground/made';
 import { isleLamps, isleMaker, isleScene, type IsleView } from '../../../makers/life/alien-seas/isles';
 
 export const isleLaid = (isle: IsleView) => shapesOf({ isle }, isleScene(isle));

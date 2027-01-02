@@ -64,6 +64,55 @@ fn anvil(al: f32, ac: f32, a: f32, len: f32, seed: u32) -> Ice {
 }
 fn clump(h: u32, x: f32, y: f32, rad: f32, m: u32, out: f32) -> vec2f { var hh = 0.0; var mm = 0.0; for (var i = 0u; i < m; i++) { let u = hash(bitcast<i32>(h), i32(i), 5, 3u); var a = 0.0; var l = 0.0; var s = 0.8; if (i > 0u) { a = f32(u & 255u) * 0.02454; l = rad * (0.35 + 0.85 * b8(u, 8u)); let q = b8(u, 16u); s = 0.22 + 0.42 * q * q; } let d = vec2f(x - l * cos(a), y - out * l * sin(a)); let z = 1.0 - dot(d, d) / (rad * s * rad * s); if (z > 0.0) { hh = max(hh, pow(z, 0.45) * (0.45 + 0.6 * s)); mm = 1.0 - (1.0 - mm) * (1.0 - z); } } return vec2f(hh, mm); }
 
+// source: Bolton (1980), Mon. Wea. Rev. 108, 1046; Holton moist adiabat; Brenguier et al. (2000), J. Atmos. Sci. 57, 803; Miles et al. (2000), J. Atmos. Sci. 57, 295; Martin et al. (1994), J. Atmos. Sci. 51, 1823; Stephens (1978), J. Atmos. Sci. 35, 2111.
+fn sat_vapour_pa(temp_k: f32) -> f32 {
+  let tc = clamp(temp_k - 273.15, -80.0, 60.0);
+  return 611.2 * exp(17.67 * tc / (tc + 243.5));
+}
+
+fn adiabatic_lwc_rate(temp_k: f32, pressure_pa: f32) -> f32 {
+  let es = sat_vapour_pa(temp_k);
+  let qs = 0.62198 * es / max(pressure_pa - es, 100.0);
+  let lv = 2.501e6;
+  let cp = 1004.5;
+  let rd = 287.05;
+  let rv = 461.5;
+  let gamma_d = 9.76e-3;
+  let gamma_m = gamma_d * (1.0 + lv * qs / (rd * temp_k)) / (1.0 + lv * lv * qs / (cp * rv * temp_k * temp_k));
+  let rho_a = pressure_pa / (rd * temp_k);
+  return max(rho_a * (cp / lv) * (gamma_d - gamma_m), 0.0);
+}
+
+fn espy_lcl_km(ts_k: f32, rh: f32) -> f32 {
+  // source: Lawrence (2005), Bull. Amer. Meteor. Soc. 86, 225; Espy lifting condensation level from Clausius-Clapeyron dewpoint depression.
+  let t = clamp(ts_k, 210.0, 340.0);
+  let depression = (461.5 * t * t / 2.501e6) * (-log(clamp(rh, 0.25, 0.99)));
+  return clamp(0.125 * depression, 0.25, 3.0);
+}
+
+fn stephens_tau(ts_k: f32, base_km: f32, hgt_km: f32, thick_km: f32, f_ad: f32, sea: f32) -> f32 {
+  if (thick_km <= 1e-4 || f_ad <= 1e-4) { return 0.0; }
+  let h_m = thick_km * 1000.0;
+  let z_b_km = max(base_km, hgt_km);
+  let dz_tot = max(z_b_km - hgt_km, 0.0);
+  // source: dry adiabat 9.76 K/km in the mixed boundary layer, US Standard Atmosphere 6.5 K/km in the free troposphere.
+  let t_b = max(ts_k - 9.76 * min(dz_tot, 1.5) - 6.5 * max(dz_tot - 1.5, 0.0), 210.0);
+  let p_b = 101325.0 * exp(-z_b_km / 8.4);
+  let t_mid = max(t_b - 5.5 * 0.5 * thick_km, 210.0);
+  let p_mid = 101325.0 * exp(-(z_b_km + 0.5 * thick_km) / 8.4);
+  let c_w = 0.5 * (adiabatic_lwc_rate(t_b, p_b) + adiabatic_lwc_rate(t_mid, p_mid));
+  let lwp = 0.5 * f_ad * c_w * h_m * h_m;
+  let lwc = lwp / max(h_m, 1.0);
+  let nd = mix(2.8e8, 7.0e7, clamp(sea, 0.0, 1.0));
+  let k_disp = mix(0.67, 0.80, clamp(sea, 0.0, 1.0));
+  let rho_w = 1000.0;
+  let r_v = pw(3.0 * lwc / (4.0 * PI * rho_w * nd), 1.0 / 3.0);
+  let r_eff = clamp(r_v / pw(k_disp, 1.0 / 3.0), 4.0e-6, 25.0e-6);
+  let ice_frac = sm(268.0, 238.0, t_mid);
+  let r_opt = mix(r_eff, 40.0e-6, ice_frac);
+  return 1.5 * lwp / (rho_w * r_opt);
+}
+
 fn column(d: vec3f, at: u32) -> array<f32, 24> {
   var c: array<f32, 24>; p = d * P.r; tx = P.texel; F = at * C; let rr = max(length(d.xy), 1e-9); e = vec3f(-d.y / rr, d.x / rr, 0.0); n = cross(d, e); let ld = land[2u * at]; let hgt = max(ld.x, 0.0); let sea = mix(clamp(f(26u), 0.0, 1.0), select(0.0, 1.0, ld.x < 0.0), 0.25);
   dvl = vec2f(f(11u), f(12u)); dvh = vec2f(f(13u), f(14u)); let wl = dir(dvl); let wh = dir(dvh); let spl = length(dvl); let sph = length(dvh); let rh = vec4f(f(4u), f(5u), f(6u), f(7u)); let w = vec4f(f(0u), f(1u), f(2u), f(3u)); let ts = f(16u); let cl = tx * max(f(33u), 1.0); let ch = tx * max(f(34u), 1.0);
@@ -72,7 +121,7 @@ fn column(d: vec3f, at: u32) -> array<f32, 24> {
   var gm = 0.0; for (var g = 0u; g < 2u; g++) { if (gw(g) > 0.01) { gm += 1.49 * gw(g) * fbm(drift(dvl, age(g)), 60.0, 0.35, tx, 0.40, 13u + gs(g)); } } let vm = 2.2 * fbm_rest(60.0, 0.35, tx, 0.40);
   let warm = sm(283.0, 296.0, ts); let sink = sm(-0.05, 0.05, f(17u)) * (1.0 - sm(0.50, 0.85, rh.y)); let cold = sm(5.0, 9.5, f(15u)) * sm(5.0, 11.0, spl) * sea * (1.0 - sm(0.7, 0.95, rh.y));
   let sheet = max(max(sm(16.5, 23.0, f(10u)) * sink * (0.25 + 0.75 * sea) * sm(0.55, 0.85, rh.x), 0.75 * sm(0.82, 1.0, rh.x) * (1.0 - sm(270.0, 285.0, ts)) * sm(0.25, 0.7, rh.y)), 0.42 * sm(0.60, 0.92, rh.x) * (1.0 - sm(276.0, 290.0, ts)) * (0.45 + 0.55 * sea)) * (1.0 - cold);
-  let front = sm(0.02, 0.25, w.x + w.y) * (1.0 - warm); let full = 2.1 * sheet + 0.55 * front + 0.62 * gl * (0.35 + 0.65 * sm(0.02, 0.35, sheet + front)) - 0.66; var tl = 0.0; var hl = 0.0; var heap = 0.0; let base0 = 0.45 + 1.4 * clamp(1.0 - rh.x, 0.0, 0.7); var rims = 0.0; var rimw = 0.0;
+  let front = sm(0.02, 0.25, w.x + w.y) * (1.0 - warm); let full = 2.1 * sheet + 0.55 * front + 0.62 * gl * (0.35 + 0.65 * sm(0.02, 0.35, sheet + front)) - 0.66; var tl = 0.0; var hl = 0.0; var heap = 0.0; let base0 = espy_lcl_km(ts, rh.x); let base_low = max(base0 * mix(1.0, 0.85, sm(0.1, 0.6, sheet)), 0.25) + hgt; var rims = 0.0; var rimw = 0.0;
   if (full > -1.15) {
     let coarse = sm(-0.4, 0.4, gx + 0.4 * gl); var ec = vec2f(0.0); var sn = 0.0; for (var i = 0u; i < 2u; i++) { let sz = select(38.0, 21.0, i == 0u); let k = select(coarse, 1.0 - coarse, i == 0u); if (k < 0.01) { continue; } let v = 1.0 - sm(0.045, 0.125, tx / sz); sn += k * v; if (v > 0.0) { ec += k * v * hour_cell(sz); } }
     var LL = array<f32, 9>(64.0, 31.0, 15.0, 7.0, 3.2, 1.5, 0.7, 0.33, 0.15); var LA = array<f32, 9>(0.62, 0.70, 0.52, 0.28, 0.16, 0.10, 0.07, 0.05, 0.035); let cap = mix(0.30, 1.0, sm(15.0, 21.0, f(10u)) * (1.0 - 0.7 * front)); var cf = 0.0; var miss = 0.0; var all = 0.0; var bumps = 0.0;
@@ -82,11 +131,17 @@ fn column(d: vec3f, at: u32) -> array<f32, 24> {
     let bare = sm(290.0, 296.0, ts) * (1.0 - sm(0.12, 0.45, sheet)); let mc = 0.13 + 0.60 * min(full, 1.1) - 0.9 * bare - 0.65 * pocket + 0.17 * gl + 0.10 * gh + 0.16 * cf; let made = sm(0.01, 0.16, sheet + 0.5 * front) * (1.0 - sm(290.0, 297.0, ts)); let mo = 0.60 * full - 0.30 + (1.05 * wall * (0.50 + 0.80 * knot) - 0.42) * sn + 0.30 * gm + 0.24 * lump - 1.6 * (1.0 - made); let open = open0 * (0.15 + 0.85 * made);
     let tc = min(soft(mc, 0.006 + 0.066 * miss), 1.5); let to = min(soft(mo, 0.012 + 0.04 * vm + 0.42 * (1.0 - sn)), 2.0); let t = mix(tc, to, open);
     let hc = 0.03 + max(0.34 * sqrt(min(tc, 1.2)) * (1.0 + 0.34 * cf), 0.02 + 0.05 * tc) + bumps * sm(0.05, 0.5, tc); let ho = max(1.35 * (0.35 + 0.65 * knot * sn) * sqrt(min(to, 1.5)) * max(1.0 + 0.30 * lump + 0.08 * gm, 0.20) + 0.17 * lump * sm(0.0, 0.4, to), 0.03); let hh = mix(hc, ho, open);
-    let kc = 17.0 * pw(tc, 1.35) * exp(min(0.60 * cf, 1.2)) * (1.0 - 0.02 * miss); let ko = 17.0 * pw(to, 1.35) * exp(min(0.85 * lump * (0.4 + 0.6 * sn) + 0.12 * gm, 1.3)) * (1.0 - 0.08 * (1.0 - sn) - 0.10 * vm); tl += mix(kc, ko, open);
+    let fill_c = sm(0.0, 0.25, tc) * (1.0 - 0.02 * miss);
+    let fill_o = sm(0.0, 0.25, to) * max(1.0 - 0.08 * (1.0 - sn) - 0.10 * vm, 0.15);
+    let f_ad_c = clamp(0.66 * (0.55 + 0.45 * min(tc, 1.5)), 0.0, 0.90) * fill_c;
+    let f_ad_o = clamp(0.45 * (0.50 + 0.50 * min(to, 2.0) / 1.5), 0.0, 0.78) * fill_o;
+    let kc = stephens_tau(ts, base_low, hgt, hc, f_ad_c, sea);
+    let ko = stephens_tau(ts, base_low, hgt, ho, f_ad_o, sea);
+    tl += mix(kc, ko, open);
     hl = max(hl, 0.08 + hh); heap = max(heap, mix(0.30, 0.75, open) * sm(0.0, 0.1, t)); rimw = open0 * made * sm(-1.15, -0.7, full); rims = rimw * sn * (1.5 * wall * (0.5 + 0.7 * knot) - 0.75);
   }
   if (cold > 0.02) { let old = sm(-0.6, 0.5, gl + 1.2 * (cold - 0.5)); let v = seen(32.0); var ec = vec2f(0.2, 0.4); if (v > 0.0) { ec = hour_cell(32.0); } let knot = 1.0 - sm(0.05, 0.5, ec.y); let wall = (1.0 - sm(0.03, 0.24, ec.x)) * (0.7 + 0.5 * knot) - 0.36; let vs = seen(7.0); var st = 0.0; if (vs > 0.0) { st = hour_streak(dvl, wl, 1.2, 14.0, 44u, 9.0, 9.0, tx, 0.35, 41u); }
-    let lump = 0.62 * lumps(4.5, 381u) + 0.50 * lumps(2.0, 391u); let m = cold - 0.55 + 0.30 * gl + mix(0.55 * st * vs, 1.25 * wall * v, old) + 0.24 * gm + 0.16 * lump; let t = soft(m, 0.02 + 0.06 * vm + 0.12 * (1.0 - mix(vs, v, old))); tl += 26.0 * pw(min(t, 1.5), 1.2) * exp(0.25 * lump) * (1.0 - 0.22 * (1.0 - mix(vs, v, old)) - 0.12 * vm); hl = max(hl, (0.4 + 2.0 * min(t, 1.2) * mix(0.6, 1.2, old)) * max(1.0 + 0.2 * lump, 0.3)); heap = max(heap, sm(0.0, 0.1, t)); }
+    let lump = 0.62 * lumps(4.5, 381u) + 0.50 * lumps(2.0, 391u); let m = cold - 0.55 + 0.30 * gl + mix(0.55 * st * vs, 1.25 * wall * v, old) + 0.24 * gm + 0.16 * lump; let t = soft(m, 0.02 + 0.06 * vm + 0.12 * (1.0 - mix(vs, v, old))); let h_cold = (0.4 + 2.0 * min(t, 1.2) * mix(0.6, 1.2, old)) * max(1.0 + 0.2 * lump, 0.3); let f_cold = 0.38 * sm(0.0, 0.25, t) * max(1.0 - 0.22 * (1.0 - mix(vs, v, old)) - 0.12 * vm, 0.15); tl += stephens_tau(ts, base_low, hgt, h_cold, f_cold, sea); hl = max(hl, h_cold); heap = max(heap, sm(0.0, 0.1, t)); }
   let va = seen(42.0); var arcs = (1.0 - va) * 0.24 * sm(-0.5, 0.9, gx + 0.3 * gh); if (va > 0.0) { arcs += va * sm(-0.5, 0.9, gx + 0.3 * gh) * 1.9 * ((1.0 - sm(0.03, 0.30, hour_cell(42.0).x)) - 0.42); }
   let vr = seen(9.0); var rows = 0.0; if (vr > 0.0) { rows = vr * hour_streak(dvl, wl, 2.0, 26.0, 44u, 6.0, 11.0, max(tx, 1.0), 0.30, 45u); } rows *= sm(3.0, 9.0, spl); let damp = sm(0.42, 0.80, rh.x); let call = 0.75 * rows + arcs * (1.0 - rimw) + 1.5 * rims;
   var ca = 0.0; var cb = 0.0; for (var g = 0u; g < 2u; g++) { if (gw(g) > 0.01) { let q = drift(dvl, age(g)); ca += gw(g) * fbm(warp(q, 16.0, 70.0, 403u), 190.0, 60.0, tx, 0.3, 401u + gs(g)); let a = worley(warp(warp(q, 11.0, 52.0, 409u), 3.0, 13.0, 412u) / 62.0, 415u + gs(g)); cb += gw(g) * (1.0 - sm(0.02, 0.42, a.y - a.x)); } } cb *= 1.0 - sm(0.12, 0.35, tx / 62.0); let cc = 1.49 * ca + 1.5 * (cb - 0.42); let crowd_ = min(1.05 * cc - 0.75 + 1.24 * sm(0.12, 0.35, tx / 62.0), 1.6) * (1.0 - rimw);
@@ -99,8 +154,8 @@ fn column(d: vec3f, at: u32) -> array<f32, 24> {
             let k = sm(0.0, 0.25, pr * 1.12 - b8(h, 0u)) * gw(g) * life; if (k <= 0.0) { continue; } let rad = sz * 0.098 * exp2(1.55 * pw(b8(h, 8u), 1.6)) * sqrt(k); near = max(near, k * (1.0 - length(S.v) / (rad * 3.2))); var hh = 0.0; var mm = 0.0; let nh = select(5u, 8u, o < 2u); let el = select(vec2f(1.45, 0.85), vec2f(2.1, 0.75), o < 2u);
             for (var i = 0u; i < nh; i++) { let u0 = h * 2654435761u; let rt = (5u * i) & 31u; let u = select((u0 << rt) | (u0 >> (32u - rt)), u0, rt == 0u); var an = 0.0; var l = 0.0; var s = 1.0; if (i > 0u) { an = f32(u & 255u) * 0.02454; l = rad * (0.55 + 0.65 * b8(u, 8u)); s = 0.36 + 0.38 * b8(u, 16u); } let v2 = vec2f(dot(S.v, wl) - el.x * l * cos(an), dot(S.v, wn) - el.y * l * sin(an)); let zz = 1.0 - dot(v2, v2) / (rad * s * rad * s); if (zz > 0.0) { hh = max(hh, pow(zz, 0.42) * pow(s, 0.8)); mm = 1.0 - (1.0 - mm) * (1.0 - zz); } }
             cu_top = max(cu_top, v * k * hh * grow(rad) * deepn * (0.70 + 0.75 * b8(h, 16u))); core = max(core, v * mm); } } } } crowd = max(crowd, near * v); shown = max(shown, v); } }
-    if (cu_top > 0.0) { cu_t = 26.0 * cu_top * (0.6 + 0.4 * min(cu_top, 2.5)); } }
-  let solid = sm(0.0, 0.25, cu_top); if (tl > 0.0 || cu_top > 0.0 || veil > 0.0) { let base = max(base0 * mix(1.0, 0.85, sm(0.1, 0.6, sheet)), 0.25) + hgt; let deep = max(max(hl, cu_top), max(select(0.0, 0.35, veil > 0.0), 0.05)); c[0] = base; c[1] = base + deep; c[2] = (tl + cu_t + veil) / deep; c[10] = max(heap, solid); c[15] = core * sm(0.0, 0.5, cu_t / (cu_t + tl + veil + 0.01)); } else { c[0] = max(base0, 0.25) + hgt; c[1] = c[0]; }
+    if (cu_top > 0.0) { cu_t = stephens_tau(ts, base_low, hgt, cu_top, 0.22, sea); } }
+  let solid = sm(0.0, 0.25, cu_top); if (tl > 0.0 || cu_top > 0.0 || veil > 0.0) { let base = base_low; let deep = max(max(hl, cu_top), max(select(0.0, 0.35, veil > 0.0), 0.05)); c[0] = base; c[1] = base + deep; c[2] = (tl + cu_t + veil) / deep; c[10] = max(heap, solid); c[15] = core * sm(0.0, 0.5, cu_t / (cu_t + tl + veil + 0.01)); } else { c[0] = max(base0, 0.25) + hgt; c[1] = c[0]; }
   if (tx < 3.0 && full < -0.2 && cold < 0.02) { var best = 0.0; let a0 = lo_(p, 1100.0, 0.42); let a1 = hi_(p, 1100.0, 0.42); for (var z = a0.z; z <= a1.z; z++) { for (var y = a0.y; y <= a1.y; y++) { for (var x = a0.x; x <= a1.x; x++) { let S = spot(p, 1100.0, 921u, 0.42, vec3i(x, y, z)); if (!S.ok || (S.h & 255u) > 90u) { continue; } let an = f32((S.h >> 16u) & 255u) * 0.02464; let xy = vec2f(dot(S.v, e), dot(S.v, n)); let u = xy.x * cos(an) + xy.y * sin(an); let v = xy.y * cos(an) - xy.x * sin(an) + u * u / 1900.0 + 1.6 * noise(vec3f(u / 70.0, 0.5, f32(S.h & 63u)), 922u); for (var i = 0u; i <= ((S.h >> 8u) & 3u); i++) { let fi = f32(i); let q = (v - 10.5 * fi) / (1.15 * pow(0.75, fi)); if (abs(q) < 1.0) { best = max(best, sqrt(1.0 - q * q) * sm(300.0, 190.0, abs(u) + 40.0 * fi) * pow(0.85, fi)); } } } } } if (best > 0.05 && c[2] * (c[1] - c[0]) < 12.0) { let h = 0.62 * best; c[0] = 0.95 - 0.85 * h; c[1] = 0.95 + h * (1.0 + 0.08 * gm); c[2] = 26.0; c[10] = 0.0; c[15] = 0.0; } }
   let trop = 8.6 + 6.8 * sm(278.0, 300.0, ts); let lw = (w.x * 0.4 + w.y + w.z) * (1.0 - 0.94 * sm(288.0, 296.5, ts)); let rm = 0.55 * sm(0.72, 1.0, rh.y) + 0.45 * sm(0.70, 1.0, rh.z); let s27 = sm(2.0, 7.0, tx);
   let af = 0.40 * clamp(log(max(lw, 1e-5) * 9.0), -5.0, 2.4) + 0.85 * (rm - 0.45) + 0.42 * gx + 0.36 * gl + 0.17 * gm * (1.0 - 0.45 * s27) + 0.12; let fr = soft(af, 0.012 + vm * 0.073 + 0.05 * s27); var tf = min(5.5 * pw(fr, 1.25) * exp(0.95 * min(fr, 2.4)), 130.0); var sq = 0.0; if (tf > 1.0 && w.y + w.z > 0.12) { let v = seen(13.0); if (v > 0.0) { var ce = 0.0; for (var g = 0u; g < 2u; g++) { if (gw(g) > 0.01) { ce += gw(g) * cell3(drift(dvl, age(g)), 13.0, gs(g)).x; } } sq = v * (sm(0.0, 0.4, ce) - 0.55); } } let burst = sm(0.12, 0.6, w.y + w.z) * sm(0.8, 1.6, fr); tf *= exp(0.9 * sq * burst);
@@ -120,7 +175,7 @@ fn column(d: vec3f, at: u32) -> array<f32, 24> {
   var lee = 0.0; if (tx < 6.0 && spl > 4.0) { let q = land[2u * at + 1u]; lee = sm(0.7, 2.2, max(q.x, 0.0) - hgt + 0.5 * min(q.y, 1.0)) * sm(0.35, 0.7, rh.y); } let vs = seen(8.0); let across = normalize(cross(d, select(normalize(wh * sph - wl * spl), wl, lee > 0.3))); var rip = 0.0; if (vs > 0.0) { rip = hour_streak(0.6 * dvl, across, 2.0, 40.0, 84u, 2.4, 6.0, tx, 0.45, 81u); }
   let am = 1.9 * (0.5 * rh.y + 0.5 * rh.z - 0.70) + 0.20 * clamp(log(max(max(w.y, w.z), 1e-5) * 14.0), -3.0, 1.0) + 0.50 * gx + 0.22 * gl + 0.95 * lee - 0.50 - 0.22 * warm; let patch_ = sm(0.5, 1.4, gh - 0.5 * gl + 0.4 * gm + 1.5 * lee); var ta = soft(am + 0.55 * rip * vs * patch_ + 0.22 * patch_ + 0.20 * gm * (1.0 - 0.4 * patch_), 0.02 + 0.03 * vm + 0.08 * (1.0 - vs)); var feather = 0.0;
   if (ta > 0.15 && tx < 8.0 && ts < 303.0) { let a0 = lo_(p, 120.0, 0.3); let a1 = hi_(p, 120.0, 0.3); for (var z = a0.z; z <= a1.z; z++) { for (var y = a0.y; y <= a1.y; y++) { for (var x = a0.x; x <= a1.x; x++) { let S = spot(p, 120.0, 901u, 0.3, vec3i(x, y, z)); if (!S.ok || (S.h & 255u) > 70u) { continue; } let b = b8(S.h, 8u); let a = f32((S.h >> 16u) & 255u) * 0.02464; let xy = vec2f(dot(S.v, e), dot(S.v, n)); let u = (xy.x * cos(a) + xy.y * sin(a)) / (5.0 + 13.0 * b); let v = (xy.y * cos(a) - xy.x * sin(a)) / (3.0 + 4.0 * b); ta *= sm(0.86, 1.04, length(vec2f(u, v)) * (1.0 + 0.10 * gm)); feather = max(feather, sm(0.62, 0.15, length(vec2f(u, 2.6 * v)) + 0.18 * gm)); } } } }
-  { let z = 3.4 + 2.4 * warm + 0.5 * gl + 0.12 * rip * patch_ * vs + hgt * 0.6; let th = 0.25 + 0.35 * min(ta, 1.6); c[12] = z; c[13] = z + th; if (ta > 0.004) { c[14] = min(6.5 * pw(ta, 1.3), 22.0) / th; } }
+  { let z = 3.4 + 2.4 * warm + 0.5 * gl + 0.12 * rip * patch_ * vs + hgt * 0.6; let th = 0.25 + 0.35 * min(ta, 1.6); c[12] = z; c[13] = z + th; if (ta > 0.004) { c[14] = min(stephens_tau(ts, z, hgt, th, 0.50 * sm(0.004, 0.45, ta), sea), 22.0) / th; } }
   var st = 0.0; for (var g = 0u; g < 2u; g++) { let wg = P.ga[2u * g + 1u]; if (wg > 0.01) { st += 0.6 * 1.49 * wg * streak(f3(select(30u, 21u, g == 0u)) * P.r, wh, 6.0, 60.0, ch, 0.38, 71u + ds(g)); } } st += 0.8 * hour_streak(dvh, wh, 5.0, 60.0, 74u, 7.0, 26.0, tx, 0.36, 72u) * sm(-1.2, 0.8, gh);
   let ic = 3.6 * (rh.w - 0.84) + 0.40 * clamp(log(max(w.w, 1e-5) * 22.0), -3.0, 1.8) + 0.50 * gh + 0.30 * gx + 0.36 * st + 0.17 * gm - 0.14 - 0.24 * warm; var ti = min(1.25 * pw(soft(ic, 0.03 + vm * 0.02), 1.35), 5.0) * (1.0 - sm(0.0, 0.42, halo)); var tuft = 0.0;
   if (ti > 0.002 && tx < 1.2) { let v = 1.0 - sm(0.35, 1.2, tx); let th = hour_streak(dvh, wh, 1.4, 11.0, 77u, 8.0, 5.5, tx, 0.30, 75u); var tq = 0.0; for (var g = 0u; g < 2u; g++) { if (gw(g) > 0.01) { tq += 1.49 * gw(g) * fbm(drift(dvh, age(g)), 4.5, 0.4, tx, 0.5, 76u + gs(g)); } } tuft = v * (1.0 - sm(1.5, 4.5, ti)); ti *= mix(1.0, min(exp(1.15 * (1.05 * th + 0.55 * tq) - 0.80), 4.5), tuft); }

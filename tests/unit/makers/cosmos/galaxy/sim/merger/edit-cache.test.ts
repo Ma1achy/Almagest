@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { EditCache } from '../../../../../../../src/makers/cosmos/galaxy/scene/edit-cache';
-import { generateProceduralSplats, PRESETS } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation, PRESETS } from '../../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { CameraStarfieldRefiner, generateBaseStars, regionStars } from '../../../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
 
 it('evicts by bytes and recency, including when replacing entries', () => {
@@ -19,7 +19,7 @@ it('evicts by bytes and recency, including when replacing entries', () => {
 it('reuses stellar records across foreground edits and matches a fresh draw byte for byte', () => {
   const field = new CameraStarfieldRefiner();
   const draw = (nFgStars: number, seed: number, refiner = field) => {
-    const model = generateProceduralSplats({...PRESETS.barred, nFgStars, seed});
+    const model = makeGalaxyPopulation({...PRESETS.barred, nFgStars, seed});
     return refiner.setModel(JSON.stringify([nFgStars, seed]), model.structureCtx,
       model.resolvedStarLum1e6LsunR).baseStars;
   };
@@ -33,7 +33,7 @@ it('reuses stellar records across foreground edits and matches a fresh draw byte
 
 it('replays the isolated base catalogue from the pre-dust worker snapshot', () => {
   let parallel: Float32Array | undefined;
-  const data = generateProceduralSplats(PRESETS.spiral, {
+  const data = makeGalaxyPopulation(PRESETS.spiral, {
     onBirthsReady(ctx, resolved) {
       const anchors = ctx.anchors.filter(a => a.kind === 1);
       const copy = structuredClone({...ctx, gas: null, anchors, superbubbles: []});

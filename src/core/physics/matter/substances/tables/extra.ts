@@ -1,7 +1,8 @@
 import { formulaElements, mixElementShares, type ElementShares } from './elements';
+import { scatteringBed } from './scattering';
 import type { StuffSeed } from './numbers';
 import { METAL_7_GRID_UM, ROCK_GRID_UM } from './grids';
-import { SRC_MINERALS, SRC_RADIO, mineralSeed, EXTRA_MINERALS } from './minerals';
+import { SRC_MINERALS, SRC_RADIO, mineralSeed, EXTRA_MINERALS } from './minerals/rows';
 
 const SRC_ROCKS = 'PRIOR: Jaeger, Cook & Zimmerman Rock Mechanics & Mavko et al. Rock Physics Handbook';
 const SRC_SMALL = 'PRIOR: Carry (2012) asteroid densities & DeMeo et al. (2009) Bus-DeMeo asteroid taxonomy';
@@ -60,7 +61,8 @@ export const EXTRA_STUFF_SEEDS: readonly StuffSeed[] = [
     densityKgM3: 2656.2, grainDensityKgM3: 2680, bodySource: SRC_ROCKS, youngPa: 59.265403e9, poisson: 0.2544, lossFactor: 0.005,
     pullPa: 9e6, pushPa: 200e6, cutPa: 28e6, strengthSource: SRC_ROCKS, meltingK: 1510, boilingK: 3150, heatHeldJKgK: 790, heatLedWMK: 2.7, thermalSource: SRC_ROCKS,
     wavelengthUm: ROCK_GRID_UM, sent: [0.32, 0.39, 0.43, 0.47, 0.49, 0.51, 0.52, 0.49, 0.11], index: 1.54, christiansenUm: 7.65, opticsSource: SRC_ROCKS,
-    grainM: 5.5e-3, hardnessMohs: 6.5, permittivity: 5.7, lossTangent: 0.005, radioSource: SRC_RADIO,
+    // source: beach granite specimen, upper quartile of the requested 1 to 5 mm crystal range
+    grainM: 4e-3, hardnessMohs: 6.5, permittivity: 5.7, lossTangent: 0.005, radioSource: SRC_RADIO,
   },
   {
     id: 'limestone', kind: 'rock', bonding: 'oxide-silicate', elements: EL_LIMESTONE, elementsSource: SRC_ROCKS,
@@ -104,13 +106,13 @@ export const EXTRA_STUFF_SEEDS: readonly StuffSeed[] = [
     wavelengthUm: ROCK_GRID_UM, sent: [0.72, 0.81, 0.85, 0.87, 0.88, 0.88, 0.87, 0.76, 0.05], index: 1.58, christiansenUm: 6.3, opticsSource: SRC_ROCKS,
     grainM: 5e-6, hardnessMohs: 2.0, permittivity: 5.4, lossTangent: 0.005, radioSource: SRC_RADIO,
   },
-  {
+  scatteringBed({
     id: 'silt', kind: 'soil', bonding: 'oxide-silicate', elements: EL_GRANITE, elementsSource: SRC_ROCKS,
     densityKgM3: 1900, grainDensityKgM3: 2680, bodySource: SRC_ROCKS, youngPa: 4e9, poisson: 0.27, lossFactor: 0.03, flowResistancePaSM2: 8e6,
     pullPa: 0.6e6, pushPa: 8e6, strengthSource: SRC_ROCKS, meltingK: 1500, heatHeldJKgK: 860, heatLedWMK: 1.2, thermalSource: SRC_ROCKS,
     wavelengthUm: ROCK_GRID_UM, sent: [0.14, 0.22, 0.30, 0.36, 0.41, 0.45, 0.46, 0.38, 0.06], index: 1.55, christiansenUm: 7.8, opticsSource: SRC_ROCKS,
     grainM: 2e-5, hardnessMohs: 3.5, permittivity: 4.8, lossTangent: 0.018, radioSource: SRC_RADIO,
-  },
+  }),
   {
     id: 'carbonaceous chondrite', kind: 'asteroid', bonding: 'oxide-silicate', elements: EL_CHONDRITE_C, elementsSource: SRC_SMALL,
     densityKgM3: 1380, grainDensityKgM3: 2420, looseHeap: true, bodySource: SRC_SMALL, youngPa: 4e8, poisson: 0.28, lossFactor: 0.08, flowResistancePaSM2: 3e5,

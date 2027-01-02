@@ -16,9 +16,26 @@ describe('the pattern', () => {
      expect(far.spread).toBeLessThan(.02); expect(far.tilt).toBeLessThan(.002);
   });
   it('has pebbles on as much of the ground as the pages say, and its soil between them', () => {
-    const N = 900, at = stones, bare = run(N, at, PATTERN([0, 0, 0, 1, 0, 0, 0, 0], 0), 10);
-    for (const share of [.02, .1, .3]) { const some = run(N, at, PATTERN([0, 0, 0, 1, 0, 0, 0, 0], share), 10); let other = 0; for (let i = 0; i < N; i++) if (Math.abs(some[10 * i]! / bare[10 * i]! - 1) > .02 || Math.abs(some[10 * i + 3]! - bare[10 * i + 3]!) > .02) other++;
-      console.log(`pebbles ${share}: ${(other / N).toFixed(3)} of the places are other than bare soil`); expect(other / N).toBeGreaterThan(.6 * share); expect(other / N).toBeLessThan(1.4 * share + .01); }
+    const N = 900, soil = [0, 0, 0, 1, 0, 0, 0, 0], bare = run(N, stones, PATTERN(soil, 0), 10);
+    for (const share of [.02, .1, .3]) {
+      const probe = `${PATTERN(soil, share)}
+        let layer = pebble_layer(${share.toFixed(4)}, 5u);
+        let pebbles = ground_soil(PEBBLES, layer, g.xyz, vec3f(0.0, 0.0, 1.0), g.w);
+        out[o + 10u] = 1.0 - pebbles.between;`;
+      const some = run(N, stones, probe, 11);
+      let coverage = 0, visible = 0, changedSoil = 0;
+      for (let i = 0; i < N; i++) {
+        const area = some[11 * i + 10]!;
+        coverage += area;
+        const changed = Math.abs(some[11 * i]! / bare[10 * i]! - 1) > .02 || Math.abs(some[11 * i + 3]! - bare[10 * i + 3]!) > .02;
+        visible += Number(changed);
+        changedSoil += Number(changed && area === 0);
+      }
+      expect(coverage / N).toBeGreaterThan(.6 * share);
+      expect(coverage / N).toBeLessThan(1.4 * share + .01);
+      expect(visible / N).toBeGreaterThan(.6 * share);
+      expect(changedSoil).toBe(0);
+    }
   });
   it('says by how much it changes the second soil, and leaves it alone under grass', () => {
     const N = 700, sand = run(N, sandPoints, PATTERN([.3, .7, 0, 0, 0, 0, 0, 0], 0), 10); let m = 0; for (let i = 0; i < N; i++) m += sand[10 * i + 6]! / N; expect(Math.abs(m - 1)).toBeLessThan(.18);

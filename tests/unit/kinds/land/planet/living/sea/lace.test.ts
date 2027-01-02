@@ -3,9 +3,12 @@ import latticeWgsl from '../../../../../../../src/core/random/lattice.wgsl?raw';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import phaseWgsl from '../../../../../../../src/engine/render/shaders/phase.wgsl?raw';
-import text from '../../../../../../../src/kinds/land/planet/living/sea/lace.wgsl?raw';
+import lace from '../../../../../../../src/engine/render/waters/foam/lace.wgsl?raw';
+import froth from '../../../../../../../src/engine/render/waters/foam/froth.wgsl?raw';
+import rest from '../../../../../../../src/kinds/land/planet/living/sea/lace.wgsl?raw';
 import { answer, seaCore } from '../../../../../../../src/makers/land/sea/core';
 
+const text = froth + lace + rest;
 const words = (h: number) => `vec2u(${h & 65535}u, ${h >>> 16}u)`;
 const halves = `fn hh_mul(ma: vec2u, mb: vec2u) -> vec2u { let lo = ma.x * mb.x; let hi = (lo >> 16u) + ((ma.y * mb.x) & 65535u) + ((ma.x * mb.y) & 65535u); return vec2u(lo & 65535u, hi & 65535u); }
 fn hh_xor(xa: vec2u, xb: vec2u) -> vec2u { return vec2u(xa.x ^ xb.x, xa.y ^ xb.y); }

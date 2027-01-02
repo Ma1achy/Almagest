@@ -15,6 +15,7 @@ import {
   packTimingWordsInto,
 } from './pack';
 import { planParticleWork } from './work';
+import { particleThermalBands, type ParticleThermalBand } from './spectrum';
 
 export type ParticleStatus =
   | 'unborn'
@@ -259,6 +260,7 @@ function explainParticleState(info: Explained & { readonly source: ParticleSourc
 export interface ParticleBench {
   readonly stands: string;
   readonly inspection?: ParticleInspection;
+  readonly thermalBands?: readonly ParticleThermalBand[];
   readonly numbers?: { readonly first: string; readonly end: string; readonly count: number };
   readonly group?: ParticleGroup;
   readonly sum?: ParticleSum;
@@ -300,6 +302,9 @@ export function inspectBench(designId: string, moment: Moment, particleNumber?: 
   return succeeded({
     stands: ON_A_BENCH,
     inspection: inspection.value,
+    ...(inspection.value.temperatureK > 0 && {
+      thermalBands: particleThermalBands(inspection.value.temperatureK, inspection.value.emissivePowerW),
+    }),
     numbers: { first: String(firstNumber), end: String(endNumber), count: candidateCount },
     settled: settledMatterAt(source.value, moment),
   });

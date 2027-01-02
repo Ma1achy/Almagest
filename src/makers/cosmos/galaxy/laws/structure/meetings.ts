@@ -97,7 +97,11 @@ export function mapPositionKpc(
   role: 'star' | 'gas',
   seed: number,
   sample: MapSample,
+  mode: 'position' | 'flow' = 'position',
 ): Vec3Kpc {
+  sample.stretch = 1;
+  sample.unbound = false;
+  sample.relax = 0;
   if (!map) {
     return [
       canonicalScene[0] * kpcPerUnit,
@@ -105,8 +109,7 @@ export function mapPositionKpc(
       canonicalScene[2] * kpcPerUnit,
     ];
   }
-  sample.relax = 0;
-  map.map(canonicalScene[0], canonicalScene[1], canonicalScene[2], isHot, sample, true, role, seed);
+  map.map(canonicalScene[0], canonicalScene[1], canonicalScene[2], isHot, sample, mode === 'position', role, seed);
   return [
     sample.x[0] * kpcPerUnit,
     sample.x[1] * kpcPerUnit,
@@ -158,7 +161,7 @@ export function starAtMeetingMoment(
   const persistentSeed = starSeed(progenitorSeed, target.starPlace);
   const isHot = Boolean(target.isHotSpheroid);
   const sample = newMapSample();
-  const posNow = mapPositionKpc(placed.map, context.kpcPerSceneUnit, target.canonicalPositionScene, isHot, 'star', persistentSeed, sample);
+  const posNow = mapPositionKpc(placed.map, context.kpcPerSceneUnit, target.canonicalPositionScene, isHot, 'star', persistentSeed, sample, 'flow');
   const stretch = sample.stretch;
   const unbound = sample.unbound;
   const relaxedShare = sample.relax ?? 0;

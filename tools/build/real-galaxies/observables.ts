@@ -1,16 +1,8 @@
-// Engine observables of a real-galaxy preset, measured in node from the
-// parameters and from the emitted splats (no GPU). Shared by the unit test
-// (tests/unit/makers/cosmos/galaxy/catalogue/real-galaxies.test.ts) and the solver (solve.ts).
-import { galaxyInput, stellarBudget } from '../../../src/makers/cosmos/galaxy/physics/galaxy-model';
-import { generateProceduralSplats } from '../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { galaxyInput } from '../../../src/makers/cosmos/galaxy/physics/galaxy-model';
 import { galaxyScale } from '../../../src/makers/cosmos/galaxy/scene/units';
+import type { SampledStellarPlace, StellarComponentModel } from '../../../src/makers/cosmos/galaxy/scene/stellar/places';
 import { buildGalaxyStructureContext } from '../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
-import {
-  RADIATIVE_SPLAT_3D_FLOATS, SplatComponent, Word, metaComponent, metaFlags, SplatFlags,
-  type ProceduralGalaxyParams,
-} from '../../../src/makers/cosmos/galaxy/types';
-
-const softplus = (x: number) => x > 20 ? x : Math.log1p(Math.exp(x));
+import type { ProceduralGalaxyParams } from '../../../src/makers/cosmos/galaxy/types';
 
 export function engineSfr(p: ProceduralGalaxyParams): number {
   const phases = galaxyInput(p).phases;
@@ -36,33 +28,31 @@ export function engineGas(p: ProceduralGalaxyParams) {
   };
 }
 
-/** Light-weighted structure of the emitted stellar splats, in kpc. */
-export function emittedObservables(p: ProceduralGalaxyParams) {
-  const kpc = galaxyScale(p);
-  const { splats, count } = generateProceduralSplats(p);
-  const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
-  const lum = new Map<number, number>();
+export function emittedObservables(model: StellarComponentModel, sample: (component: string) => readonly SampledStellarPlace[]) {
+  const { plan, ctx } = model;
+  const kpc = ctx.units.kpcPerUnit;
   const disc: [number, number][] = [];
   const bulge: [number, number][] = [];
   let zSum = 0, zLum = 0;
   let bxx = 0, bxy = 0, byy = 0;
-  let total = 0;
-  for (let i = 0; i < count; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS;
-    const meta = words[o + Word.meta]!;
-    const flags = metaFlags(meta);
-    if (flags & (SplatFlags.IS_DUST_EMISSION | SplatFlags.IS_DUST_EXTINCTION | SplatFlags.IS_FOREGROUND_STAR)) continue;
-    const comp = metaComponent(meta);
-    const l = softplus(splats[o + Word.log_amp]!);
-    if (!(l > 0)) continue;
-    const x = splats[o]! * kpc, y = splats[o + 1]! * kpc, z = splats[o + 2]! * kpc;
-    total += l;
-    lum.set(comp, (lum.get(comp) ?? 0) + l);
-    const r = Math.hypot(x, y);
-    if (comp === SplatComponent.DISC || comp === SplatComponent.RING || comp === SplatComponent.BAR) disc.push([r, l]);
-    if (comp === SplatComponent.DISC) { zSum += Math.abs(z) * l; zLum += l; }
-    if (comp === SplatComponent.BULGE) bulge.push([Math.hypot(x, z), l]);
-    if (comp === SplatComponent.BAR) { bxx += x * x * l; bxy += x * y * l; byy += y * y * l; }
+  for (const { kind, weight } of model.weights) {
+    if (kind !== 'disc' && kind !== 'ring' && kind !== 'bar' && kind !== 'bulge') continue;
+    const points = sample(kind);
+    const light = weight / points.length;
+    for (const point of points) {
+      const x = point.x * kpc, y = point.y * kpc, z = point.z * kpc;
+      if (kind === 'bulge') bulge.push([Math.hypot(x, z), light]);
+      else disc.push([Math.hypot(x, y), light]);
+      if (kind === 'disc') {
+        zSum += Math.abs(z) * light;
+        zLum += light;
+      }
+      if (kind === 'bar') {
+        bxx += x * x * light;
+        bxy += x * y * light;
+        byy += y * y * light;
+      }
+    }
   }
   const quantile = (rows: [number, number][], q: number) => {
     rows.sort((a, b) => a[0] - b[0]);
@@ -73,15 +63,14 @@ export function emittedObservables(p: ProceduralGalaxyParams) {
   };
   const r50 = quantile(disc, .5);
   return {
-    totalLum1e6: total,
-    bulgeLightFraction: (lum.get(SplatComponent.BULGE) ?? 0) / total,
-    haloLightFraction: (lum.get(SplatComponent.HALO) ?? 0) / total,
+    totalLum1e6: ctx.params.intrinsicLum1e6LsunR,
+    bulgeLightFraction: plan.wBulge * plan.light.diffuse,
+    haloLightFraction: plan.wHalo * plan.light.diffuse,
     discScaleLengthKpc: r50 / 1.678,
     discR25R75: [quantile(disc, .25), quantile(disc, .75)] as const,
-    /** Edge-on (x, z) half-light radius of the bulge splat centres, kpc. */
     bulgeHalfLightKpc: quantile(bulge, .5),
     discMeanAbsZKpc: zLum ? zSum / zLum : 0,
     barAxisDeg: bxx + byy > 0 ? 0.5 * Math.atan2(2 * bxy, bxx - byy) * 180 / Math.PI : null,
-    stellarMassMsun: stellarBudget(p).stellarMass,
+    stellarMassMsun: plan.light.stellarMass,
   };
 }

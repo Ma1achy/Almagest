@@ -4,19 +4,21 @@ import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import bins from '../../../../../src/engine/render/camera/meter/bins.wgsl?raw';
 import meter from '../../../../../src/engine/render/camera/meter/auto-exposure-hist.wgsl?raw';
-import { DEFAULT_LOOK, LOOKS, lookUniform, type LookId } from '../../../../../src/engine/render/camera/graph/looks';
+import { countLevel, countWorld, spread } from '../camera/meter/counted';
+import { DEFAULT_LOOK, lookFor, LOOKS, lookUniform, type LookId } from '../../../../../src/engine/render/camera/graph/looks';
+import { SCATTERED } from '../../../../../src/engine/render/camera/graph/glare';
 import { OLD_FILMS } from '../../../../../src/engine/run/config/films';
-import { installLook } from '../../../../../src/engine/render/camera/graph/observe';
+import { installLook } from '../../../../../src/engine/render/camera/graph/ideal';
 import { AUTO_EXPOSURE_MIN_LOG2 } from '../../../../../src/engine/render/camera/optics';
 import { LAND_VIEWS, landScene } from '../../../../../src/kinds/land/planet/land/views';
 import { WORLD_NAMES, livingScene } from '../../../../../src/kinds/land/planet/living/example';
 import { twoSuns, type BodyScene } from '../../../../../src/engine/simulate/worlds/scene';
-import { besideLook, cardLight, lookIn, seenIn, worldMeter, worldShare } from '../../../../../src/engine/render/camera/meter/scene-exposure';
+import { besideLook, cardLight, lookIn, seenIn, worldMeter } from '../../../../../src/engine/render/camera/meter/scene-exposure';
+import { worldShare } from '../../../../../src/engine/render/camera/meter/share';
 import { lookLevel } from '../../../../../src/engine/render/camera/observe/tone';
 import { channelBands } from '../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 import type { ObsState } from '../../../../../src/makers/cosmos/galaxy/obs';
 import { NAMED } from '../../../../../src/ui/search/by-name';
-import { lookOf } from '../../../../../src/ui/drawing/scene-look';
 import { scenarioState } from '../../run/config/scenario-state';
 
 const take = (s: string, name: string) => { const i = s.indexOf(`fn ${name}(`), one = s.indexOf('\n', i);
@@ -27,14 +29,19 @@ const worldSystems = [{ id: 'two-suns', make: twoSuns }, ...WORLD_NAMES.map(w =>
 const worldOf = (id: string) => worldSystems.find(s => s.id === id)?.make() ?? landScene(LAND_VIEWS.find(v => v.id === id)!);
 function read(light: number[], world: readonly number[], share = 1) {
   const out = new Float32Array(2),
-    code = `${IO}const AUTO_EXPOSURE_MIN_LOG2 = ${AUTO_EXPOSURE_MIN_LOG2}.0; struct Ae { world: vec4f, world_: vec4f } var<private> u_ae: Ae; var<private> sh_counts: array<u32, 256>;
+    code = `${IO}const AUTO_EXPOSURE_MIN_LOG2 = ${AUTO_EXPOSURE_MIN_LOG2}.0; struct Ae { world: vec4f, world_: vec4f, tone: vec4f, cfg3: vec4f } var<private> u_ae: Ae; var<private> sh_counts: array<u32, 640>;
+${spread}
 fn wide_meter() -> bool { return true; }
-${['level_width', 'level_bin', 'world_bin', 'world_start'].map(f => take(bins, f)).join('\n')}
+${['level_bin', 'level_place', 'world_bin', 'world_start', 'world_wide', 'world_place'].map(f => take(bins, f)).join('\n')}
+${bins.slice(bins.indexOf('fn level_width'), bins.indexOf('fn level_bin'))}
+${countLevel}
+${countWorld}
+${take(meter, 'place_in')}
 ${take(meter, 'level_percentile')}
-${take(meter, 'world_light')}
+${take(meter, 'light_sent_back')}
 @compute @workgroup_size(1) fn main() { u_ae.world = vec4f(given[0], given[1], given[2], given[3]); u_ae.world_ = vec4f(given[4], 0.0, 0.0, 0.0);
-  for (var i = 5u; i < ${light.length + 5}u; i++) { sh_counts[64u + level_bin(given[i])] += 4u; sh_counts[192u + world_bin(given[i] / u_ae.world.x)] += 1u; }
-  let got = world_light(); out[0] = got.x; out[1] = got.y; }`;
+  for (var i = 5u; i < ${light.length + 5}u; i++) { count_level(given[i], 4u); count_world(given[i] / u_ae.world.x, 1u); }
+  let got = light_sent_back(); out[0] = got.x; out[1] = got.y; }`;
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [new Float32Array([...world, share, ...light]), out] });
   return { share: out[0]!, level: out[1]! };
 }
@@ -51,22 +58,12 @@ it('reads the light of the world and not the sky behind it, and a fixed light wh
 const worlds = (): {
   id: string;
   scene: BodyScene }[] => [...LAND_VIEWS.map(v => v.id), ...worldSystems.map(s => s.id)].filter((x, i, a) => a.indexOf(x) === i).map(id => ({ id, scene: worldOf(id) }));
-const opened = (scene: BodyScene): LookId | undefined => { const o = first(), now = lookOf(scene.seenIn, o, null).obs ?? o;
-return besideLook(scene, now, bandsOf(now)) ? 'world' : now.look; };
+const opened = (scene: BodyScene): LookId | undefined => { const o = first(); return besideLook(scene, o, bandsOf(o)) ? 'world' : o.look; };
 it('opens no scene of a world in the look for galaxies', () => {
-  expect(DEFAULT_LOOK).toBe('gallery'); const all = worlds(); expect(all.length).toBeGreaterThan(90);
-  for (const { id, scene } of all) expect(['world', 'eye'], id).toContain(opened(scene));
-  for (const [id, look] of [
-    ['mars-globe', 'world'],
-    ['two-suns', 'world'],
-    ['io-night', 'world'],
-    ['orbit-terra', 'world'],
-    ['water-coast-low', 'world'],
-    ['low-orbit', 'eye'],
-    ['wet-world', 'eye'],
-    ['giant-world', 'eye']
-  ] as const) expect(opened(worldOf(id)), id).toBe(look);
-  for (const n of NAMED.filter(n => /valley|bog|vesper|meadow/.test(n.id)).slice(0, 6)) expect(opened(present(n.make(0n))), n.id).toBe('eye');
+  expect(DEFAULT_LOOK).toBe('signature'); const all = worlds(); expect(all.length).toBeGreaterThan(90);
+  for (const { id, scene } of all) expect(opened(scene), id).toBe('world');
+  for (const id of ['mars-globe', 'two-suns', 'io-night', 'orbit-terra', 'water-coast-low', 'low-orbit', 'wet-world', 'giant-world']) expect(opened(worldOf(id)), id).toBe('world');
+  for (const n of NAMED.filter(n => /valley|bog|vesper|meadow/.test(n.id)).slice(0, 6)) expect(opened(present(n.make(0n))), n.id).toBe('world');
 });
 it('gives each old picture its own film and exposure', () => {
   const o = first(), bands = bandsOf(o), of = (id: string) => { const s = worldOf(id), look = besideLook(s, o, bands)!;
@@ -78,7 +75,7 @@ it('gives each old picture its own film and exposure', () => {
     ['dry-hoodoos', 'landforms'],
     ['water-falls-air', 'landforms-water']
   ] as const) expect(of(id).look.film === film || of(id).look.film === OLD_FILMS[film], id).toBe(true);
-  expect(of('moon-globe').meter.slice(1)).toEqual([.95, .6, 3]);
+  expect(of('moon-globe').meter.slice(1)).toEqual([1, 1, 10]);
   expect(of('lava-orbit').meter[1]).toBe(.97);
   expect(of('dry-hoodoos').meter.slice(1)).toEqual([.95, .74, 2]);
   // source: white card exposure, 2e5/π and 0.18 middle grey
@@ -92,28 +89,28 @@ it('gives each old picture its own film and exposure', () => {
 it('leaves a look alone that the visitor has chosen, in every kind of scene', () => {
   for (const id of ['mars-globe', 'low-orbit', 'wet-world']) for (const look of Object.keys(LOOKS) as LookId[]) {
     const o = first(), scene = worldOf(id); installLook(o, look); o.lookChosen = true;
-    expect(lookOf(scene.seenIn, o, null)).toEqual({ obs: null, lent: null }); expect(besideLook(scene, o, bandsOf(o))).toBeUndefined();
-    if (look !== seenIn(scene)) expect(lookIn(scene, o, bandsOf(o))).toBe(LOOKS[look]);
+    expect(besideLook(scene, o, bandsOf(o))).toBeUndefined();
+    if (look !== seenIn(scene)) expect(lookIn(scene, o, bandsOf(o), lookFor(o))).toBe(LOOKS[look]);
   }
   const film = { ...first(), filmDevice: 'portra' as const, lookChosen: true }; expect(besideLook(worldOf('mars-globe'), film, bandsOf(film))).toBeUndefined();
-  const o = first(); installLook(o, 'world'); expect(worldMeter(null, lookIn(null, o, bandsOf(o)), bandsOf(o))).toEqual([16, .95, .6, 3]);
+  const o = first(); installLook(o, 'world'); expect(worldMeter(null, lookIn(null, o, bandsOf(o), lookFor(o)), bandsOf(o))).toEqual([16, 1, 1, 10]);
   expect(besideLook(worldOf('mars-globe'), { ...first(), whiteBalance: 'kelvin', whiteKelvin: 4000 }, bandsOf(first()))!.white).toBe(4000);
 });
 it('leaves galaxies, nebulae and holes as they were, to the bit', () => {
   const o = first(),
     bands = bandsOf(o);
   expect(besideLook(null, o, bands)).toBeUndefined();
-  expect(lookIn(null, o, bands)).toBe(LOOKS.gallery);
-  expect(worldMeter(null, lookIn(null, o, bands), bands)).toEqual([0, 0, 0, 0]);
+  expect(lookIn(null, o, bands, lookFor(o))).toBe(LOOKS.signature);
+  expect(worldMeter(null, lookIn(null, o, bands, lookFor(o)), bands)).toEqual([0, 0, 0, 0]);
   const world = worldOf('two-suns'),
     hole: BodyScene = { ...world, spheres: [...world.spheres, { id: 'hole', position: [0, 0, 0], radiusM: 1e4, temperatureK: 0, hole: {} as never }] },
     sun: BodyScene = { ...world, spheres: world.spheres.filter(s => s.albedo === undefined) };
-  for (const s of [hole, sun]) { expect(seenIn(s)).toBeUndefined(); expect(besideLook(s, o, bands)).toBeUndefined(); expect(lookIn(s, o, bands)).toBe(LOOKS.gallery); }
-  // source: gallery rows in b89082df1
+  for (const s of [hole, sun]) { expect(seenIn(s)).toBeUndefined(); expect(besideLook(s, o, bands)).toBeUndefined(); expect(lookIn(s, o, bands, lookFor(o))).toBe(LOOKS.signature); }
+  // source: gallery rows in b89082df1, and graph/glare.ts for the share that the lens scatters
   const u = lookUniform(LOOKS.gallery, 500, 1);
   expect([...u.subarray(20)].every(x => x === 0)).toBe(true);
-  expect([u[3], u[11], ...u.subarray(12, 19)].map(x => +x!.toFixed(6))).toEqual([1.75, .1, 1.5, 3, 2.4, .2, .7, .35, 5]);
-  expect(lookLevel(o)).toEqual([.9, .085 ** (1 / 1.5), 2.5, 48]); expect(lookUniform(LOOKS.gallery, 500, 1, undefined, undefined)).toEqual(u);
+  expect([u[3], u[11], ...u.subarray(12, 19)].map(x => +x!.toFixed(6))).toEqual([1.75, +SCATTERED.toFixed(6), 1.5, 3, 2.4, .2, .7, .35, 5]);
+  expect(lookLevel(o)).toEqual([.9, .072 ** (1 / 1.6), 2.5, 45]); expect(lookUniform(LOOKS.gallery, 500, 1, undefined, undefined)).toEqual(u);
 });
 it('goes over without a step from the galaxy to a world, and stays there on its ground', () => {
   const half = .55, high = .8, at = (far: number, off = 0) => worldShare([{ eyeKm: [far * Math.sin(off), 0, -far * Math.cos(off)], radiusKm: 6000 }], half, high);

@@ -2,18 +2,21 @@ import hapkeWgsl from '../../../../../src/core/physics/matter/hapke.wgsl?raw';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import lawsWgsl from '../../../../../src/kinds/land/planet/land/page/laws.wgsl?raw';
+import lawsWgsl from './land/page/laws.wgsl?raw';
 import { cloudLand, grains, groundSent } from '../../../../../src/makers/land/terrain/cloud-ground/index';
 import { WORLDS } from '../../../../../src/makers/land/surfaces/worlds';
 import { CELLS, STORE, direction, nodeAt, texelM } from '../../../../../src/core/math/geometry/cube';
 import { BRIGHT, lawOf, type MadeKind, madeList, madeSheet, madeWorld, oldWorld } from '../../../../../src/makers/land/planet-sites/made/index';
-import { onOld } from '../../../../../src/makers/land/planet-sites/site-place';
-import { madePage } from '../../../../../src/makers/land/planet-sites/made/page';
 import { scale } from '../../../../../src/makers/land/terrain/noise';
 import { makePage, shareOf } from '../../../../../src/kinds/land/planet/land/page/index';
 import { world } from '../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { SUBSTANCES } from '../../../../../src/makers/land/planet-sites/land/spectra';
 import type { Vector3 } from '../../../../../src/core/physics/light/sunlight';
+
+function terrainOf(made: MadeKind) {
+  const { seed, g, age, R } = oldWorld(made);
+  return world({ seed, gravity: g, oldestGyr: age, made }, R);
+}
 
 interface Spot { kind: MadeKind; level: number; face: number; x: number; y: number }
 const old = JSON.parse(readFileSync(new URL('../../../../fixtures/land-makers/worlds.json', import.meta.url), 'utf8')) as {
@@ -22,16 +25,24 @@ const old = JSON.parse(readFileSync(new URL('../../../../fixtures/land-makers/wo
   cloud: { map: [number, number][]; ground: { d: Vector3; foot: number; h: number; sea: number; wet: number; n: number[]; sent: Vector3 }[] } };
 // source: worlds.json, two heights, their colours and the open sky on broken ice are recorded anew from planet-surfaces/height.ts: in the old program rounding noise chose the tilt of each plate, and put walls there.
 const first = JSON.parse(readFileSync(new URL('../../../../fixtures/land-makers/worlds-first.json', import.meta.url), 'utf8')) as typeof old.places;
+// source: land-makers/worlds*.json recorded cube addresses with world Y negated.
+function makerAddress<T extends Spot>(point: T): T {
+  const { face, level, x, y } = point, last = CELLS * 2 ** level;
+  if (face < 2) return { ...point, x: last - x };
+  if (face < 4) return { ...point, face: face ^ 1 };
+  return { ...point, y: last - y };
+}
+
 const UM = [0.35, 0.42, 0.48, 0.55, 0.62, 0.68, 0.75, 0.86, 1.03, 1.25, 1.65, 2.2], sent = (name: keyof typeof SUBSTANCES, um: number) => { let i = 0; while (um > UM[i + 1]!) i++; const t = SUBSTANCES[name].sent; return t[i]! + (t[i + 1]! - t[i]!) * (um - UM[i]!) / (UM[i + 1]! - UM[i]!); };
 
 it.each(['mars', 'moon', 'ice', 'lava', 'first-mars', 'first-moon', 'first-ice', 'first-lava'] as const)('raises the old ground of %s, soil by soil', kind => {
   const w = madeWorld(kind, oldWorld(kind).R), CHANNELS = w.channels, list = madeList(kind), bad: string[] = [];
   let worst = 0;
-  for (const p of [...old.places, ...first].filter(q => q.kind === kind)) {
+  for (const p of [...old.places, ...first].map(makerAddress).filter(q => q.kind === kind)) {
     const i = Math.min(Math.floor(p.x / CELLS), 2 ** p.level - 1), j = Math.min(Math.floor(p.y / CELLS), 2 ** p.level - 1), s = madeSheet(w, p.face, p.level, i * CELLS - 2, j * CELLS - 2, STORE + 2, STORE + 2), o = (p.y - s.y0) * s.nx + p.x - s.x0, texel = texelM(w.old.R, p.level);
     const off = Math.abs(s.h[o]! - p.h) / texel; worst = Math.max(worst, off);
     if (off > 0.03) bad.push(`${p.level}/${p.face} height ${s.h[o]} for ${p.h}`);
-    const d = onOld(direction(p.face, nodeAt(p.level, p.x), nodeAt(p.level, p.y))), alb = new Float64Array(list.length - 1), g = w.colour!.ground(scale(d, w.old.R + p.h), d, p.h, p.tan, Float64Array.from(p.c), texel, alb);
+    const d = direction(p.face, nodeAt(p.level, p.x), nodeAt(p.level, p.y)), alb = new Float64Array(list.length - 1), g = w.colour!.ground(scale(d, w.old.R + p.h), d, p.h, p.tan, Float64Array.from(p.c), texel, alb);
     [0.61, 0.55, 0.465].forEach((um, c) => { const got = alb.reduce((a, v, q) => a + v * sent(list[q]!, um), 0); if (Math.abs(got - p.sent[c]!) > 1e-6 && p.sent[c]! > 0.0051) bad.push(`colour ${got} for ${p.sent[c]}`); });
     if (g.rough !== p.rough) bad.push('rough');
     for (let k = 1; k < CHANNELS; k++) if (Math.abs(s.c[o * CHANNELS + k]! - p.c[k]!) > 0.05 * Math.max(1, Math.abs(p.c[k]!))) bad.push(`${p.level} channel ${k}: ${s.c[o * CHANNELS + k]} for ${p.c[k]}`);
@@ -41,14 +52,14 @@ it.each(['mars', 'moon', 'ice', 'lava', 'first-mars', 'first-moon', 'first-ice',
 });
 
 it('sees as much of the sky from a slope', () => {
-  const off = old.sky.map(p => { const w = madeWorld(p.kind, oldWorld(p.kind).R), i = Math.floor(p.x / CELLS), j = Math.floor(p.y / CELLS), page = madePage(w, p.face, p.level, i, j); return 1 - page.state[4 * ((p.y - j * CELLS + 1) * STORE + p.x - i * CELLS + 1) + 1]! / 255 - p.open; });
+  const off = old.sky.map(makerAddress).map(p => { const w = terrainOf(p.kind), i = Math.floor(p.x / CELLS), j = Math.floor(p.y / CELLS), page = makePage(w, p.face, p.level, i, j); return 1 - page.state[4 * ((p.y - j * CELLS + 1) * STORE + p.x - i * CELLS + 1) + 1]! / 255 - p.open; });
   console.log('open sky, ours less the old', off.map(x => x.toFixed(3)).join(' '));
   for (const kind of ['mars', 'moon', 'ice']) { const of = off.filter((_, k) => old.sky[k]!.kind === kind); expect(Math.abs(of.reduce((a, x) => a + x / of.length, 0)), kind).toBeLessThan(kind === 'ice' ? 0.05 : 0.005); }
 });
 
 it('keeps in a page what its soils send back, and meets the next page', () => {
   for (const kind of ['mars', 'lava'] as const) {
-    const w = world({ seed: WORLDS[kind].seed, gravity: 1, oldestGyr: 1, made: kind }, WORLDS[kind].R), a = makePage(w, 2, 6, 20, 31), b = makePage(w, 2, 6, 21, 31), list = madeList(kind);
+    const w = world({ seed: WORLDS[kind].seed, gravity: 1, oldestGyr: 1, made: kind }, WORLDS[kind].R), a = makePage(w, 3, 6, 20, 31), b = makePage(w, 3, 6, 21, 31), list = madeList(kind);
     const seen = (p: typeof a, k: number) => { let rest = 1, s = 0; p.names.forEach((q, c) => { const v = shareOf(p, k, c); rest -= v; s += v * sent(list[q]!, 0.61); }); p.rest.forEach((v, q) => { s += Math.max(rest, 0) * v * sent(list[q]!, 0.61); }); return BRIGHT * s; };
     let h = 0, c = 0;
     for (let y = 0; y <= CELLS; y++) { const p = (y + 1) * STORE + 65, q = (y + 1) * STORE + 1; h = Math.max(h, Math.abs(a.midM + a.height[2 * p]! - b.midM - b.height[2 * q]!)); c = Math.max(c, Math.abs(seen(a, p) - seen(b, q))); }
@@ -79,8 +90,13 @@ it('is the land under the old clouds, to the bit, and its ground without light',
   const map = cloudLand(64), at = [...old.cloud.map].map(([i, x]) => [x, map[i!]!]);
   for (const [want, got] of at) expect(got).toBe(want);
   for (const q of old.cloud.ground) { const [a, b] = grains(q.d, 6371, q.foot); expect(a).toBeCloseTo(q.n[0]!, 5); expect(b).toBeCloseTo(q.n[1]!, 5); groundSent(q.h, q.sea, q.wet, a, b, [0.61, 0.55, 0.465]).forEach((v, c) => expect(v).toBeCloseTo(q.sent[c]!, 5)); }
-  const w = madeWorld('first-earth', oldWorld('first-earth').R), p = madePage(w, 1, 5, 14, 17), r = madePage(w, 1, 5, 15, 17);
+  const w = terrainOf('first-earth'), p = makePage(w, 1, 5, 14, 17), r = makePage(w, 1, 5, 15, 17);
   let off = 0; for (let y = 0; y <= CELLS; y++) off = Math.max(off, Math.abs(p.midM + p.height[2 * ((y + 1) * STORE + 65)]! - r.midM - r.height[2 * ((y + 1) * STORE + 1)]!));
   expect(off).toBeLessThan(0.01);
 });
 it('has a law for its own worlds only', () => { expect(lawOf({})).toEqual({ surge: 0, width: 0, hot: 0 }); expect(lawOf({ made: 'lava' }).hot).toBeCloseTo(1514, 0); });
+
+it('reads melt from the material record for a grown or original world', async () => {
+  const { molten } = await import('../../../../../src/makers/land/planet-sites/made/index');
+  expect((['first-lava', 'lava', 'io', 'magma', 'young', 'ice'] as const).map(molten)).toEqual([true, true, true, true, false, false]);
+});

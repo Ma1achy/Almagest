@@ -5,12 +5,15 @@
 //
 // This file is the only place that starts a browser (tests/unit/engine/render/gpu/soft-browser.test.ts): softBrowser for the processor, chipBrowser for
 // the real chip, which is the same headless shell, and is refused unless the guard's stop file is named and absent (gpu-safe/guard.mjs).
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { freePort } from './free-port.mjs';
 import { mayStart } from '../gpu-safe/guard.mjs';
 
 export const STOPPED = 86;
+const SOFT_ARGS = ['--disable-gpu', '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-watchdog', '--disable-crash-reporter', '--enable-logging=stderr'];
 const PROFILE = '(version 1)(allow default)(deny iokit-open (iokit-user-client-class "AGXDeviceUserClient") (iokit-user-client-class "IOGPUDeviceUserClient") (iokit-user-client-class "IOAccelDevice2"))';
 const files = dir => readdirSync(dir, { recursive: true }).map(f => join(dir, String(f)));
 /** The adapter a line of the browser's log names, if it is a real one. */
@@ -34,6 +37,21 @@ export function findShell(env = process.env, platform = process.platform) {
   if (bad) throw Error(`${shell} holds ${basename(bad)}: it opens the graphics chip by itself`);
   return shell;
 }
+// The cloud machines hold SwiftShader built with LLVM. Chromium's own runs out of 16 GB on the shader of sand, which LLVM builds in 10 s and 0.4 GB.
+const LLVM = '/opt/swiftshader-llvm-fast/libvk_swiftshader.so', OWN = 'libvk_swiftshader.so';
+/** `shell`, or a copy of it beside that library, where a machine has one: WebGPU takes the library that lies beside the program. */
+export function withLlvm(shell, library = LLVM, store = tmpdir()) {
+  const real = [shell + '.real', shell].find(existsSync), from = dirname(real);
+  if (!existsSync(library) || !existsSync(join(from, OWN))) return shell;
+  const { size, mtimeMs } = statSync(library), dir = join(store, `soft-shell-${basename(dirname(from))}-${size}-${Math.floor(mtimeMs)}`);
+  if (!existsSync(dir)) {
+    const made = mkdtempSync(join(store, 'soft-shell-making-'));
+    cpSync(from, made, { recursive: true });
+    copyFileSync(library, join(made, OWN));
+    try { renameSync(made, dir); } catch (cause) { rmSync(made, { recursive: true, force: true }); if (!existsSync(dir)) throw cause; }
+  }
+  return join(dir, basename(real));
+}
 /**
  * A script that starts `shell` with the chip refused (macOS) and all it says in a file. Playwright's own `logger` hands on nothing the
  * browser writes. `watch` gives each new line and stops the clock with `end`; `heard` says whether the file has been read at all.
@@ -52,7 +70,7 @@ export function guarded(shell, dir) {
 }
 /** `args` are added to those that keep the chip shut; `log` gets every line the browser writes. */
 export async function softBrowser(chromium, { args = [], log = () => {} } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'soft-browser-')), g = guarded(findShell(), dir); let browser;
+  const dir = mkdtempSync(join(tmpdir(), 'soft-browser-')), g = guarded(process.env.SOFT_CHROME ? findShell() : withLlvm(findShell()), dir); let browser;
   process.once('exit', () => rmSync(dir, { recursive: true, force: true }));
   const ear = g.watch(line => {
     const real = realAdapter(line); log(line);
@@ -61,8 +79,7 @@ export async function softBrowser(chromium, { args = [], log = () => {} } = {}) 
     setTimeout(() => process.exit(STOPPED), 3000);
     void Promise.resolve(browser?.close()).catch(() => {}).finally(() => process.exit(STOPPED));
   });
-  browser = await chromium.launch({ executablePath: g.run, args: ['--disable-gpu', '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader',
-    '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-watchdog', '--disable-crash-reporter', '--enable-logging=stderr',
+  browser = await chromium.launch({ executablePath: g.run, args: [...SOFT_ARGS,
     ...(process.platform === 'linux' ? ['--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader'] : []), ...args] });
   browser.on('disconnected', () => ear.end());
   if (!ear.heard()) { await browser.close(); throw Error('Nothing is heard of the browser\'s log'); }
@@ -72,6 +89,27 @@ export async function softBrowser(chromium, { args = [], log = () => {} } = {}) 
     console.log(`software adapter: ${found.trim()}`);
   } catch (e) { await browser.close(); throw e; }
   return browser;
+}
+/** The software browser with a door for a tool that listens to every worker, which Playwright's own line does not reach. */
+export async function listeningBrowser(chromium, { log = () => {} } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'soft-browser-')), g = guarded(findShell(), dir), port = await freePort(), root = `http://127.0.0.1:${port}`;
+  g.watch(line => {
+    log(line);
+    if (!realAdapter(line)) return;
+    console.error(`STOP: a software run took the real graphics chip: ${line}`);
+    process.exit(STOPPED);
+  });
+  const shell = spawn(g.run, [`--remote-debugging-port=${port}`, `--user-data-dir=${join(dir, 'data')}`, ...SOFT_ARGS, '--no-sandbox', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'], { stdio: 'ignore' });
+  process.once('exit', () => { shell.kill(); rmSync(dir, { recursive: true, force: true }); });
+  let version;
+  for (let i = 0; i < 120 && !version; i++) {
+    version = await fetch(root + '/json/version').then(answer => answer.json(), () => undefined);
+    if (!version) await new Promise(done => setTimeout(done, 500));
+  }
+  if (!version) throw Error('The software browser did not open its door');
+  const browser = await chromium.connectOverCDP(root, { timeout: 120_000 }), found = await adapterOf(browser);
+  if (!/swiftshader/i.test(found)) { await browser.close(); shell.kill(); throw Error(`The adapter is not SwiftShader: ${found}`); }
+  return { browser, debuggerUrl: version.webSocketDebuggerUrl };
 }
 async function adapterOf(browser) {
   const page = await browser.newPage(), url = 'http://localhost/adapter';

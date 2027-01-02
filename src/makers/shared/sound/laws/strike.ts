@@ -1,8 +1,9 @@
 import { addJolt, contactS, joltPa, pushAt } from '../contact';
 import { highestHz, type Making, type SoundSolid } from '../making';
 import type { SoundEventKind } from '../events';
-import { heardEvents } from '../schedule';
-import { drawFour, TWO_PI } from '../time';
+import { impacts } from './impacts';
+import { addRing } from '../wave/ring';
+import { drawFour } from '../time';
 import { modesOf, shearPa, tunedTo, type Body, type Mode } from './modes';
 
 const LONGEST_RING_S = 4, QUIET = 6.9, LOWEST_HEARD_HZ = 18;
@@ -28,24 +29,25 @@ function addGive(m: Making, struck: SoundSolid, startsAt: number, contact: numbe
 export function renderStrike(m: Making, kind: SoundEventKind): void {
   const { struck, striker, numbers } = m;
   if (!struck) return;
-  const { sizeM = 0.3, thicknessM = 0.03, tensionNm = 0, beddingLoss = 0, strikerKg = 0.1, strikerRadiusM = 0.02, speedMs = 1, pitchSpread = 0, pitchHz, bodyK, heldNsM } = numbers;
+  const { sizeM = 0.3, thicknessM = 0.03, tensionNm = 0, beddingLoss = 0, pitchSpread = 0, pitchHz, bodyK, heldNsM } = numbers;
   const body = m.shape === 'ground' ? undefined : { solid: struck, shape: m.shape, sizeM, thicknessM, tensionNm, beddingLoss, warmthK: bodyK, heldNsM }, modes = body ? strikeModes(m, pitchHz ? tunedTo(pitchHz, body) : body) : [];
   const longest = modes.reduce((most, x) => Math.max(most, ringOf(x)), 0.1);
-  for (const { event, startsAt } of heardEvents(m, kind, longest)) {
-    const speed = speedMs * Math.sqrt(event.energyOverMean), contact = contactS({ struck, striker, strikerKg, radiusM: strikerRadiusM, speedMs: speed });
-    const pitch = 1 + (drawFour(event.seed, 'sound.strike', 0n)[0] - 0.5) * pitchSpread;
+  for (const { startsAt, seed, speed, massKg: strikerKg, radiusM: strikerRadiusM, contact: nth } of impacts(m, kind, longest)) {
+    const contact = contactS({ struck, striker, strikerKg, radiusM: strikerRadiusM, speedMs: speed });
+    const pitch = 1 + (drawFour(seed, 'sound.strike', 0n)[0] - 0.5) * pitchSpread;
     addJolt(m.out, startsAt, contact * m.sampleRateHz, joltPa(m.medium, strikerRadiusM, speed, contact));
-    if (!body) addGive(m, struck, startsAt, contact, strikerRadiusM, strikerKg * speed);
+    if (!body) {
+      addGive(m, struck, startsAt, contact, strikerRadiusM, strikerKg * speed);
+      // source: PRIOR: under a foot the gap opens by the sum of the two normal displacements under the same force.
+      if (striker) addGive(m, striker, startsAt, contact, strikerRadiusM, strikerKg * speed);
+    }
     // source: two bodies that meet share the push by both masses (Goldsmith, Impact, chapter 2): J = v / (1 / m + sum of c^2 / M over the swings), c the swing's shape at the place struck.
-    const places = modes.map((_, k) => Math.cos(Math.PI * drawFour(event.seed, 'sound.strike-place', BigInt(k))[0])), gives = modes.reduce((sum, x, k) => sum + places[k]! ** 2 / x.movingKg, 0), impulse = strikerKg * speed / (1 + strikerKg * gives);
+    const places = modes.map((_, k) => Math.cos(Math.PI * drawFour(seed, 'sound.strike-place', BigInt(k), nth)[0])), gives = modes.reduce((sum, x, k) => sum + places[k]! ** 2 / x.movingKg, 0), impulse = strikerKg * speed / (1 + strikerKg * gives);
     modes.forEach((mode, k) => {
-      const turns = TWO_PI * mode.freqHz * pitch / m.sampleRateHz, fade = mode.decayPerS / m.sampleRateHz;
-      const loud = impulse * places[k]! * mode.pressurePerPush * pushAt(mode.freqHz * pitch, contact), rises = contact * m.sampleRateHz;
-      const from = Math.max(0, startsAt), to = Math.min(m.out.length, startsAt + Math.floor(ringOf(mode) * m.sampleRateHz));
-      for (let i = from; i < to; i++) {
-        const since = i - startsAt, rise = since < rises ? 0.5 - 0.5 * Math.cos(Math.PI * since / rises) : 1;
-        m.out[i]! += loud * rise * Math.exp(-fade * since) * Math.sin(turns * since);
-      }
+      if (mode.freqHz * pitch >= highestHz(m.sampleRateHz)) return;
+      const freqHz = mode.freqHz * pitch;
+      const loud = impulse * places[k]! * mode.pressurePerPush * pushAt(freqHz, contact);
+      addRing(m.out, startsAt, m.sampleRateHz, freqHz, mode.decayPerS, loud, ringOf(mode), contact);
     });
   }
 }

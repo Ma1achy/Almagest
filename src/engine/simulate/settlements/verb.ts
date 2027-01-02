@@ -1,9 +1,11 @@
-import { buildTownByAddress, findSettlementByAddress, type WorldCivilisation } from '../../../makers/built/settlements/world';
+import { buildTownByAddress, findSettlementByAddress, firstTownAddress, type WorldCivilisation } from '../../../makers/built/settlements/world';
 import { starSeenFrom, type PolityScene, type StarWorlds } from '../../../makers/built/settlements/people/polities';
+import { ruinOf } from '../../../makers/built/settlements/ruin';
+import { LAND_USE_CODE } from '../../../makers/built/settlements/siting/sites';
 import type { Moment, SpacePoint3Pc } from '../../../makers/built/settlements/units';
 import type { SettlementCostReport } from '../../run/level/cost';
 
-export type SettlementsVerbAction = 'summary' | 'sites' | 'town' | 'routes' | 'orbit' | 'why' | 'star';
+export type SettlementsVerbAction = 'summary' | 'sites' | 'land' | 'town' | 'routes' | 'orbit' | 'why' | 'star';
 
 export interface SettlementsVerbRequest {
   readonly action: SettlementsVerbAction;
@@ -100,16 +102,53 @@ export function runSettlementsVerb(
       };
     }
 
+    case 'land': {
+      const region = world.regions[request.regionIndex ?? 0];
+      if (!region) return { ok: false, action: 'land', data: null, why: ['region index out of bounds'] };
+      const { grid, settlements, centreDir } = region;
+      return { ok: true, action: 'land', why: [],
+        data: { address: region.regionAddress, centreDir, cellM: grid.stepM, cellsAcross: grid.size, cover: LAND_USE_CODE,
+          landUse: Array.from(settlements.landUseByCell) },
+      };
+    }
+
     case 'town': {
-      const address = request.address ?? world.regions[0]?.settlements.sites[0]?.address;
+      const address = request.address ?? firstTownAddress(world);
       if (!address) return { ok: false, action: 'town', data: null, why: ['no settlement available'] };
+      const location = findSettlementByAddress(world, address);
       const town = buildTownByAddress(world, address);
-      if (!town) return { ok: false, action: 'town', data: null, why: [`no settlement at address ${address}`] };
+      if (!town || !location) {
+        const ruin = ruinOf(world, address);
+        return ruin ? { ok: true, action: 'town', data: ruin, why: [ruin.why] }
+          : { ok: false, action: 'town', data: null, why: [`no settlement at address ${address}`] };
+      }
+      const wellDepthM = location.region.grid.wellDepthM[location.site.cellIndex]!;
       return {
         ok: true,
         action: 'town',
         data: {
           address: town.address,
+          moment: String(town.queryMoment),
+          stage: world.snapshot.stage,
+          tier: location.site.tier,
+          heads: location.site.populationCount,
+          foodCapacityHeads: location.site.foodCapacityHeads,
+          localFoodCapacityHeads: location.site.localFoodCapacityHeads,
+          arableHa: location.site.arableHa,
+          waterDistanceM: location.region.grid.distToFreshWaterM[location.site.cellIndex],
+          ...Number.isFinite(wellDepthM) && { wellDepthM },
+          roads: location.region.routes.routes.filter(road => road.fromAddress === address || road.toAddress === address),
+          missingRoads: location.region.routes.missing.filter(road => road.fromAddress === address || road.toAddress === address),
+          plan: {
+            regionDirection: location.region.centreDir,
+            centreM: town.centre,
+            camp: town.camp,
+            streets: town.streets,
+            squares: town.squares,
+            plots: town.plots.map(({ id, use, building, workers }) => ({
+              id, use, workers, building: building.id, footprintM: building.footprint, secondaryFootprintsM: building.secondaryFootprints,
+            })),
+          },
           townAgeYears: town.townAgeYears,
           totalResidents: town.totalResidents,
           totalFootprintM2: town.totalFootprintM2,
@@ -122,7 +161,7 @@ export function runSettlementsVerb(
           waterChannelPoints: town.waterChannel.points.length,
           works: town.works,
         },
-        why: town.reasons,
+        why: [location.site.why, ...town.reasons],
       };
     }
 
@@ -139,6 +178,7 @@ export function runSettlementsVerb(
             kind: r.kind,
             mover: r.mover,
             lengthM: r.lengthM,
+            ...r.waySurvey && { surveyedDistanceM: r.waySurvey.totalDistanceM },
             fromAddress: r.fromAddress,
             toAddress: r.toAddress,
             why: r.why,

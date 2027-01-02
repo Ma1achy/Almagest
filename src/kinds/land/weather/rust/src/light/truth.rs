@@ -15,3 +15,6 @@ pub fn glint(v: V, i: V, n: V, m2: f32) -> f32 {
 pub fn fresnel(c: f32) -> f32 {
     fresnel::fresnel(c, 1.334)
 }
+
+#[path = "truth/trace.rs"]
+pub mod trace;

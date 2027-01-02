@@ -2,7 +2,8 @@ import lattice from '../../../../../../../src/core/random/lattice.wgsl?raw';
 import { translate } from '../../../../../../../tools/build/twin.mjs';
 import { mulberry32 as dice } from '../../../../../../../src/core/random/mulberry';
 import { expect, it } from 'vitest';
-import { TEXEL_PX, fitted, type GroundView } from '../../../../../../../src/kinds/land/planet/land/ground/ask';
+import { TEXEL_PX } from '../../../../../../../src/engine/run/level/texels';
+import { fitted, type GroundView } from '../../../../../../../src/kinds/land/planet/land/ground/ask';
 import { choose } from '../../../../../../../src/kinds/land/planet/land/ground/choose';
 import { CELLS, DEEPEST, STORE, direction, texelM } from '../../../../../../../src/core/math/geometry/cube';
 import { cross, unit } from '../../../../../../../src/makers/land/terrain/noise';
@@ -10,7 +11,7 @@ import { makePage } from '../../../../../../../src/kinds/land/planet/land/page/i
 import { groundHeight, world } from '../../../../../../../src/makers/land/planet-sites/land/ground/relief';
 import { ENTRIES, FADE, PROBES, PageTable, hashName, nameWord, type PageName } from '../../../../../../../src/kinds/land/planet/land/page/table';
 import type { Vector3 } from '../../../../../../../src/core/physics/light/sunlight';
-import landWgsl from '../../../../../../../src/kinds/land/planet/land/page/pages.wgsl?raw';
+import landWgsl from './pages.wgsl?raw';
 
 const MARS = 3389.5;
 const up = (n: PageName): PageName => ({ ...n, level: n.level - 1, i: n.i >> 1, j: n.j >> 1 }), text = (n: PageName) => Object.values(n).join('/');

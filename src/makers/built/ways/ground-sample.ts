@@ -1,3 +1,4 @@
+import { eastNorth } from '../../../core/physics/frames/stand';
 import { dot as dot3, cross as cross3 } from '../../../core/math/vec';
 import { faceOf } from '../../../core/math/geometry/cube';
 import { succeeded, type Fault, type Result } from '../../../core/result';
@@ -20,6 +21,7 @@ export interface BuildingSample {
 
 export interface GroundSample {
   heightM: number;
+  figureRiseM?: number;
   minHeightM: number;
   maxHeightM: number;
   slopeTan: number;
@@ -102,11 +104,7 @@ export function chordDistanceM(a: Vec3, b: Vec3, radiusM: number): number {
 }
 
 export function tangentAxes(dir: Vec3): [east: Vec3, north: Vec3] {
-  const u = unitDir(dir);
-  const pole: Vec3 = Math.abs(u[2]) < 0.95 ? [0, 0, 1] : [1, 0, 0];
-  const east = unitDir(cross3(pole, u));
-  const north = unitDir(cross3(u, east));
-  return [east, north];
+  return eastNorth(unitDir(dir));
 }
 
 export function directionFromLatLon(latRad: number, lonRad: number): Vec3 {

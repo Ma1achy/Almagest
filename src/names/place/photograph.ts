@@ -5,8 +5,8 @@ import { USUAL_UNIVERSE } from '../../core/random/universe';
 import { decodeStateFromHash, encodeStateToHash } from '../../engine/render/frame/export';
 import { SCENARIO_BY_ID } from '../../makers/cosmos/galaxy/presets/index';
 import type { PersistentGalaxyState } from '../../engine/render/camera/persistent';
-import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, type CameraState } from '../../engine/render/camera/flight/state';
-import { mat3ToQuat } from '../../core/physics/frames/rotation';
+import { cameraEye, cameraFocalPx, cameraQuaternion, defaultCamera, type CameraState } from '../../engine/render/camera/flight/state';
+import { quatToRowMajorCam } from '../../core/physics/frames/rotation';
 import { ensureParamDefaults } from '../../engine/render/camera/defaults';
 import { readSystem, type SavedSystem } from '../../session/star-systems/system';
 import type { Address } from '../../universe/interface';
@@ -33,21 +33,20 @@ export function fromSaved(v: SavedPlace, scene: string, o: { fov?: number; about
   if (!validMoment(v.moment)) return null;
   const about = o.about ?? v.about;
   const s = decodeStateFromHash(v.hash); if (!s?.camera || !s.params) return null;
-  const c = s.camera, r = cameraRotationMatrix(c), mirror = c.winding < 0, orbit = (c.mode ?? 'orbit') === 'orbit', at = s.obs.universeAt ? addressOf(s.obs.universeAt) : null, was = paramsOf(scene);
-  if (mirror) for (const i of [0, 3, 6]) r[i] = -r[i]!;
+  const c = s.camera, orbit = (c.mode ?? 'orbit') === 'orbit', at = s.obs.universeAt ? addressOf(s.obs.universeAt) : null, was = paramsOf(scene);
   const read = typeof v.system === 'string' ? undefined : readSystem(v.system);
   const system = typeof v.system === 'string' ? v.system === 'two-suns' || NAMED.test(v.system) ? v.system : undefined : read ? withOld(read, v.system) : undefined;
   const changes = v.changes ?? changesInHash(v.hash), old = typeof system === 'object' && 'edits' in system;
   const universe = v.universe !== undefined && v.universe !== USUAL_UNIVERSE ? { universe: v.universe } : {};
   return { world: WORLD, ...universe, ...shares(s.obs, system), scene: at ? { galaxy: at } : { id: scene, seed: s.params.seed }, ...system ? { system } : {}, ...!at && (!was || plain({ ...was, ...s.params }) !== plain(was)) || changes.length || old ? { changed: true } : {}, ...changes.length ? { changes } : {}, moment: BigInt(v.moment), state: v.hash,
-    camera: { ...v.place && (system || v.place.cell) ? structuredClone(v.place) : { offset: [...cameraEye(c)] as Vector3 }, turn: mat3ToQuat(r), fov: o.fov ?? heightOf(c), mode: orbit ? 'orbit' : 'fly',
-      ...v.walking ? { walking: true } : {}, ...c.freeZeroGFly ? { level: true } : {}, ...mirror ? { mirror } : {}, ...about !== undefined ? { about } : {}, ...orbit && !system ? { pivot: [...c.panGal] as Vector3 } : {} } };
+    camera: { ...v.place && (system || v.place.cell) ? structuredClone(v.place) : { offset: [...cameraEye(c)] as Vector3 }, turn: cameraQuaternion(c), fov: o.fov ?? heightOf(c), mode: orbit ? 'orbit' : 'fly',
+      ...v.walking ? { walking: true } : {}, ...c.freeZeroGFly ? { level: true } : {}, ...about !== undefined ? { about } : {}, ...orbit && !system ? { pivot: [...c.panGal] as Vector3 } : {} } };
 }
 export function toSaved(r: PlaceRecord, now: PersistentGalaxyState): Result<SavedPlace, PlaceFault> {
   const c = r.camera, rest = { ...r.universe !== undefined ? { universe: r.universe } : {}, ...r.system ? { system: r.system } : {}, moment: String(r.moment), ...c.frame !== undefined ? { place: { frame: c.frame, offset: c.offset, ...c.cell && { cell: c.cell } } } : {}, ...c.walking ? { walking: true } : {}, ...c.about !== undefined ? { about: c.about } : {}, ...r.changes?.length ? { changes: r.changes } : {} };
   if (r.state && decodeStateFromHash(r.state)) return succeeded({ hash: r.state, ...rest });
   const s: PersistentGalaxyState & { controls?: Record<string, unknown> } = structuredClone(now);
-  const { width, height } = now.camera, focal = height / 2 / Math.tan(c.fov * Math.PI / 360), cam: CameraState = { ...defaultCamera(width, height), freeZeroGFly: !!c.level, winding: c.mirror ? -1 : 1 };
+  const { width, height } = now.camera, focal = height / 2 / Math.tan(c.fov * Math.PI / 360), cam: CameraState = { ...defaultCamera(width, height), freeZeroGFly: !!c.level };
   const obs = s.obs;
   if (r.universe === undefined) delete obs.universeSeed;
   else obs.universeSeed = r.universe;
@@ -68,4 +67,4 @@ export function toSaved(r: PlaceRecord, now: PersistentGalaxyState): Result<Save
   s.camera = cam;
   return succeeded({ hash: encodeStateToHash(s, true), ...rest });
 }
-const matrix = (q: PlaceCamera['turn']) => cameraRotationMatrix({ ...defaultCamera(2, 2), mode: 'fly', flyQuat: q, winding: 1 });
+const matrix = (q: PlaceCamera['turn']) => quatToRowMajorCam(q);

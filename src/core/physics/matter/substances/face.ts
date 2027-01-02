@@ -1,14 +1,29 @@
 import type { SolidBody, Substance } from '../types';
 import { broken, failed, succeeded, type Result } from '../../../result';
-import { BASE_STUFF_SEEDS } from './tables/base';
+import { BASE_STUFF_SEEDS, SAMPLE_STUFF_SEEDS } from './tables/base';
 import { EXTRA_STUFF_SEEDS } from './tables/extra';
+import { mineralSeed } from './tables/minerals/rows';
 import { buildStuff } from './tables/build';
 import { bedOf, expansionOf, heatOf, poresOf, type NamedPhysicalNumber, type Stuff, type StuffSeed } from './tables/numbers';
 import { PLANT_STUFF_SEEDS } from './tables/plant';
+import { MIXTURES, mixtureSeed, type Mixture } from './tables/mixtures';
 
 export interface StuffFault { readonly kind: 'unknown-stuff'; readonly id: string }
 
-const SEEDS: readonly StuffSeed[] = [...BASE_STUFF_SEEDS, ...PLANT_STUFF_SEEDS, ...EXTRA_STUFF_SEEDS];
+const bulkIce = BASE_STUFF_SEEDS.find(seed => seed.id === 'clear ice') ?? broken('Give the ice crystal its bulk ice record');
+// source: Beer limit for the crystal between explicitly modelled inclusions in the ice family
+const crystalIce = { ...bulkIce, id: 'bubble-free ice', scatterPerM: 0,
+  opticsSource: bulkIce.opticsSource + ' Crystal between inclusions, no volume scattering.' };
+// source: Handbook of Mineralogy, galena PbS, density kg/m³ and Mohs hardness. ESTIMATE, bulk elastic and thermal properties of PbS grains.
+const galena = {
+  ...mineralSeed({
+    id: 'galena', formula: 'Pb S', bonding: 'sulphide-halide', rho: 7580, youngGPa: 70, nu: 0.28,
+    mohs: 2.5, meltK: 1387, cp: 210, eps: 17, spec: { index: 4, greyCm: 100000 },
+  }),
+  opticsSource: 'ESTIMATE, opaque PbS frost without a measured grain spectrum, visible index 3–5 and absorption 50000–200000 per cm.',
+};
+const SEEDS: readonly StuffSeed[] = [...BASE_STUFF_SEEDS, ...PLANT_STUFF_SEEDS, ...EXTRA_STUFF_SEEDS, crystalIce, galena,
+  ...(Object.keys(MIXTURES) as Mixture[]).map(mixtureSeed), ...SAMPLE_STUFF_SEEDS];
 
 const ROWS: ReadonlyMap<string, number> = new Map(SEEDS.map(({ id }, row) => [id, row]));
 if (ROWS.size !== SEEDS.length) broken('two stuffs of one name');
@@ -79,10 +94,25 @@ function bodyOf(seed: StuffSeed): SolidBody {
 }
 
 function substanceOf(seed: StuffSeed): Substance {
-  const { id, wavelengthUm, sent, metal, lossPerM, scatterPerM, index, opticsSource } = seed;
+  const { id, wavelengthUm, sent, metal, lossPerM, scatterPerM, sheetM, index, opticsSource } = seed;
   return {
     id, um: wavelengthUm, sent, index, inertia: heatOf(seed).inertia, body: bodyOf(seed), source: opticsSource, measured: false,
-    ...(metal !== undefined && { metal }), ...(lossPerM !== undefined && { lossPerM }), ...(scatterPerM !== undefined && { scatterPerM }),
+    ...(metal !== undefined && { metal }), ...(lossPerM !== undefined && { lossPerM }), ...(scatterPerM !== undefined && { scatterPerM }), ...(sheetM !== undefined && { sheetM }),
   };
 }
 export const STUFF_SUBSTANCES: readonly Substance[] = SEEDS.map(substanceOf);
+
+export function structureOf(name: string) {
+  const found = stuffById(name);
+  if (!found.ok) return broken('Include the parent substance ' + name);
+  return found.value.structure;
+}
+
+export function grainSize(name: string) {
+  const size = structureOf(name).grainM;
+  return size.known ? size.value : undefined;
+}
+
+export function grainM(name: string) {
+  return grainSize(name) ?? broken('Give the grain size of ' + name + ' in metres');
+}

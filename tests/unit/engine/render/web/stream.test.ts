@@ -251,6 +251,16 @@ describe('what is late', () => {
     return { camera, frames: { scene: root, known: [root] } };
   };
 
+  it('reports zero pixels to the crew for tiles outside the view', () => {
+    const { camera, frames } = wide();
+    const { web, waiting } = rig({ hands: 128, reach: [1, 1, 1, 1, 1, 1, 1] });
+    web.look(cameraPlace(camera, frames), { seen: { camera, frames } });
+    const errors = waiting.map(tile => tile.urgency());
+    expect(Math.max(...errors)).toBeGreaterThan(0);
+    expect(Math.min(...errors)).toBe(0);
+    web.destroy();
+  });
+
   it('settles the first picture with a fiftieth of the tiles in reach, and the rest go on coming', async () => {
     const { opened: { frames } } = valueOf(await openAddress({ seed: 1, at: null }));
     const { web, first, order } = await looks(defaultCamera(1512, 945), frames, true);

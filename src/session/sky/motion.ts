@@ -1,6 +1,7 @@
 import { gone } from '../../journey/telling/gone';
+import { cross, dot, ease, unit } from '../../core/math/vec';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, enterFlyFromOrbit, type CameraState } from '../../engine/render/camera/flight/state';
-import { mat3ToQuat } from '../../core/physics/frames/rotation';
+import { cameraQuaternionFromRows } from '../../engine/render/camera/flight/orientation';
 import type { Galaxy } from '../../universe/census/galaxy';
 import type { GalaxyRecord, Place, Vec3 } from '../../universe/interface';
 import { between, keyOf, type View } from '../../universe/sky';
@@ -20,15 +21,6 @@ export interface Voyage {
   key: string;
 }
 
-export const dot = (a: ArrayLike<number>, b: ArrayLike<number>) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
-const unit = (a: Vec3): Vec3 => {
-  const n = Math.hypot(...a) || 1;
-  return a.map(x => x / n) as Vec3;
-};
-const smooth = (u: number) => {
-  const t = Math.min(1, Math.max(0, u));
-  return t * t * t * (10 - 15 * t + 6 * t * t);
-};
 export const offsetMpc = (a: Axes, p: ArrayLike<number>, unitKpc: number) =>
   [0, 1, 2].map(i => unitKpc / 1000 * (p[0]! * a[0][i]! + p[1]! * a[1][i]! + p[2]! * a[2][i]!));
 
@@ -36,7 +28,7 @@ function bank([r, , b]: Axes) {
   const f = b.map(x => -x) as Vec3, h = Math.hypot(f[0], f[1]);
   if (h < 1e-4) return 0;
   const x = -f[1] / h, y = f[0] / h;
-  return Math.atan2(r[0] * y * f[2] - r[1] * x * f[2] + r[2] * (x * f[1] - y * f[0]), r[0] * x + r[1] * y);
+  return Math.atan2(-r[0] * y * f[2] + r[1] * x * f[2] - r[2] * (x * f[1] - y * f[0]), -r[0] * x - r[1] * y);
 }
 
 export const movePlace = (p: Place, mpc: ArrayLike<number>): Place => {
@@ -67,7 +59,7 @@ export function putCamera(stage: Stage, unitKpc: number, c: CameraState, at: Pla
   if (c.mode !== 'fly') enterFlyFromOrbit(c);
   c.flyPos = scenePositionOf(stage, unitKpc, at);
   const q = rows.map(r => a.map(x => dot(r, x)));
-  c.flyQuat = mat3ToQuat(q.flat());
+  c.flyQuat = cameraQuaternionFromRows(q.flat());
   c.place = undefined;
   c.aim = undefined;
   c.goToFlight = null;
@@ -92,7 +84,7 @@ export function lookCone(stage: Stage, unitKpc: number, c: CameraState, storeFro
 }
 
 export function transferFlyVelocity(speed: Vec3, fromAxes: Axes, toAxes: Axes, scaleRatio: number): Vec3 {
-  const v = [0, 1, 2].map(i => scaleRatio * (speed[0] * fromAxes[0][i]! + speed[1] * fromAxes[1][i]! + speed[2] * fromAxes[2][i]!));
+  const v = [0, 1, 2].map(i => scaleRatio * (speed[0] * fromAxes[0][i]! + speed[1] * fromAxes[1][i]! + speed[2] * fromAxes[2][i]!)) as Vec3;
   return toAxes.map(a => dot(a, v)) as Vec3;
 }
 
@@ -123,16 +115,12 @@ export function emptySpacePace(storeFrom: Place, eyePlaceAt: Place, nearest: (ey
 export function stepVoyage(v: Voyage, dt: number): { deltaMpc: number[]; rows: Axes; done: boolean } {
   v.u = Math.min(1, v.u + dt / v.seconds);
   const way = between(v.from, v.to), total = Math.hypot(...way);
-  const x = gone(smooth(v.u), total - v.stop, v.near, v.stop), ahead = unit(way);
-  const t = smooth(v.u / 0.3);
+  const x = gone(ease(v.u), total - v.stop, v.near, v.stop), ahead = unit(way);
+  const t = ease(v.u / 0.3);
   const back = unit(v.rows[2].map((b, i) => b * (1 - t) - ahead[i]! * t) as Vec3);
   const d0 = v.rows[1];
   const y = unit(d0.map((q, i) => q - dot(d0, back) * back[i]!) as Vec3);
-  const right: Vec3 = [
-    y[1] * back[2] - y[2] * back[1],
-    y[2] * back[0] - y[0] * back[2],
-    y[0] * back[1] - y[1] * back[0],
-  ];
+  const right = cross(back, y);
   return {
     deltaMpc: ahead.map(q => q * x),
     rows: t >= 1 || t > 0 ? [right, y, back] : v.rows,

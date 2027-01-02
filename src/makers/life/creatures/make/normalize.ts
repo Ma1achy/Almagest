@@ -7,6 +7,7 @@ import { getBaseBodyDesign, isParkedDesignId, type BaseBodyDesign } from '../gro
 import { adaptTreeSpeciesBase } from '../growth/bases/tree';
 import { inWhole, makeProceduralCreatureBase } from '../growth/grown-base';
 import { resolveWorldLimits } from '../growth/limits';
+import { lifespanFromGenerationYr } from '../growth/web-species';
 import type {
   AnySpeciesInput,
   BodyBuildFault,
@@ -80,7 +81,7 @@ export function normalizeSpecies(input: AnySpeciesInput): NormalizedSpecies {
       heightM: input.body.heightM.value,
       lengthM: input.body.lengthM.value > 0 ? input.body.lengthM.value : input.body.heightM.value * 1.3,
       canopyRadiusM: input.body.canopyRadiusM.value > 0 ? input.body.canopyRadiusM.value : input.body.heightM.value * 0.4,
-      lifespanYr: Math.max(0.25, input.body.generationYr.value * 3.2),
+      lifespanYr: lifespanFromGenerationYr(input.body.generationYr.value),
       partNames: input.parts.map(p => p.name.toLowerCase()),
       partRecords: input.parts,
       world: resolveWorldLimits({

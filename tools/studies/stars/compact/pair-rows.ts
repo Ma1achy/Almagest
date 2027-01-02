@@ -7,7 +7,7 @@ import { makeStar } from '../../../../src/kinds/cosmos/star/feeding/star';
 import { glowRows } from '../../../../src/kinds/cosmos/star/neutron';
 import { LAYER_TEXELS, layers } from '../../../../src/engine/render/worlds/layers';
 import { PAIR_PLACES } from '../../../../src/ui/place/index';
-import { feedsOf, pairSystem } from '../../../../src/universe/systems/stars/feeding';
+import { feedsOf, pairSystem } from '../../../../src/universe/systems/stars/feeding/record';
 type V3 = [number, number, number];
 const [out, width, light, flow, ...ids] = process.argv.slice(2), read = (f: string) => new Uint8Array(fs.readFileSync(f)); fs.mkdirSync(out!, { recursive: true });
 const unit = (v: V3): V3 => { const l = Math.hypot(...v); return v.map(x => x / l) as V3; }, cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;

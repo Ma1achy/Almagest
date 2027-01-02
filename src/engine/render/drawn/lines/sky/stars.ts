@@ -15,45 +15,11 @@ import {
   type Camera,
   type Orientation,
 } from '../camera';
-import { STAR_ASTERISK } from '../classes';
+import { dustTau } from '../galaxy/dust';
+import { starPools } from './star-pool';
 import type { DrawingsMeta, Variation } from '../variation';
 
 const f = Math.fround;
-
-export function dustTau(x: number, y: number, z: number, cosI: number, dust: number): number {
-  if (dust <= 0) return 0;
-  const zd = f(0.06);
-  const R = f(Math.sqrt(f(f(x * x) + f(y * y))));
-  if (R > f(3.2)) return 0;
-  let t1: number;
-  let t2: number;
-  if (Math.abs(cosI) < f(1e-3)) {
-    if (Math.abs(z) > zd) return 0;
-    t1 = 0;
-    t2 = 6;
-  } else {
-    t1 = f(f(-zd - z) / cosI);
-    t2 = f(f(zd - z) / cosI);
-    if (t1 > t2) [t1, t2] = [t2, t1];
-  }
-  t1 = Math.max(t1, 0);
-  t2 = Math.min(t2, 6);
-  return f(f(f(dust * 9) * Math.max(0, f(t2 - t1))) * f(Math.exp(f(-R / f(1.6)))));
-}
-
-export function starPools(
-  meta: DrawingsMeta,
-  sprites: boolean,
-): { small: number[]; bright: number[] } {
-  const kinds = meta.vectors?.sstars?.kind ?? [];
-  const small: number[] = [];
-  const bright: number[] = [];
-  kinds.forEach((k, i) => {
-    if (k === 'outline' || (sprites && k === 'burst')) bright.push(i);
-    else small.push(k === 'asterisk' ? (i | STAR_ASTERISK) >>> 0 : i);
-  });
-  return { small, bright };
-}
 
 export const StarKind = {
   heart: 0,

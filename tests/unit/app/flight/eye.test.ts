@@ -1,9 +1,11 @@
+import { scheduler } from 'node:timers/promises';
 import { valueOf } from '../../names/value';
 import { failed, succeeded } from '../../../../src/core/result';
 import { workerFaults } from '../../../../src/core/workers/spawn';
 import { expect, it } from 'vitest';
 import { openingSaves, worldDestination, worldQuery } from '../../../../src/app/destination';
 import { BareWorld } from '../../../../src/app/world';
+import { cameraRowsFromQuaternion } from '../../../../src/engine/render/camera/flight/orientation';
 import type { BareSession } from '../../../../src/session/index';
 import { Digicam } from '../../../../src/ui/camera/digicam';
 import { MenuPage } from '../../../../src/ui/page/menu';
@@ -11,13 +13,15 @@ import { UniversePage } from '../../../../src/ui/universe/page';
 import { SHELF } from '../../../../src/ui/universe/shelf';
 
 const SYSTEM = { seed: 101, mass: 1, age: 4.6, metals: 0, at: [.1, .2, .3], star: true };
-const ROWS = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const QUAT_LENGTH = Math.hypot(1, 2, 3, 4);
+const ROWS = Array.from(cameraRowsFromQuaternion([1 / QUAT_LENGTH, 2 / QUAT_LENGTH, 3 / QUAT_LENGTH, 4 / QUAT_LENGTH]));
 
 function page(query = '', kept = new Map<string, string>()) {
   const store = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => { kept.set(key, value); } };
   const done: unknown[] = [], gone: string[] = [];
   const travel = {
     target: '', stars: {
+      focus: { design: undefined },
       saved: null as null | object, ball: (id: string) => id === 'A1' || undefined,
       open(system: object) { travel.stars.saved = system; done.push('open'); },
     },
@@ -66,7 +70,7 @@ it('keeps the star one was at and visits it again once the first picture stands'
   expect(new URLSearchParams(after.world.saved().hash).get('eye')).toBe(new URLSearchParams(view.hash).get('eye'));
   after.session.flat = { answer: {} };
   after.world.step(.01);
-  await new Promise(done => setTimeout(done, 0));
+  await scheduler.yield();
   expect(after.done).toEqual(['open', { at: [5e10, 0, -2e3], rows: ROWS }]);
   expect([after.travel.stars.saved, after.travel.target]).toMatchObject([{ seed: 101 }, 'A1']);
 });

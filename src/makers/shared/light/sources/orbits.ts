@@ -3,21 +3,25 @@ import { places } from '../../../../universe/systems/orbits/orbit';
 import { periodOf, type Body, type StarSystem } from '../../../../universe/systems/record';
 import type { Moment } from '../../../../universe/time/clock';
 import type { PhysicalLightRecord, Vec3 } from '../records';
+import { isEmitterRecord, withoutIncidentReflection } from '../adapters/emit';
 import type { CandidateLightSource, EchoReflector } from './records';
 import { velocityAt } from './travel';
+import { workedEmission, type BuiltLight } from './works';
+
+export const orbitPosition = (system: StarSystem, id: string) => (time: Moment) => places(system, time).get(id)!;
 
 export function orbitSources(system: StarSystem, members: readonly { body: Body; record: PhysicalLightRecord }[],
-  observerId: string, primaryId: string | undefined, moment: Moment, positions: ReadonlyMap<string, Vec3>) {
+  observerId: string, primaryId: string | undefined, moment: Moment, positions: ReadonlyMap<string, Vec3>, built?: BuiltLight) {
   const candidates: CandidateLightSource[] = [];
   const reflectors: EchoReflector[] = [];
-  const at = (id: string) => (time: Moment) => places(system, time).get(id)!;
+  const at = (id: string) => orbitPosition(system, id);
   for (const { body, record } of members) {
     const { id, radius } = body;
     const positionAt = at(id);
     const sunDir = primaryId ? unit(sub(positions.get(primaryId)!, positions.get(id)!)) : undefined;
-    const world = record.kind === 'worlds-day-night';
-    const address = world ? { ...record, traceReflections: true } : record;
-    candidates.push({ id, address, radiusM: radius, positionAt, sunDir });
+    const world = isEmitterRecord(record) && record.family === 'worlds-day-night';
+    const address = world ? withoutIncidentReflection(record) : record;
+    candidates.push({ id, address, radiusM: radius, positionAt, sunDir, emission: workedEmission(address, id, built) });
     if (world && id !== observerId) {
       reflectors.push({ id, address: record, positionAt, crossSectionAreaM2: Math.PI * radius ** 2, mode: 'reflect' });
     }

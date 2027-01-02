@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { assert, describe, it, expect } from 'vitest';
 import { nuOfUm, planck } from '../../../../../src/core/physics/light/spectrum/domain';
 import {
   planckRadianceSiWPerM2SrHz,
@@ -9,7 +9,6 @@ import {
   bandByName,
   keepEnergy,
   type StarCoronaRecord,
-  type SwarmRecord,
   aggregateChildrenGives,
   decomposeSystemChildren,
   bandAroundUm,
@@ -17,11 +16,34 @@ import {
   type AirWindowsRecord,
   takes,
   bandFromUm,
-  type LivingBodyRecord,
 } from '../../../../../src/makers/shared/light/index';
+import { groundEmitter, livingBodyEmitter, swarmEmitter } from '../../../../../src/makers/shared/light/adapters/emit';
 import { SUN_KG, SUN_M, SUN_K, AU } from '../../../../../src/universe/systems/record';
 
 describe('Planck law, Stefan-Boltzmann and Kirchhoff energy conservation', () => {
+  it('solves bolometric equilibrium independently of the output bands', () => {
+    const areaM2 = 2;
+    const temperatureK = 300;
+    const emissivity = 0.6;
+    // source: Stefan–Boltzmann's law for a grey surface, with emissivity from Kirchhoff's law.
+    const internalWatts = areaM2 * emissivity * STEFAN_BOLTZMANN_W_M2_K4 * temperatureK ** 4;
+    const interior = { moment: 0n, radiatingAreaM2: areaM2, internalWatts };
+    const grey = {
+      id: 'grey-test', address: 'grey-test', family: 'ground', areaM2, shape: { form: 'surface' }, source: 'grey surface test',
+      takesOptics: { form: 'constant', reflectance: 1 - emissivity, source: 'grey surface test' },
+    } as const;
+    const passband = bandFromUm(8, 13);
+    assert.isTrue(passband.ok);
+    const restricted = keepEnergy(grey, [], { ...interior, outputBands: [passband.value] });
+    assert.isTrue(restricted.ok);
+    expect(restricted.value.equilibriumTemperatureK).toBeCloseTo(temperatureK, 4);
+    expect(restricted.value.byBand[0]!.thermalGivenOffWatts).toBeCloseTo(
+      blackBodySurfaceWatts(passband.value, temperatureK, areaM2, emissivity).watts, 5);
+    expect(restricted.value.totalThermalGivenOffWatts).toBeCloseTo(internalWatts, 6);
+    const mirror = { ...grey, takesOptics: { ...grey.takesOptics, reflectance: 1 } };
+    expect(keepEnergy(mirror, [], interior)).toMatchObject({ ok: false, error: { kind: 'energy-unbalanced', wattsOut: 0 } });
+  });
+
   it('matches the analytical Planck curve and Stefan-Boltzmann sigma * T^4 across temperatures', () => {
     const nu = nuOfUm(10);
     expect(planckRadianceSiWPerM2SrHz(nu, 300)).toBeCloseTo(1e-3 * planck(nu, 300), 14);
@@ -52,12 +74,12 @@ describe('Planck law, Stefan-Boltzmann and Kirchhoff energy conservation', () =>
     ];
 
     const basaltEq = keepEnergy(
-      { kind: 'ground', address: 'g:basalt', areaM2: 1, material: 'basalt', temperatureK: 290 },
+      groundEmitter({ address: 'g:basalt', areaM2: 1, material: 'basalt', temperatureK: 290 }),
       solarLoad,
       { moment: 0n, radiatingAreaM2: 1.0 },
     );
     const snowEq = keepEnergy(
-      { kind: 'ground', address: 'g:snow', areaM2: 1, material: 'snow', temperatureK: 260 },
+      groundEmitter({ address: 'g:snow', areaM2: 1, material: 'snow', temperatureK: 260 }),
       solarLoad,
       { moment: 0n, radiatingAreaM2: 1.0 },
     );
@@ -88,14 +110,13 @@ describe('Planck law, Stefan-Boltzmann and Kirchhoff energy conservation', () =>
       ageGyr: 4.6,
       metalsDex: 0,
     };
-    const swarm: SwarmRecord = {
-      kind: 'swarms',
+    const swarm = swarmEmitter({
       address: 'sys:swarm',
       coverageFraction: 0.35,
       orbitRadiusM: AU,
       starTemperatureK: SUN_K,
       starRadiusM: SUN_M,
-    };
+    });
     let bareTotalW = 0;
     let enclosedTotalW = 0;
     for (const b of TWELVE_BANDS) {
@@ -152,15 +173,14 @@ describe('atmospheric windows, warm bodies, gas phases and ships', () => {
     expect(tenUm.ok && vis.ok && softX.ok).toBe(true);
     if (!tenUm.ok || !vis.ok || !softX.ok) return;
 
-    const deerAtNight: LivingBodyRecord = {
-      kind: 'living-bodies',
+    const deerAtNight = livingBodyEmitter({
       address: 'animal:deer',
       organism: 'warm-animal',
       areaM2: 1.8,
       massKg: 85,
       temperatureK: 285,
       incidentIrradianceWm2: 0,
-    };
+    });
     const ir = gives(deerAtNight, 0n, tenUm.value);
     const opt = gives(deerAtNight, 0n, vis.value);
     const xr = gives(deerAtNight, 0n, softX.value);

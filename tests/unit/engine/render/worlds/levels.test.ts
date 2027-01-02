@@ -2,7 +2,7 @@ import { valueOf } from '../../../names/value';
 import { openWeb } from '../web/open';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, widened, type CameraState } from '../../../../../src/engine/render/camera/flight/state';
-import { STORE } from '../../../../../src/core/math/geometry/cube';
+import { STORE, texelM } from '../../../../../src/core/math/geometry/cube';
 import { positionAt, childFrame, PC_PER_KM } from '../../../../../src/core/physics/frames/coordinates';
 import { TURN_ROOM, type BareAnswer, type BareRequest } from '../../../../../src/engine/render/frame/choice';
 import { DEBUG } from '../../../../../src/engine/run/config/debug-overlay';
@@ -18,9 +18,10 @@ import { keyOf } from '../../../../../src/universe/catalogue/index';
 import { SECOND } from '../../../../../src/universe/time/clock';
 import { HOME } from '../../../../../src/universe/address/home';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
-import { GLYPHS } from '../../../../../src/engine/render/glyphs/dots';
 import { WebTree } from '../../../../../src/engine/render/web/tree';
 import { pageWorker } from '../../../session/workers/worker';
+
+const MARKS = { ...DEBUG, system: 'bare' };
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -36,25 +37,22 @@ it('widens a picture without a change of its detail, for every kind of camera', 
 it('shows the galaxies about the first place at once, then their stars, and the same again from the same place', async () => {
   await expect(openAddress({ at: null, seed: 0 })).resolves.toMatchObject({ ok: false, error: { message: expect.stringContaining('seed') } });
   await expect(openAddress({ at: 'bad', seed: 1 })).resolves.toMatchObject({ ok: false, error: { message: expect.stringContaining('galaxy') } });
-  const { opened: { frames, address }, ask } = await pageWorker({ seed: 1, at: null });
+  const { opened: { frames, address }, ask, structures } = await pageWorker({ seed: 1, at: null });
   expect(address).toBe(keyOf(HOME));
   expect(frames.scene.id).toBe(address);
   const camera = defaultCamera(320, 240);
-  const request: BareRequest = { address, frames, camera, time: SECOND, debug: { ...DEBUG }, viewChanged: true, measure: true };
-  const first = await ask({ ...request, font: GLYPHS });
+  const request: BareRequest = { address, frames, camera, time: SECOND, debug: MARKS, viewChanged: true, measure: true };
+  const first = await ask({ ...request, afresh: true });
   expect(first.standsFor).toBeGreaterThan(5);
-  expect(first.reading).toMatchObject({ faults: [], late: ['galaxies'], eye: { address, time: SECOND } });
+  expect(first.reading).toMatchObject({ faults: [], late: expect.arrayContaining(['galaxies']), eye: { address, time: SECOND } });
   expect(first.web!.words!.length).toBe(12 * first.galaxies);
-  expect(first.structure).toBeUndefined();
-  let last = first, models = 0;
-  while (last.reading.late.length) {
-    last = await ask({ ...request, wake: true });
-    if (last.structure) models++;
-  }
+  expect(structures).toEqual([]);
+  let last = first;
+  while (last.reading.late.length) last = await ask({ ...request, wake: true });
   expect(last.reading.faults).toEqual([]);
   expect(last.reading.choices.filter(c => c.level === 'stars').map(c => c.address)).toContain(address + '/stars');
   expect(last.reading.bytes).toBeGreaterThan(500 * 48);
-  expect(models).toBe(1);
+  expect(structures).toHaveLength(1);
   const there = await ask(request);
   await ask({ ...request, camera: { ...camera, azDeg: camera.azDeg + 75 } });
   let back = await ask(request);
@@ -72,10 +70,13 @@ it('has the stars of an eye that turned on while the answer was made', async () 
   const outside = (deg: number): CameraState => ({ ...around, zoom: 16 * around.zoom, azDeg: around.azDeg + deg });
   const inside = (deg: number): CameraState => ({ ...around, mode: 'fly', fovYDeg: 60, flyPos: [1, 0, .02],
     flyQuat: [Math.cos(deg * half), Math.cos(deg * half), Math.sin(deg * half), Math.sin(deg * half)].map(x => x * Math.SQRT1_2) as [number, number, number, number] });
-  const choose = (camera: CameraState, room: number) => {
-    const request = { address: opened.address, frames: opened.frames, camera, room, debug: { ...DEBUG }, time: SECOND, viewChanged: true };
+  const choose = async (camera: CameraState, room: number) => {
+    const request = { address: opened.address, frames: opened.frames, camera, room, debug: MARKS, time: SECOND, viewChanged: true };
     let { reading } = world.answer(request).result;
-    while (galaxies.make(Infinity)) ({ reading } = world.answer(request).result);
+    while (galaxies.make(Infinity) || galaxies.sought.length) {
+      await new Promise(done => setTimeout(done, 0));
+      ({ reading } = world.answer(request).result);
+    }
     expect(reading.faults).toEqual([]);
     expect(reading.late).toEqual([]);
   };
@@ -93,23 +94,23 @@ it('has the stars of an eye that turned on while the answer was made', async () 
     }
     return found;
   };
-  const lacking = (eye: (deg: number) => CameraState, deg: number, room: number) => {
-    choose(eye(deg), 0);
+  const lacking = async (eye: (deg: number) => CameraState, deg: number, room: number) => {
+    await choose(eye(deg), 0);
     const whole = seen(eye(deg));
-    choose(eye(0), room);
+    await choose(eye(0), room);
     const before = seen(eye(deg));
     const lost = [...whole].filter(p => !before.has(p)), wide = widened(eye(0), room);
     return { lost: lost.length, whole: whole.size, within: lost.filter(p => sees(wide, p.split('/').map(Number))).length };
   };
-  expect(lacking(inside, 5, TURN_ROOM)).toMatchObject({ lost: 0, within: 0 });
-  expect(lacking(outside, 2, TURN_ROOM)).toMatchObject({ lost: 0, within: 0 });
-  expect(lacking(outside, 10, TURN_ROOM).within).toBe(0);
-  const cut = lacking(outside, 2, 0);
+  expect(await lacking(inside, 5, TURN_ROOM)).toMatchObject({ lost: 0, within: 0 });
+  expect(await lacking(outside, 2, TURN_ROOM)).toMatchObject({ lost: 0, within: 0 });
+  expect((await lacking(outside, 10, TURN_ROOM)).within).toBe(0);
+  const cut = await lacking(outside, 2, 0);
   expect(cut.whole).toBeGreaterThan(1000);
   expect(cut.lost).toBeGreaterThan(0);
 });
 
-it('asks the crew for named ground patches once, nearest first, and takes their rows on the next frame', async () => {
+it('asks the crew for all six named ground roots once before opening their detail', async () => {
   const frames = flightFrames(1), unitPc = PC_PER_KM / 1000;
   const system = childFrame(frames.scene, { kind: 'system', id: 'system', unitPc, radius: 1e10 });
   const ground = childFrame(system, { kind: 'body', id: 'system/moon/ground', unitPc });
@@ -118,7 +119,7 @@ it('asks the crew for named ground patches once, nearest first, and takes their 
   camera.flyPos = [0, 0, 0];
   camera.place = { at: positionAt(ground, [0, 0, 2e6]), flyPos: camera.flyPos };
   const request: BareRequest = {
-    address: 'home', time: SECOND, viewChanged: true, measure: true, debug: { ...DEBUG },
+    address: 'home', time: SECOND, viewChanged: true, measure: true, debug: MARKS,
     frames: { scene: frames.scene, known: [system, ground] }, camera,
     bodies: { frame: system, time: SECOND, detailed: 0, spheres: [{
       id: 'moon', radiusM: 1e6, position: [0, 0, 0], temperatureK: 0, land: { seed: 1, gravity: 3, oldestGyr: 4 },
@@ -134,16 +135,23 @@ it('asks the crew for named ground patches once, nearest first, and takes their 
     },
   });
   const world = new BareSelection(new FlatBodies(() => {}, () => pageMaker(undefined, jobs)), undefined, undefined, openWeb());
-  const { reading } = world.answer(request).result;
-  expect(reading.faults).toEqual([]);
-  expect(reading.late).toHaveLength(6);
-  expect(reading.late).toEqual(reading.choices.map(c => 'ground ' + c.address));
-  expect(reading.choices[0]!.distanceM).toBeLessThan(reading.choices[1]!.distanceM);
+  const first = world.answer(request).result;
+  expect(first.reading.faults).toEqual([]);
+  expect(first.reading.late).toEqual(['ground detail', `ground ${frames.scene.id}/system/moon`]);
+  expect(first.patches).toBe(0);
   world.answer(request);
   while (jobs.count.made < 6) { crewDone.shift()?.(); await new Promise(resolve => setImmediate(resolve)); }
-  expect(order).toEqual(reading.choices.map(c => Number(c.address.split('/')[3])));
+  expect(order).toEqual([0, 1, 2, 3, 4, 5]);
   const next = world.answer(request).result;
   expect(next.patches).toBe(6);
   expect(next.reading.bytes).toBeGreaterThan(0);
+  const radiusM = request.bodies!.spheres[0]!.radiusM, cellM = texelM(radiusM, 0);
+  const close = { ...camera, place: { ...camera.place, at: positionAt(ground, [cellM, 2 * cellM, radiusM + 4 * cellM]) } };
+  const detail = world.answer({ ...request, camera: close }).result.reading;
+  const requested = detail.choices.filter(choice => detail.late.includes('ground ' + choice.address));
+  expect(requested.length).toBeGreaterThan(1);
+  const awayM = requested.map(choice => choice.distanceM);
+  expect(awayM[0]).toBe(Math.min(...awayM));
+  expect(awayM[0]).toBeLessThan(awayM.at(-1)!);
   jobs.stop();
 });

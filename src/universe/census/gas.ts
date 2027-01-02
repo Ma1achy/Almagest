@@ -1,6 +1,8 @@
 import * as det from '../../core/math/det';
 import { normal, type Name } from './chance';
 
+export const coldGasShare = (starsSolar: number, gasSolar: number) => gasSolar / (gasSolar + starsSolar);
+
 const notAfterToday = (z: number) => z < -1e-9 ? 0 : z;
 
 // source: Tacconi et al. (2018), shorter depletion time in dwarfs from xCOLD GASS.

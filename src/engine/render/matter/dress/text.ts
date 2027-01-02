@@ -1,18 +1,20 @@
-import latticeWgsl from '../../../../core/random/lattice.wgsl?raw';
 import frontWgsl from '../../../../core/physics/light/front.wgsl?raw';
-import { substance } from '../../../../core/physics/matter/substances/index';
+import leafWgsl from './leaf.wgsl?raw';
+import noiseWgsl from './noise.wgsl?raw';
 import wgsl from './pass.wgsl?raw';
 import builtWgsl from './built.wgsl?raw';
-import srgbWgsl from '../../shaders/srgb.wgsl?raw';
 import stuffWgsl from './stuff.wgsl?raw';
 import seaWgsl from './sea.wgsl?raw';
 import isleWgsl from './isle.wgsl?raw';
+import reefWgsl from './reef.wgsl?raw';
 import seabedWgsl from './seabed.wgsl?raw';
+import schlickWgsl from '../../../../core/physics/light/schlick.wgsl?raw';
 import smallWgsl from './small.wgsl?raw';
 
-export const oldWgsl = `${srgbWgsl}
-const OLD_COLOURS = vec4u(${[1, 2, 3].map(k => `${substance(`maker colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);
-${latticeWgsl}
+export const leafDressWgsl = `${noiseWgsl}\n${leafWgsl}`;
+export const oldWgsl = `${leafDressWgsl}
+const OLD_COLOURS = RGB_STUFFS;
+const SAME = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);
 ${wgsl}
 fn old_f(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
 fn old_v(o: u32) -> vec3f { return vec3f(old_f(o), old_f(o + 1u), old_f(o + 2u)); }
@@ -27,5 +29,6 @@ ${stuffWgsl}
 ${seaWgsl}
 ${isleWgsl}
 ${seabedWgsl}
-${frontWgsl}\n${smallWgsl}
+${reefWgsl}
+${frontWgsl}\n${schlickWgsl}\n${smallWgsl}
 ${builtWgsl}`;

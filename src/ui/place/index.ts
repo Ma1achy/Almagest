@@ -3,7 +3,7 @@ import { DISCS, type DiscState } from '../../universe/systems/stars/hole';
 import { YOUNG_DISCS } from '../../universe/systems/stars/young';
 import type { SavedSystem } from '../../session/star-systems/system';
 import { COMPACTS, type CompactName } from '../../universe/systems/stars/compact';
-import { PAIRS, type PairName } from '../../universe/systems/stars/feeding';
+import { PAIRS, type PairName } from '../../universe/systems/stars/feeding/record';
 import { GASSY, type GassyName } from '../../universe/systems/air/gassy';
 import { SUNS, type SunName } from '../../universe/systems/stars/suns';
 import { MILKY_WAY_KPC_PER_UNIT as K, SUN_POSITION } from '../../makers/cosmos/galaxy/catalogue/milky-way';

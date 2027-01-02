@@ -1,3 +1,4 @@
+import { packOrnaments } from '../../lines/vector-ornaments';
 // source: ADR 0003, 0073, ribbon control points and offsets.
 import type { Params } from '../../lines/params';
 import { packNoise, type NoiseField } from '../../lines/noise';
@@ -161,28 +162,7 @@ export function packPen(sheet: VectorSheet | undefined): PackedPen {
       for (let k = 2; k < fl.length; k += 2)
         segs.push(fl[k - 2] ?? 0, fl[k - 1] ?? 0, fl[k] ?? 0, fl[k + 1] ?? 0);
     table[o + 1] = segs.length / 4 - (table[o] ?? 0);
-    table[o + 2] = dots.length / 4;
-    for (const d of r.d) {
-      const x = d[0] ?? 0;
-      const y = d[1] ?? 0;
-      dots.push(x, y, d[2] ?? 0, Math.abs(Math.round(x * 997 + y * 131)));
-    }
-    table[o + 3] = r.d.length;
-    table[o + 4] = blobs.length / 8;
-    for (const b of r.b) {
-      const t = b[4] ?? 0;
-      blobs.push(
-        b[0] ?? 0,
-        b[1] ?? 0,
-        b[2] ?? 0,
-        b[3] ?? 0,
-        Math.cos(t),
-        Math.sin(t),
-        Math.abs(Math.round((b[0] ?? 0) * 991)),
-        0,
-      );
-    }
-    table[o + 5] = r.b.length;
+    packOrnaments(r, table, o, dots, blobs);
   });
   const pad = (a: number[], n: number) => (a.length ? a : new Array<number>(n).fill(0));
   return {

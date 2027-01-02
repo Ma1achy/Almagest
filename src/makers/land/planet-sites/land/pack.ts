@@ -1,13 +1,31 @@
+import type { Sheet } from './ground/relief';
 import { CELLS, STORE, direction, nodeAt } from '../../../../core/math/geometry/cube';
 import { add, len, scale } from '../../terrain/noise';
 
 export const HALF = CELLS / 2 + 2, DIRECTIONS = 8;
 export interface Page {
+  stones?: { seed: number; roughM: number; wearShare: number; totalStoneCover: number };
+  soilNames?: readonly string[];
+  soils?: Uint8Array;
   height: Float32Array; share: Uint8Array; state: Uint8Array; cover: Uint8Array; horizon: Int8Array;
   midM: number; lowM: number; highM: number;
   steepest: number;
   names: [number, number, number, number, number]; rest: Float32Array;
 }
+export function packCover(page: Page, k: number, cover: readonly number[], share = 1) {
+  cover.forEach((value, index) => { page.cover[4 * k + index] = Math.round(255 * Math.sqrt(value * share)); });
+}
+
+export function quantizeShares(shares: ArrayLike<number>, start: number, out: Uint8Array, at: number, count: number) {
+  let total = 0, used = 0;
+  for (let i = 0; i < count; i++) {
+    total += shares[start + i]!;
+    const end = Math.round(255 * Math.min(total, 1));
+    out[at + i] = end - used;
+    used = end;
+  }
+}
+
 export function packShares(page: Page, shares: Float64Array, sum: Float64Array): void {
   const K = sum.length;
   const top = [...sum.keys()].sort((a, b) => sum[b]! - sum[a]! || a - b), left = top.slice(5), other = left.reduce((a, q) => a + sum[q]!, 0);
@@ -15,7 +33,7 @@ export function packShares(page: Page, shares: Float64Array, sum: Float64Array):
   for (const q of left) page.rest[q] = other > 0 ? sum[q]! / other : 1 / left.length;
   const whole = new Uint8Array(K);
   for (let k = 0; k < STORE * STORE; k++) {
-    for (let q = 0, run = 0, last = 0; q < K; q++) { run += shares[k * K + q]!; const now = Math.round(255 * Math.min(run, 1)); whole[q] = now - last; last = now; }
+    quantizeShares(shares, k * K, whole, 0, K);
     page.names.forEach((q, c) => { if (c < 4) page.share[4 * k + c] = whole[q]!; else page.state[4 * k + 3] = whole[q]!; });
   }
 }
@@ -33,3 +51,17 @@ export function bounds(radiusM: number, face: number, level: number, i: number, 
   return { midM: Math.fround((lowM + highM) / 2), lowM, highM, steepest };
 }
 
+
+export function packHeight(s: Sheet, radiusM: number, face: number, level: number, i: number, j: number, materials: number): Page {
+  const n = STORE * STORE;
+  const read = (x: number, y: number) => s.h[(y + 2) * s.nx + x + 2]!;
+  const range = bounds(radiusM, face, level, i, j, read);
+  const height = new Float32Array(2 * n);
+  for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
+    height[2 * (y * STORE + x)] = read(x - 1, y - 1) - range.midM;
+  }
+  return {
+    ...range, height, share: new Uint8Array(4 * n), state: new Uint8Array(4 * n), cover: new Uint8Array(4 * n),
+    horizon: new Int8Array(HALF * HALF * DIRECTIONS), names: [0, 1, 2, 3, 4], rest: new Float32Array(materials),
+  };
+}

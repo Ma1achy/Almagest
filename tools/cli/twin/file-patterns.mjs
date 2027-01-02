@@ -24,6 +24,16 @@ function asked(node) {
   return { glob: patterns.map(part => part.text), ...told };
 }
 
+const MAGIC = /[?*\[\]{}()!+@\\]/g;
+
+function matcher(pattern) {
+  const magic = [...pattern.matchAll(MAGIC)];
+  const prefix = pattern.slice(0, magic[0]?.index ?? pattern.length);
+  const last = magic.at(-1);
+  const suffix = last ? pattern.slice(last.index + 1).replace(/^\//, '') : '';
+  return path => path.startsWith(prefix) && path.endsWith(suffix) && posix.matchesGlob(path, pattern);
+}
+
 export function globFiles(files, file, node) {
   if (!ts.isCallExpression(node) || node.expression.name?.text !== 'glob' || node.expression.getText() !== 'import.meta.glob') return;
   const request = asked(node);
@@ -31,9 +41,10 @@ export function globFiles(files, file, node) {
   const include = [], exclude = [];
   for (const part of request.glob) {
     const negative = part.startsWith('!'), path = negative ? part.slice(1) : part;
-    (negative ? exclude : include).push(path.startsWith('/') ? path.slice(1) : posix.join(posix.dirname(file), path));
+    const pattern = path.startsWith('/') ? path.slice(1) : posix.join(posix.dirname(file), path);
+    (negative ? exclude : include).push(matcher(pattern));
   }
-  const matches = (path, patterns) => patterns.some(pattern => posix.matchesGlob(path, pattern));
+  const matches = (path, patterns) => patterns.some(pattern => pattern(path));
   const paths = [...files.keys()].filter(path => matches(path, include) && !matches(path, exclude));
   return { paths, eager: request.eager };
 }

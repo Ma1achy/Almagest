@@ -5,15 +5,15 @@ struct View {
   right: vec4f, up: vec4f, ahead: vec4f,
   source: vec4f,
   threads: vec4f,
-  cloud: vec4f,                     // gas round the source: strength, width, steepness; w: radius of a swept shell
+  cloud: vec4f,
   more: vec4f,
   ionised: vec4f, neutral: vec4f, rim: vec4f, dims: vec4f,
 }
 @group(0) @binding(0) var<uniform> marches: array<View, 3>;
 @group(0) @binding(1) var<storage, read> gas: array<f32>;
 @group(0) @binding(2) var<storage, read> front: array<f32>;
-@group(0) @binding(3) var picture: texture_storage_2d<rgba16float, write>;
-@group(0) @binding(4) var behind: texture_2d<f32>;
+@group(0) @binding(3) var<storage, read> behind: array<vec4f>;
+@group(0) @binding(4) var<storage, read_write> picture: array<vec4f>;
 var<private> v: View; var<private> N: i32;
 const NA = 128; const NB = 256;
 
@@ -55,9 +55,12 @@ fn marched(id: vec2u, size: vec2u) -> vec4f {
 }
 @compute @workgroup_size(8, 8)
 fn cs_gas(@builtin(global_invocation_id) id0: vec3u) {
-  let id = vec2u(id0.x, id0.y + u32(marches[0].more.w)); let size = textureDimensions(picture); if (any(id >= size)) { return; }
+  let size = vec2u(u32(marches[0].right.w), u32(marches[0].up.w));
+  let id = vec2u(id0.x, id0.y + u32(marches[0].more.w));
+  if (any(id >= size)) { return; }
   var sum = vec4f(0., 0., 0., 1.);
   for (var m = 0; m < 3; m++) { v = marches[m]; if (v.neutral.w > 0.) { let c = marched(id, size); sum = vec4f(sum.rgb + v.neutral.w * c.rgb, sum.a * c.a); } }
-  if (all(textureDimensions(behind) == size)) { sum += vec4f(textureLoad(behind, id, 0).rgb, 0.); }
-  textureStore(picture, id, sum);
+  let idx = id.y * size.x + id.x;
+  if (marches[0].dims.w > 0.5) { sum += vec4f(behind[idx].rgb, 0.); }
+  picture[idx] = sum;
 }

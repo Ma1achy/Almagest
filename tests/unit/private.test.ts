@@ -14,6 +14,7 @@ it.each([
   ['private-path', `const out = '${HOME}/out';`],
   ['private-path', `cd ${DISC}`],
   ['private-path', at('C:\\\\Us', 'ers\\\\marta\\\\x')],
+  ['scratch', at("read('.jo", "b/older/laws')")],
   ['private-address', at('write to marta', '@', 'posteo.de')],
   ['private-address', at('http://192.', '168.1.20:5173/')],
   ['credential', `const key = '${KEY}';`],

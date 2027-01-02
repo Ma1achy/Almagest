@@ -1,4 +1,5 @@
 import { putBounded } from '../../../../../core/memory/cache';
+import { ledger } from '../../../../../core/memory/ledger';
 import type { Place } from '../../growth/grow';
 import type { Species as TreeSpecies } from '../../growth/grow';
 import { type Stem, life, shade, sharedForm, wood as stems } from '../../places/place';
@@ -31,23 +32,24 @@ export function sharedForms(S: TreeSpecies, bush: boolean, browse = 0): Place[] 
 }
 export const wood = (site: Site, x0: number, y0: number, x1: number, y1: number, o: Woods): Stem[] => stems(site, [...o.trees], x0, y0, x1, y1, { ...o, bushes: o.bushes && [...o.bushes], about: o.about ? [...o.about] : [0, 0, -1] });
 
+// source: measured with 1,100 and 5,200 trees of the rainforest, a tile's own with those that shade it
+const TREE_BYTES = 450;
 const ROUND_M = 48, KEPT = 120;
 const LIT_M = 14;
-export interface Stand<L = never> { stems: Stem[]; fallen?: L[]; light?: (x: number, y: number) => number }
+export interface Stand<L = never> { stems: Stem[]; fallen?: L[]; light?: ((x: number, y: number) => number) & { within?(x0: number, y0: number, x1: number, y1: number): (x: number, y: number) => number } }
 export class Stems<L extends { x: number; y: number } = never> {
-  private readonly tiles = new Map<string, Stand<L>>();
+  private readonly tiles = ledger.map<string, Stand<L>>('trees of the woods', ({ stems, fallen }) => TREE_BYTES * (stems.length + (fallen?.length ?? 0)));
   private lastLight?: { i: number; j: number; read: (x: number, y: number) => number };
   private readonly shade = new Map<string, (x: number, y: number) => number>();
   constructor(private readonly ask: (x0: number, y0: number, x1: number, y1: number) => Stand<L>,   private readonly tileM = 96, private readonly roundM = ROUND_M,
     private readonly asking?: (x0: number, y0: number, x1: number, y1: number) => Generator<undefined, Stand<L>>) {}
   private about(i: number, j: number) { const x = i * this.tileM, y = j * this.tileM; return [x - this.roundM, y - this.roundM, x + this.tileM + this.roundM, y + this.tileM + this.roundM] as const; }
   private own(i: number, j: number, all: Stand<L>): Stand<L> {
-    const mine = (p: { x: number; y: number }) => Math.floor(p.x / this.tileM) === i && Math.floor(p.y / this.tileM) === j;
-    return keep(this.tiles, `${i},${j}`, { ...all, stems: all.stems.filter(mine), fallen: all.fallen?.filter(mine) });
+    const { tileM } = this, mine = (p: { x: number; y: number }) => Math.floor(p.x / tileM) === i && Math.floor(p.y / tileM) === j, { light } = all;
+    return this.tiles.set(`${i},${j}`, { stems: all.stems.filter(mine), fallen: all.fallen?.filter(mine), light: light?.within?.(i * tileM, j * tileM, (i + 1) * tileM, (j + 1) * tileM) ?? light });
   }
   private tile(i: number, j: number): Stand<L> {
-    const k = `${i},${j}`, had = this.tiles.get(k);
-    return had ? keep(this.tiles, k, had) : this.own(i, j, this.ask(...this.about(i, j)));
+    return this.tiles.get(`${i},${j}`) ?? this.own(i, j, this.ask(...this.about(i, j)));
   }
   *ready(x0: number, y0: number, x1: number, y1: number): Generator<undefined, void> {
     for (let j = Math.floor(y0 / this.tileM); j * this.tileM < y1; j++) for (let i = Math.floor(x0 / this.tileM); i * this.tileM < x1; i++) {
@@ -77,10 +79,8 @@ export class Stems<L extends { x: number; y: number } = never> {
     const i = Math.floor(x / this.tileM), j = Math.floor(y / this.tileM);
     if (this.lastLight?.i === i && this.lastLight.j === j) return this.lastLight.read(x, y);
     const k = `${i},${j}`, far = LIT_M, X = i * this.tileM, Y = j * this.tileM;
-    const read = this.shade.get(k) ?? this.tile(i, j).light ?? shade(this.in(X - far, Y - far, X + this.tileM + far, Y + this.tileM + far), X, Y, this.tileM);
-    keep(this.shade, k, read);
+    const read = this.shade.get(k) ?? this.tile(i, j).light ?? putBounded(this.shade, k, shade(this.in(X - far, Y - far, X + this.tileM + far, Y + this.tileM + far), X, Y, this.tileM), KEPT);
     this.lastLight = { i, j, read };
     return read(x, y);
   }
 }
-function keep<T>(m: Map<string, T>, k: string, v: T): T { return putBounded(m, k, v, KEPT); }

@@ -24,6 +24,7 @@ fn sn_comb(n: vec3f, w: f32, extent: f32, s: u32, shift: f32) -> f32 {
   }
   return sum / sqrt(ww) * 0.82;
 }
+// source: Stein & Nordlund, ApJ 499, 914 (1998); Trampedach et al., ApJ 769, 18 (2013); cloud/stars-look-3 stars-look/more.h `cell_flux`, as in a frame of the DKIST: even plateaus and thin dark lanes
 fn sn_granules(n: vec3f, foot: f32) -> vec2f {
   let g = sun.gran; let fade = exp(-sn_sq(foot / (0.55 * g))); if (fade < 0.01) { return vec2f(0.0); }
   let p = n * (1.0 / g); let s = u32(sun.seed) + 11u; let fine = exp(-sn_sq(foot / (0.12 * g))); var w = vec3f(0.0); var q = p;
@@ -33,11 +34,11 @@ fn sn_granules(n: vec3f, foot: f32) -> vec2f {
   }
   var at = array<vec3f, 5>(p * 0.7, p * 2.7 + w * 3.0, p * 7.1, p * 1.7, p * 0.23); var n5: array<f32, 5>;
   for (var i = 0u; i < select(5u, 0u, p.x > 1e30); i++) { n5[i] = sn_noise(at[i], s + 5u + i); }
-  let c = sn_cells(q * 0.80, s + 4u, sun.t / sun.gran_life * 0.5); let lane = 0.20 + 0.20 * (0.5 + 0.5 * clamp(n5[0], -1.0, 1.0));
-  let up = 1.0 - exp(-sn_sq(max(c.e, 0.0) / lane)); let split = sn_smooth(0.55, 0.85, c.phase) * f32(c.id > 0.45) * exp(-sn_sq(c.d / 0.17)) * 0.75;
-  let body = 0.70 + 0.62 * c.id + 0.16 * n5[1] + 0.06 * fine * n5[2]; let rim = 0.10 * exp(-sn_sq((c.e - 1.7 * lane) / (0.8 * lane)));
-  let v = up * (body - split + rim) + (1.0 - up) * (0.12 + 0.16 * n5[3]); let meso = 0.10 * n5[4];
-  return vec2f(fade * ((v - 0.4651) / 0.3673 + meso), up * (1.0 - split));
+  let c = sn_cells(q * 0.80, s + 4u, sun.t / sun.gran_life * 0.5); let lane = 0.115 + 0.13 * sn_sq(0.5 + 0.5 * clamp(n5[0], -1.0, 1.0)); let wall = max(c.e, 0.0);
+  let upflow = 1.0 - exp(-sn_sq(wall / lane)); let brake = sn_smooth(0.60, 0.85, c.phase) * f32(c.id > 0.5) * exp(-sn_sq(c.d / 0.13)) * 0.45;
+  let plateau = 0.78 + 0.24 * c.id - brake + 0.10 * n5[1] + 0.06 * fine * n5[2];
+  let enthalpy = upflow * plateau + (1.0 - upflow) * (0.16 + 0.10 * n5[3]); let meso = 0.10 * n5[4];
+  return vec2f(fade * ((enthalpy - 0.5854) / 0.3017 + meso), upflow * (1.0 - brake));
 }
 fn sn_network(n: vec3f, sharp: f32) -> f32 {
   let s = u32(sun.seed); let p = n * (1.0 / sun.super_); let q = p + sn_noise3(p * 1.3, s + 21u) * 0.22 + sn_noise3(p * 4.1, s + 22u) * 0.07; let c = sn_cells(q * 0.8, s + 23u, sun.t / 30.0);

@@ -28,6 +28,7 @@ export interface GiantRecord {
   readonly jetLats: readonly number[];
   readonly jetWinds: readonly number[];
   readonly reliefKm: number;
+  readonly metals?: number;
   readonly day?: number;
   readonly night?: number;
   readonly shiftDeg?: number;
@@ -56,6 +57,7 @@ export interface WeatherWorld {
   readonly landRoughnessM: number;
   readonly giant?: GiantRecord;
   readonly vapour: VapourRecord;
+  readonly co2Share?: number;
 }
 
 export interface ClimateMeanSample {

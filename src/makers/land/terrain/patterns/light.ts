@@ -1,12 +1,20 @@
 import { VISIBLE, SPECTRA, sample as lib } from '../../surfaces/materials.ts';
-import { Air, AIR, type AirKind } from '../../surfaces/air.ts';
-import { EYE_WEIGHTS, MINERAL, VISIBLE_BANDS, at7, blend, toRgb, type Mineral, type RGB } from '../history/minerals.ts';
+import { Air, type AirKind } from '../../../../core/physics/light/ball/air';
+import { AIR } from '../../surfaces/air.ts';
+import { MIXTURES, type Mixture } from '../../../../core/physics/matter/substances/tables/mixtures';
+import { mineralSent, type Mineral } from '../../../../core/physics/matter/substances/tables/minerals/light';
+import { EYE_WEIGHTS, VISIBLE_BANDS, blend, toRgb, type RGB } from '../history/minerals.ts';
 import { sat } from './lib.ts';
+import type { Film } from './tiles.ts';
 
-export { MINERAL, blend, toRgb, type Mineral, type RGB };
+export { blend, toRgb, type Mineral, type RGB };
+export const mixed = (name: Mixture): RGB => blend(MIXTURES[name].of);
 const NB = VISIBLE_BANDS, M = EYE_WEIGHTS;
 export const spectrum = (n: keyof typeof SPECTRA): RGB => toRgb(um => lib(SPECTRA[n], um));
-export const coat = (n: Mineral): RGB => toRgb(um => at7(MINERAL[n], um)).map(v => -Math.log(v)) as RGB;
+export function coat(n: Mineral): Film {
+  const of = blend({ [n]: 1 });
+  return { of, loss: toRgb(um => mineralSent(n, um)).map(v => -Math.log(v)) };
+}
 // source: Angstrom 1925, wet darkening R / (n^2 (1 - R) + R)
 export const wetter = (r: number) => r / (1.777 * (1 - r) + r);
 

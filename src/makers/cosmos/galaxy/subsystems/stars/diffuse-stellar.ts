@@ -1,44 +1,17 @@
+import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
 import type { catalogueStars } from '../../generator/diffuse-stellar';
-import { stellarLight } from '../../scene/stellar/populations';
-import { type GalaxyStructureContext } from '../galaxy-field';
-import type { SplatBufferWriter } from '../writer';
-import { emitSpheroids } from './diffuse/spheroid';
-import { emitBar } from './diffuse/bar';
-import { emitRings } from './diffuse/rings';
-import { emitDisc } from './diffuse/disc';
-import { emitCollisionRing } from './diffuse/collision-ring';
-import { emitPolarRing } from './diffuse/polar-ring';
-import { emitJet } from './diffuse/jet';
-import { emitShells } from './diffuse/shells';
-import { emitStreams, emitTail } from './diffuse/streams';
-import { emitDwarfs, emitMerger } from './diffuse/companions';
+import { solveVertical } from '../../physics/gas/flow/vertical';
+import type { GalaxyStructureContext } from '../galaxy-field';
 import { stellarPlan } from './diffuse/allocation';
+import { discHeight } from './diffuse/disc';
 
-export function emitDiffuseStellarSubsystem(
-  writer: SplatBufferWriter,
-  ctx: GalaxyStructureContext,
-  nBudget: number,
-  totalStellarLum1e6LsunR: number,
-  exactBudgetMode: boolean,
-  light: ReturnType<typeof stellarLight> | ReturnType<typeof import('../../generator/catalogue').stellarLight>,
-  catalogue?: typeof catalogueStars,
-): ((index: number) => boolean) | undefined {
-  if (nBudget <= 0 || totalStellarLum1e6LsunR <= 1e-10) return;
-  const p = ctx.params;
-  if (p.subjectMode === 'star' || p.subjectMode === 'artefact') return;
-
-  const plan = stellarPlan(writer, ctx, nBudget, totalStellarLum1e6LsunR, exactBudgetMode, light, catalogue);
-  emitSpheroids(plan);
-  plan.discMass = emitBar(plan);
-  plan.discMass = emitRings(plan);
-  const fieldSlot = emitDisc(plan);
-  emitCollisionRing(plan);
-  emitPolarRing(plan);
-  emitJet(plan);
-  emitShells(plan);
-  emitStreams(plan);
-  emitTail(plan);
-  emitDwarfs(plan);
-  emitMerger(plan);
-  return fieldSlot;
+export function settleDisc(ctx: GalaxyStructureContext, samples: number, exact: boolean,
+  light: Parameters<typeof stellarPlan>[4], catalogue?: typeof catalogueStars): void {
+  const gas = ctx.gas;
+  if (!gas || samples <= 0 || light.diffuse <= 0) return;
+  const plan = stellarPlan(ctx, samples, ctx.params.intrinsicLum1e6LsunR * light.diffuse, exact, light, catalogue);
+  const height = discHeight(plan);
+  if (height === undefined) return;
+  gas.tables.vertical = solveVertical(gas.model, gas.tables.profiles, height * gas.kpcPerUnit * 1000);
+  gas.referenceDensity = gas.dustRho(SCENE_RD, 0, 0);
 }

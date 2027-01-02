@@ -1,8 +1,10 @@
 import { developmentAt } from '../development';
+import { SECOND } from '../../../../universe/time/clock';
 import { CRAFT_KEYS, type CraftKey, type MoverKey } from '../records';
 import {
   clampUnit,
   elapsedYearsBetween,
+  momentAtElapsedYears,
   smoothStep,
   type Moment,
   type Ratio,
@@ -29,6 +31,10 @@ function shocksAt(shocks: readonly HistoryShock[], elapsedYears: Years): { reado
 
 function milestoneYear(record: WorldPeopleRecord, id: MilestoneId): Years {
   return record.milestones.find(m => m.id === id)?.elapsedYears ?? 1e9;
+}
+
+export function beforeFall(record: WorldPeopleRecord, overrides?: PeopleWorldOverrides): CivilisationSnapshot {
+  return evaluateCivilisationAt(record, momentAtElapsedYears(record.originMoment, record.fall.years) - SECOND, overrides);
 }
 
 export function evaluateCivilisationAt(
@@ -141,6 +147,11 @@ export function evaluateCivilisationAt(
     ...development.reasons,
     `food capacity: ${foodCapacityHeads} heads (${landPerHeadHa.toFixed(2)} ha/head, ${Math.round(importedFoodShare * 100)}% trade)`,
   ];
+  if (record.passage) {
+    const { motherStar, founderHeads, shipMassKg, broughtKnowledge, stores } = record.passage;
+    reasons.push(`${founderHeads} founders from ${motherStar}, ship mass ${shipMassKg} kg`,
+      `knowledge brought: ${broughtKnowledge.join(', ')}`, `${stores.what} not in yet`);
+  }
   if (activeShocks.length) reasons.push(`active shock: ${activeShocks.map(s => `${s.kind} (${s.cause})`).join('; ')}`);
 
   return {

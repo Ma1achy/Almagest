@@ -80,7 +80,7 @@ export const PARTICLE_DESIGNS: Readonly<Record<string, ParticleDesign>> = {
       emissivePowerW: [0, 0],
     },
     causes: {
-      domain: 'sheet',
+      birth: 'drops', domain: 'sheet',
       minFluidDensityKgM3: 0.2,
       maxFluidDensityKgM3: 80,
       minRainMmPerHour: 0.2,
@@ -159,7 +159,7 @@ export const PARTICLE_DESIGNS: Readonly<Record<string, ParticleDesign>> = {
       emissivePowerW: [0, 0],
     },
     causes: {
-      domain: 'sheet',
+      birth: 'flakes', domain: 'sheet',
       minFluidDensityKgM3: 0.2,
       maxFluidDensityKgM3: 80,
       minRainMmPerHour: 0.1,
@@ -237,7 +237,7 @@ export const PARTICLE_DESIGNS: Readonly<Record<string, ParticleDesign>> = {
       emissivePowerW: [0, 0],
     },
     causes: {
-      domain: 'spot',
+      birth: 'whirl', domain: 'spot',
       minFluidDensityKgM3: 0.015,
       maxFluidDensityKgM3: 20,
       minSurfaceExcessK: 12,
@@ -318,7 +318,7 @@ export const PARTICLE_DESIGNS: Readonly<Record<string, ParticleDesign>> = {
       emissivePowerW: [0, 0],
     },
     causes: {
-      domain: 'spot',
+      birth: 'spume', domain: 'spot',
       minFluidDensityKgM3: 0.2,
       requiresWater: true,
       minWindSpeedMps: 3.5,
@@ -393,7 +393,7 @@ export const PARTICLE_DESIGNS: Readonly<Record<string, ParticleDesign>> = {
       emissivePowerW: [0.03, 0.45],
     },
     causes: {
-      domain: 'spot',
+      birth: 'vent', domain: 'spot',
       minLavaTemperatureK: 1050,
     },
   },
@@ -542,7 +542,7 @@ export const PARTICLE_DESIGNS: Readonly<Record<string, ParticleDesign>> = {
       emissivePowerW: [0, 0],
     },
     causes: {
-      domain: 'sheet',
+      birth: 'vent', domain: 'sheet',
       minFluidDensityKgM3: 0.1,
       minLavaTemperatureK: 800,
     },
@@ -1155,7 +1155,7 @@ export const PARTICLE_DESIGNS: Readonly<Record<string, ParticleDesign>> = {
       emissivePowerW: [0, 2.5],
     },
     causes: {
-      domain: 'spot',
+      birth: 'strike', domain: 'spot',
       requiresImpactOrVent: true,
     },
   },
@@ -1231,7 +1231,7 @@ export const PARTICLE_DESIGNS: Readonly<Record<string, ParticleDesign>> = {
       emissivePowerW: [0, 0],
     },
     causes: {
-      domain: 'spot',
+      birth: 'outgassing', domain: 'spot',
       maxFluidDensityKgM3: 1e-6,
       requiresCometIce: true,
     },
@@ -1383,7 +1383,7 @@ export const PARTICLE_DESIGNS: Readonly<Record<string, ParticleDesign>> = {
       emissivePowerW: [0, 0],
     },
     causes: {
-      domain: 'spot',
+      birth: 'foam', domain: 'spot',
       minFluidDensityKgM3: 500,
       requiresWater: true,
     },
@@ -1609,7 +1609,7 @@ export const PARTICLE_DESIGNS: Readonly<Record<string, ParticleDesign>> = {
       emissivePowerW: [0, 0],
     },
     causes: {
-      domain: 'sheet',
+      birth: 'saltation', domain: 'sheet',
       minFluidDensityKgM3: 0.015,
       requiresDryGround: true,
       requiresLooseDustOrSand: true,

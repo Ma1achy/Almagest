@@ -1,5 +1,5 @@
 import { atomicMassU, inventory, totalMass, type Atom, type Inventory } from '../../../../universe/elements';
-import type { Mineral } from './minerals';
+import type { Mineral } from '../../../../core/physics/matter/substances/tables/minerals/light';
 import { decay } from './laws';
 import { LIQUID } from './world';
 

@@ -21,3 +21,43 @@ export interface Doors {
 declare module '../../universe/address/faces' {
   interface Faces { readonly doors: Face<Doors> }
 }
+
+export interface AlbumEntry {
+  readonly id: number;
+  readonly name: string;
+  readonly place: string;
+  readonly seed: number;
+  readonly moment: string;
+  readonly date: string;
+  readonly changesCount: number;
+  readonly widthPx: number;
+  readonly heightPx: number;
+  readonly whenMs: number;
+  readonly link: string;
+  readonly design?: Design;
+  readonly pngBase64?: string;
+}
+
+export interface CapturedPicture {
+  readonly png: Uint8Array;
+  readonly widthPx: number;
+  readonly heightPx: number;
+  readonly save: UniverseSave;
+}
+
+type PictureFault = { readonly kind: string; readonly message: string };
+type PictureResult<T> = import('../../core/result').Result<T, PictureFault>;
+
+export interface PictureVisit {
+  readonly album: {
+    readonly list: readonly AlbumEntry[];
+    of(id: number): AlbumEntry | undefined;
+    add(entry: Omit<AlbumEntry, 'id'>): PictureResult<AlbumEntry>;
+    rename(id: number, name: string): PictureResult<AlbumEntry>;
+    drop(id: number): PictureResult<void>;
+    pngOf(id: number): PictureResult<Uint8Array>;
+  };
+  capture(): Promise<PictureResult<CapturedPicture>>;
+  open(save: UniverseSave): Promise<PictureResult<void>>;
+  nowMs(): number;
+}

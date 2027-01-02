@@ -2,10 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   CATALOGUE_V, POPULATION_REDDEST, ageForColour, catalogueStars, meanExtinctionV, ownedByCatalogue,
 } from '../../../../../../src/makers/cosmos/galaxy/scene/stellar/solar-neighbourhood';
-import { generateProceduralSplats, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation, PRESETS } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { generateBaseStars } from '../../../../../../src/makers/cosmos/galaxy/subsystems/stars/camera-starfield';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
-import { MILKY_WAY_KPC_PER_UNIT, MILKY_WAY_STRUCTURE, SUN_POSITION } from '../../../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
+import { STELLAR_POINT_FLOATS, Word } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { MILKY_WAY_KPC_PER_UNIT, MILKY_WAY_STRUCTURE, SUN_POSITION, galacticDirection, sunPose } from '../../../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
+import { findScenario } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
+import { discPattern } from '../../../../../../src/makers/cosmos/galaxy/subsystems/disc/pattern';
+import { evalYoungMidplaneZ } from '../../../../../../src/makers/cosmos/galaxy/subsystems/disc/warp';
+import { localParents } from '../../../../../../src/makers/cosmos/galaxy/subsystems/local-ism';
+import { projectPoint3DToScreen, type CameraState } from '../../../../../../src/engine/render/camera/flight/state';
+import { scenarioState } from '../../../../engine/run/config/scenario-state';
 import { attenuationKLambda } from '../../../../../../src/makers/cosmos/galaxy/spectrum/spectra';
 
 const kpc = MILKY_WAY_KPC_PER_UNIT;
@@ -38,13 +44,13 @@ describe('solar-neighbourhood catalogue', () => {
     expect(ownedByCatalogue(...at, 50e-6, kpc)).toBe(true);
   });
   it('packs retained procedural stars without holes before appending the catalogue', () => {
-    const data = generateProceduralSplats({...PRESETS.spiral, ...MILKY_WAY_STRUCTURE});
+    const data = makeGalaxyPopulation({...PRESETS.spiral, ...MILKY_WAY_STRUCTURE});
     const ctx = data.structureCtx;
     const {buf, count} = generateBaseStars(ctx, data.resolvedStarLum1e6LsunR, ctx.params.nStellar, 1);
     expect(count).toBeGreaterThan(stars.length);
     let holes = 0;
     for (let i = 0; i < count; i++) {
-      if (!buf[i * RADIATIVE_SPLAT_3D_FLOATS + Word.scale]) holes++;
+      if (!buf[i * STELLAR_POINT_FLOATS + Word.scale]) holes++;
     }
     expect(holes).toBe(0);
   });
@@ -64,10 +70,37 @@ describe('solar-neighbourhood catalogue', () => {
   });
 });
 
+it('shows Sirius, Betelgeuse and Rigel the way round they stand in our sky', () => {
+  // source: Hipparcos (ESA 1997), right ascension and declination in degrees, J2000
+  const sky = { sirius: [101.2872, -16.7161], betelgeuse: [88.7929, 7.4071], rigel: [78.6345, -8.2016] } as const;
+  const apart = (a: readonly number[], b: readonly number[]) => a.reduce((sum, x, i) => sum + x * b[i]!, 0) / Math.hypot(...a) / Math.hypot(...b);
+  const way = ([ra, dec]: readonly [number, number]) => { const a = ra * Math.PI / 180, d = dec * Math.PI / 180; return [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)]; };
+  const stars = catalogueStars(kpc).filter(s => apparent(s) < 1.5), from = (s: { x: number; y: number; z: number }) => [s.x - SUN_POSITION[0], s.y - SUN_POSITION[1], s.z - SUN_POSITION[2]];
+  const sirius = stars.reduce((a, b) => apparent(b) < apparent(a) ? b : a);
+  const beside = (star: readonly [number, number]) => {
+    const off = (one: (typeof stars)[number]) => Math.abs(apart(from(one), from(sirius)) - apart(way(star), way(sky.sirius)));
+    return stars.reduce((a, b) => off(b) < off(a) ? b : a);
+  };
+  const betelgeuse = beside(sky.betelgeuse), rigel = beside(sky.rigel);
+  expect(Math.acos(apart(from(betelgeuse), from(rigel)))).toBeCloseTo(Math.acos(apart(way(sky.betelgeuse), way(sky.rigel))), 3);
+  const camera = { ...scenarioState(960, 640).camera, ...sunPose(212, -12), nearClip: 1e-9 } as CameraState;
+  const turn = (a: readonly number[], b: readonly number[], c: readonly number[]) => Math.sign((b[0]! - a[0]!) * (c[1]! - a[1]!) - (b[1]! - a[1]!) * (c[0]! - a[0]!));
+  const shown = [sirius, betelgeuse, rigel].map(s => projectPoint3DToScreen(camera, s.x, s.y, s.z)!);
+  const chart = [sky.sirius, sky.betelgeuse, sky.rigel].map(([ra, dec]) => [-ra, -dec]);
+  expect(turn(shown[0]!, shown[1]!, shown[2]!)).toBe(turn(chart[0]!, chart[1]!, chart[2]!));
+});
+
+it('bends the plane near the Sun up where the named clouds stand high, and down where they lie low', () => {
+  const { ctx } = discPattern(findScenario('milky_way')!.params, true), clouds = localParents(kpc);
+  const apart = (side: 1 | -1) => clouds.reduce((sum, { centre: [x, y, z], mass }) =>
+    sum + mass * (z - evalYoungMidplaneZ(ctx, Math.hypot(x, y), Math.atan2(side * y, x), x, side * y)) ** 2, 0);
+  expect(apart(1)).toBeLessThan(.8 * apart(-1));
+});
+
 describe('catalogue colours', () => {
   const stars = catalogueStars(kpc);
   const toward = (l: number, b: number) => {
-    const r = Math.PI / 180, d = [-Math.cos(b * r) * Math.cos(l * r), Math.cos(b * r) * Math.sin(l * r), Math.sin(b * r)];
+    const d = galacticDirection(l, b);
     return stars.reduce((best, s) => {
       const v = [s.x - SUN_POSITION[0], s.y - SUN_POSITION[1], s.z - SUN_POSITION[2]];
       const c = (v[0]! * d[0]! + v[1]! * d[1]! + v[2]! * d[2]!) / Math.hypot(...v);

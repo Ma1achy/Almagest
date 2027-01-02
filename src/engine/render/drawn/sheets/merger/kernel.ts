@@ -1,6 +1,7 @@
 // source: app23.js L340–376 and L390–397, leapfrog and snapAt (ADR 0009, 0011).
+import { readParticleMotion } from '../../particle-motion';
 import { cosF, randGaussF, sinF } from '../../lines/f32math';
-import { packHalf2, unpackHalf2 } from '../marks/f16';
+import { packHalf2, unpackHalf2 } from '../../../../../core/memory/f16';
 import { randF32 } from '../../../../../core/random/rng';
 import { Stream } from '../../lines/galaxy/streams';
 import type { MergerDesc, SnapSelect } from './sim';
@@ -378,14 +379,11 @@ export class CpuMergerStars {
     const dt = f(MERGER_DT);
     const dth = f(dt * f(0.5));
     const steps = Math.max(ph.steps, 0);
+    const motion = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
     for (let i = 0; i < this.n; i++) {
       const o = i * 4;
-      let x = this.xs[o] as number;
-      let y = this.xs[o + 1] as number;
-      let z = this.xs[o + 2] as number;
-      let vx = this.vs[o] as number;
-      let vy = this.vs[o + 1] as number;
-      let vz = this.vs[o + 2] as number;
+      readParticleMotion(this.xs, this.vs, o, motion);
+      let { x, y, z, vx, vy, vz } = motion;
       const gas = this.isGas(i);
       const vg = [0, 0, 0];
       for (let st = st0; st < st1; st++) {

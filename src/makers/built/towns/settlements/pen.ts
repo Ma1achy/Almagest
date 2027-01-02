@@ -1,4 +1,5 @@
 // source: cloud/settlements d2f53bc62 settlements/mass.ts
+import { lotRoll as rnd } from '../../settlements/town/variation';
 import { Mesh, type Scene, type Vector3, noise } from '../ground/kit.ts';
 import type { Point2 } from '../../../life/alien/town-plans/plot.ts';
 import { smooth } from './land/index.ts';
@@ -10,9 +11,6 @@ export const mats = (sc: Scene): Mats => ({
   glass: sc.material('built glass', () => ({ kind: 4, refl: G, rough: 0.12, f0: 0.07 })),
   metal: sc.material('built metal', () => ({ kind: 4, refl: G, rough: 0.35, f0: 0.3 })),
 });
-export const rnd = (id: number, k: number): number => {
-  const s = Math.sin(id * 12.9898 + k * 78.233) * 43758.5453; return s - Math.floor(s);
-};
 const two = (c: Vector3, k = 1): Vector3 => [c[0] * 2 * k, c[1] * 2 * k, c[2] * 2 * k];
 export type WallHole = { x0: number; x1: number; z0: number; z1: number; door?: boolean; frame?: Vector3 };
 export class Pen {

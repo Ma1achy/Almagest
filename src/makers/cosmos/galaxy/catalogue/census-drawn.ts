@@ -1,9 +1,11 @@
+import { coldGasShare } from '../../../../universe/census/gas';
 import { defaultParams } from '../presets/procedural/index';
 import { params as laws } from '../physics/data/params';
+import { SCATTERED_SEEN } from '../generator';
 import { SCENE_RD } from '../../../../core/physics/dynamics/units';
 import type { ProceduralGalaxyParams } from '../types';
-import { galaxyInput } from '../physics/galaxy-model';
-import { discDustRatio } from '../physics/gas/field';
+import { absolutePitchOffset, galaxyInput } from '../physics/galaxy-model';
+import { discDustRatio } from '../physics/gas/dust-ratio';
 import { GalaxyPotential } from '../physics/potential';
 import { packAges } from '../physics/stars/star-ages';
 import { uniform } from '../../../../universe/census/chance';
@@ -33,18 +35,19 @@ export function drawnParams(g: Galaxy, f: Formation = recall(g), seed = 1 + (g.n
   const kpcPerUnit = g.discScale / SCENE_RD, gas = g.hi + g.h2, round = g.bulge > 0.7;
   const scale = round ? g.bulgeRadius / 0.4 : kpcPerUnit, unit = (kpc: number) => kpc / scale;
   const p = defaultParams({
-    seed, kpcPerUnit: scale, winding: uniform(g.name, 50) < 0.5 ? -1 : 1, vary: 0.35 + 0.6 * uniform(g.name, 51),
+    generator: 'measured', scatteredLight: SCATTERED_SEEN, seed, kpcPerUnit: scale, winding: uniform(g.name, 50) < 0.5 ? -1 : 1, vary: 0.35 + 0.6 * uniform(g.name, 51),
     bulge: g.bulge, bulgeSize: clamp(unit(g.bulgeRadius), 0.03, 0.6), bulgeFlat: round ? g.spheroidAxis : 0.6 + 0.35 * uniform(g.name, 52),
     sersicN: round ? clamp(4 + 1.2 * (Math.log10(g.stars) - 11), 1.5, 6) : 1.05 + 2.6 * g.bulge, halo: round ? 0.12 : 0.05,
     thick: clamp(g.thickness * SCENE_RD * 0.55 / (0.55 * Math.sqrt(2 / Math.PI)), 0.05, 0.4),
-    arms: g.arms, armStrength: g.armStrength, armWidth: g.flocculence > 0.5 ? 0.36 : 0.28, flocc: clamp(g.flocculence, 0.08, 0.9), pitchDeg: g.pitch,
+    arms: g.arms, armStrength: g.armStrength, armWidth: g.flocculence > 0.5 ? 0.36 : 0.28, flocc: clamp(g.flocculence, 0.08, 0.9), pitchDeg: g.pitch, pitchOffsetDeg: 0,
     bar: g.bar, barLen: g.bar ? clamp(unit(g.barLength), 0.25, 1.1) : 0.55, barAngleDeg: 180 * uniform(g.name, 53), bpPseudobulge: g.bar && g.stars > 2e10 ? 0.8 * g.bar : 0,
     ring: g.ring, ringR: g.bar ? clamp(1.1 * unit(g.barLength), 0.4, 1.2) : 0.7 + 0.5 * uniform(g.name, 54), nRings: 1, outerRing: g.outerRing,
-    gasFraction: clamp(gas / (gas + g.stars), 0, 0.95), molecularFraction: gas > 0 ? g.h2 / gas : 0, starFormationRate: g.sfr,
+    gasFraction: coldGasShare(g.stars, gas), molecularFraction: gas > 0 ? g.h2 / gas : 0, starFormationRate: g.sfr,
     births: f.births,
     gasOH: [g.oxygen - g.gradient * 1.678 * g.discScale, g.gradient],
     dust: laws.dustRef, knots: clamp(0.84 * 10 ** (0.3 * g.offset), 0.02, 1.6),
     clumpVdi: g.settled < 0.6 || g.clumpy > 0.25 ? g.clumpy : 0, irregularMode: g.kind === 'irregular' ? 1 - 0.6 * g.settled : 0,
+    uneven: g.uneven,
     lopsidedM1: clamp(0.35 * (1 - g.settled) * uniform(g.name, 55) + 0.4 * g.disturbed * uniform(g.name, 56), 0, 0.6),
     quenchRadius: g.offset < -0.8 && !round ? 0.5 : 0, agnStrength: g.eddington > 0.02 && g.blackHole > 1e6 ? clamp(0.3 + 0.25 * Math.log10(g.eddington / 0.02), 0, 1) : 0,
     tidalShells: round && g.last && g.t - g.last.t < 2 && g.last.ratio < 0.4 && g.last.ratio > 0.08 ? 0.5 : 0,
@@ -66,6 +69,7 @@ export function drawnParams(g: Galaxy, f: Formation = recall(g), seed = 1 + (g.n
     massPerLight: g.stars / g.light.r, spheroid: { share: f.spheroid.light / total, logAge: f.spheroid.logAge, metals: fe(f.spheroid.metals) },
     layers: f.layers.map(l => ({ share: l.light / total, logAge: l.logAge, metals: fe(l.metals), slope: l.slope * scale, scale: clamp(unit(l.scale), 0.1, 3) })) as never,
   });
+  p.pitchOffsetDeg = absolutePitchOffset(p);
   p.dust = dustSetting(g, p);
   return p;
 }

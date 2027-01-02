@@ -1,6 +1,6 @@
 import { vertexAt } from '../../matter/surface/vertex';
 import { add, cross, sub, unit, type Vector3 } from '../../../../core/math/vec';
-import type { FlatRows } from '../../debug-picture/rows.gpu';
+import type { FlatRows } from '../../debug-picture/rows';
 
 export function cornerNormals({ count, floats, words, stride }: FlatRows) {
   const sums = new Map<string, Vector3>();

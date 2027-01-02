@@ -1,34 +1,55 @@
+import { succeeded, type Result } from '../../../core/result';
+import { planetOf } from '../../../session/deep-field/dated-surface';
 import { lifeOfBody } from '../../../kinds/land/planet/living/life-of-body';
-import { fireRisk, isAnimal, type PlaceWeb, type WorldLife } from '../../../makers/life/biospheres';
+import { atPlace } from '../../../engine/run/fields/addressed';
+import type { AnswerFault, PlaceAsked, Take } from '../../../universe/address/faces';
+import { fireRisk, isAnimal, PATCH_M, type PlaceWeb, type WorldLife } from '../../../makers/life/biospheres';
+import { entries, log, share, type Field, type Sample } from '../../field.ts';
 import type { Body } from '../../../universe/systems/record';
-import { entries, log, share, type Field } from '../../field.ts';
 import type { FieldSite } from '../site';
 
-const at = entries('planet', 'globe', '5 km, regions of 300 km', 'one web of 10 to 30 kinds', 'lifeOfBody → webAt');
-const lives = new WeakMap<Body, WorldLife | null>();
-const webs = new WeakMap<FieldSite, PlaceWeb | null>();
+const at = entries('planet', 'globe', '5 km, regions of 300 km', 'one web of 10 to 30 kinds', 'life face');
+type Row = Parameters<typeof at>;
 
-function lifeOf(site: FieldSite): WorldLife | null {
+const legacyLives = new WeakMap<Body, WorldLife | null>();
+const legacyWebs = new WeakMap<FieldSite, PlaceWeb | null>();
+
+function mapWeb(site: FieldSite): PlaceWeb | null {
+  const have = legacyWebs.get(site), dir = site.point.dir;
+  if (have !== undefined || !dir) return have ?? null;
   const body = site.body(), system = site.system();
   if (!body || !system || !site.living()) return null;
-  const had = lives.get(body);
-  if (had !== undefined) return had;
-  const made = lifeOfBody(system, body, site.source.how), life = made.ok ? made.value : null;
-  lives.set(body, life);
-  return life;
+  let life = legacyLives.get(body);
+  if (life === undefined) {
+    const planet = planetOf(system, body, site.time), made = planet && lifeOfBody(system, body, planet, site.source.how);
+    life = made?.ok ? made.value : null;
+    legacyLives.set(body, life);
+  }
+  const found = life?.webAt(dir, site.time), web = found?.ok ? found.value : null;
+  legacyWebs.set(site, web);
+  return web;
 }
 
-function webOf(site: FieldSite): PlaceWeb | null {
-  const had = webs.get(site), dir = site.point.dir;
-  if (had !== undefined || !dir) return had ?? null;
-  const web = lifeOf(site)?.webAt(dir, site.time), found = web?.ok ? web.value : null;
-  webs.set(site, found);
-  return found;
+function fromLife(read: (web: PlaceWeb) => number | string | undefined) {
+  return async (asked: PlaceAsked, take: Take): Promise<Result<Sample, AnswerFault>> => {
+    const life = await atPlace(take, 'life', asked);
+    if (!life.ok) return life;
+    return succeeded((site: FieldSite) => {
+      const direction = site.point.dir;
+      if (!direction) return undefined;
+      const found = life.value.web({ direction, cellM: PATCH_M });
+      return found.ok ? read(found.value) : `Life sample unavailable (${found.error.kind})`;
+    });
+  };
 }
 
-type Row = Parameters<typeof at>;
-const life = (family: Row[0], key: string, name: string, unit: string, of: (web: PlaceWeb) => number | string | undefined, reads: string[], range: Row[6] = log): Field =>
-  ({ ...at(family, key, name, unit, s => { const web = webOf(s); return web && of(web); }, reads, range), science: 'life', here: s => s.point.dir && s.living() });
+const life = (family: Row[0], key: string, name: string, unit: string, of: (web: PlaceWeb) => number | string | undefined, reads: string[], range: Row[6] = log): Field => {
+  const field = at(family, key, name, unit, site => {
+    const web = mapWeb(site);
+    return web && of(web);
+  }, reads, range);
+  return { ...field, from: fromLife(of), science: 'life', here: s => s.point.dir && s.living() };
+};
 
 const CAUSES = ['planet.warmth', 'planet.rain'];
 export const lifeFields: readonly Field[] = [

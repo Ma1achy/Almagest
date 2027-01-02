@@ -21,10 +21,15 @@ import { succeeded } from '../../../../src/core/result';
 import type { Face, PlaceAsked, Take } from '../../../../src/universe/address/faces';
 import { withPlugged } from '../../../../src/session/plug/fields';
 import { pluggedJobs, pluggedNews } from '../../../../src/session/plug/jobs';
-import { causesIn, isOn, listPlugs, plugFaults, valueOf } from '../../../../src/session/plug/register';
+import { causesIn, isOn, listPlugs, plugFaults, valueOf, viewNamed } from '../../../../src/session/plug/register';
+import { CENSUS_VIEW, censusWorld } from '../../../../src/session/things/census-world';
+import { READY_VIEW, readyWorld } from '../../../../src/session/worlds/readiness';
 import { openPlugs } from '../../../../src/session/plug/worlds';
-import { notOnBare, verbs } from '../../../../src/ui/verbs.mjs';
-import { commonIn, NONE, sameLaws, setCommon, type Settings } from '../../../../src/universe/common';
+import { notOnBare, parse, verbs } from '../../../../src/ui/verbs.mjs';
+import { commonIn, cosmologyIn, NONE, sameLaws, setCommon, type Settings } from '../../../../src/universe/common';
+import primordial from '../../../../src/kinds/cosmos/primordial/plug';
+import { positionAt, UNIVERSE_CELL_PC, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
+import { cosmicGyrAt, momentFromDeltaGyr } from '../../../../src/universe/time/now';
 
 declare module '../../../../src/universe/address/faces' {
   interface Faces { testWarmth: Face<number>; testWind: Face<number>; testWoods: Face<number> }
@@ -40,6 +45,21 @@ const world = (id: string, more: Partial<OpenWorld> = {}): OpenWorld => ({ roots
 const request = { debug: {} } as BareRequest, asked = { request } as WorldAsk, eye = {} as Eye;
 const settle = () => new Promise(done => setTimeout(done, 5));
 
+it.each([
+  [CENSUS_VIEW, () => censusWorld({ take: vi.fn() as Take, wake() {} })],
+  [READY_VIEW, readyWorld],
+] as const)('opens the view %s by the id that the list of views gives it', (name, open) => {
+  const view = viewNamed(name);
+  expect(view?.id).toBe(name);
+  expect(Object.keys(open().levels({ request: { debug: { system: view!.id } } } as WorldAsk))).toEqual([name]);
+});
+
+it('finds a view that says its own plug twice', () => {
+  const view = { id: 'woods/trees', label: 'Trees', sentence: 'Mark trees.' };
+  expect(plugFaults([base('woods', { views: [view] })])).toEqual(['woods: its view woods/trees begins with its own id, which is put before it anyway']);
+  expect(plugFaults([base('woods', { views: [{ ...view, id: 'trees' }] })])).toEqual([]);
+});
+
 it('holds sound plugs, each verb and field once', () => {
   expect(plugFaults(plugs)).toEqual([]);
   const names = verbs.map(v => v.name);
@@ -50,9 +70,15 @@ it('holds sound plugs, each verb and field once', () => {
       expect(verb.bare).toBe(false);
       expect(notOnBare[card.name]).toBe(card.notOnBare);
     } else expect(verb.bareExample).toBe(card.example);
-    expect(verb.actions).toEqual(card.actions && Object.keys(card.actions));
+    expect(verb.actions).toEqual(card.actions && Object.keys(card.actions).filter(action => action !== '*'));
     for (const option of [...card.options ?? [], ...Object.keys(card.flags ?? {})]) expect(verb.options[option], option).toBeTruthy();
   }
+});
+
+it('accepts a field as a map name and checks the address argument', () => {
+  const address = '10/35/-9/-16/0>9/0/1/1/69>A1';
+  expect(parse(['map', 'height', address])).toMatchObject({ name: 'map', args: ['height', address] });
+  expect(() => parse(['map', 'height', address, 'extra'])).toThrow('Use map NAME [ADDRESS]');
 });
 
 it('gives the command line the cards that the page has, without a build', async () => {
@@ -68,7 +94,7 @@ it('stands plants and stones in the one tree where they stood, from their own ca
     const { roots, levels } = worldLevels(data, { around: openWeb(), worlds, selection: new StarSelection(), webSelection: emptyWebSelection(), bodies: null });
     return { roots, levels: Object.keys(levels).sort() };
   };
-  expect(picture()).toEqual({ roots: ['web'], levels: ['web', 'galaxies', 'stars', 'systems'].sort() });
+  expect(picture()).toEqual({ roots: ['web', 'galaxies'], levels: ['web', 'galaxies', 'stars', 'systems'].sort() });
   worlds.start();
   expect(worlds.late).not.toContain('things');
   const ground = { here: () => [], size: () => ({ distanceM: 1, radiusM: 1, errorM: 1 }), children: () => [], flat: () => {} } as unknown as WorldLevel<Cell>;
@@ -77,7 +103,7 @@ it('stands plants and stones in the one tree where they stood, from their own ca
   levels.ground!.attached!({ address: 'ground' } as Cell, {} as Eye);
   expect(worlds.late).toContain('things');
   await vi.waitFor(() => { expect(worlds.late).toEqual([]); }, 60_000);
-  expect(picture()).toEqual({ roots: ['web'], levels: ['web', 'galaxies', 'stars', 'systems', 'things'].sort() });
+  expect(picture()).toEqual({ roots: ['web', 'galaxies'], levels: ['web', 'galaxies', 'stars', 'systems', 'things', 'inward', 'waters'].sort() });
   expect(worlds.faults).toEqual([]);
 });
 
@@ -117,6 +143,20 @@ it('answers for a giver that is not there, is off, reads in a circle or did not 
   expect(await take('testWarmth')).toMatchObject({ ok: false, error: { kind: 'not-loaded', why: 'Error: line cut' } });
   expect(await take('testWarmth')).toMatchObject({ ok: true });
   await expect(facesFor([base('b')], HERE)(base('b'))('testWind')).rejects.toThrow('among what it reads');
+});
+
+it('walks a shared face dependency once and reuses a checked giver', async () => {
+  const reads = vi.fn(() => [] as const);
+  const leaf = base('leaf', { gives: { testWarmth: { get from() { return reads(); }, open: async () => says(1) } } });
+  const middle = base('middle', { gives: { testWind: { from: ['testWarmth'], open: async () => says(2) } } });
+  const top = base('top', { gives: { testWoods: { from: ['testWarmth', 'testWind'], open: async () => says(3) } } });
+  const reader = base('reader', { reads: ['testWoods'] });
+  const take = facesFor([leaf, middle, top, reader], HERE)(reader);
+  const opened = await take('testWoods');
+  expect(opened.ok).toBe(true);
+  expect(await take('testWoods')).toBe(opened);
+  expect(await take('testWoods')).toBe(opened);
+  expect(reads).toHaveBeenCalledTimes(1);
 });
 
 it('carries word of a change along everything that was asked, until nobody listens', async () => {
@@ -180,6 +220,31 @@ it('keeps the order of ids whatever arrives first, and what was put by hand befo
   worlds.begin(request); worlds.begin(request);
   expect(worlds.levels(asked).roots).toEqual(['a', 'b']);
   expect(seen).toEqual([items, undefined]);
+});
+
+it('asks for first light by view, eye or epoch and keeps pending work out of ordinary visits', () => {
+  const frames = flightFrames(1), camera = defaultCamera(), cosmos = cosmologyIn(NONE);
+  const home: BareRequest = { ...request, address: 'home', frames, camera, time: 0n };
+  const root = frames.scene.parent!;
+  const distancePc = cosmos.comovingMpc(6) * UNIVERSE_CELL_PC;
+  const flyPos: Vec3 = [0, 0, 0];
+  const far = { ...camera, mode: 'fly' as const, flyPos, place: { at: positionAt(root, [distancePc, 0, 0]), flyPos } };
+  const early = momentFromDeltaGyr(cosmos.ageGyr(6) - cosmicGyrAt(0n, NONE));
+  const visits: BareRequest[] = [{ ...home, debug: { ...home.debug, system: 'primordial/first-light' } },
+    { ...home, camera: far }, { ...home, time: early }];
+  for (const needed of visits) {
+    const worlds = openPlugs([primordial], HERE, () => {});
+    const choose = (data: BareRequest) => {
+      worlds.begin(data);
+      const levels = { web: level() };
+      worlds.hang(levels);
+      levels.web.attached?.({ address: 'web' }, eye);
+      return worlds.late;
+    };
+    expect(choose(home)).toEqual([]);
+    expect(choose(needed)).toEqual(['primordial']);
+    expect(choose(home)).toEqual([]);
+  }
 });
 
 it('tells of a system that throws or takes a strange name, and the others stand', async () => {

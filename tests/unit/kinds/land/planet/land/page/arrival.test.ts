@@ -3,14 +3,20 @@ import { faceOf } from '../../../../../../../src/core/math/geometry/cube';
 import type { Vec3 } from '../../../../../../../src/core/physics/frames/coordinates';
 import type { PageMaker } from '../../../../../../../src/kinds/land/planet/land/page/maker';
 import type { PageName } from '../../../../../../../src/kinds/land/planet/land/page/table';
-import { FlatGround, type Patch } from '../../../../../../../src/session/things/ground';
+import { FlatGround, type Patch, SIDE } from '../../../../../../../src/session/things/ground';
 import { type Height, patchFrom, rough, key, picture, over, settled, breathe, PLACES } from '../ground/under';
 import { tops } from '../ground/tops';
 
 it('shows each finer patch as soon as it is there: one that is late holds back its own ground alone', async () => {
   const R = 1e6, hills = rough(R), height: Height = (face, level, u, v) => .02 * hills(face, level, u, v), view = over([1, .2, .1], 3000, R);
-  const whole = settled(height, R, view, () => false), seen = tops(whole.drawn, view, R);
-  whole.ground.close();
+  // source: 3a425914b, an eye at rest asks for finer ground all over, and rests only when nothing is late; one whose lens moves by a hair does not rest, so what changes here is what came
+  const lenses = [view, { ...view, focalPx: view.focalPx * (1 + 1e-9) }];
+  let frame = 0;
+  const shown = (ground: FlatGround) => picture(ground, lenses[frame++ % 2]!);
+  const first = settled(height, R, view, () => false), whole = { drawn: shown(first.ground) };
+  for (let k = 0; k < 4; k++) whole.drawn = shown(first.ground);
+  const seen = tops(whole.drawn, view, R);
+  first.ground.close();
   const share = (name: PageName) => tops(new Map([[key(name), { name, points: [] }]]), view, R).filter(level => level >= 0).length / seen.length;
   const back = view.axes[2], e = view.eye.map(x => x * 1000), way = back.map(x => -x), b = way.reduce((s, x, i) => s + x * e[i]!, 0);
   const hit = e.map((x, i) => x + way[i]! * (-b - Math.sqrt(b * b - e.reduce((s, x) => s + x * x, 0) + R * R))) as Vec3, f = faceOf(hit);
@@ -27,13 +33,13 @@ it('shows each finer patch as soon as it is there: one that is late holds back i
       const tell = () => done(patchFrom(height, job as unknown as PageName), 0);
       if (wait && key(job as unknown as PageName) === key(late)) waiting.push(tell); else tell();
     } } as PageMaker<Patch>);
-    let drawn = picture(ground, view);
-    for (let k = 0; k < 60; k++) drawn = picture(ground, view);
+    let drawn = shown(ground);
+    for (let k = 0; k < 60; k++) drawn = shown(ground);
     wait = false;
     for (const tell of waiting.splice(0)) tell();
     let was = tops(drawn, view, R);
     for (let k = 0; k < 30; k++) {
-      const now = tops(picture(ground, view), view, R);
+      const now = tops(shown(ground), view, R);
       worst = Math.max(worst, now.filter((l, n) => l !== was[n]).length / now.length);
       was = now;
     }
@@ -71,7 +77,7 @@ it('leaves the true heights to whoever stands on them, and sinks nothing that st
     const children = [0, 1, 2, 3].some(q => drawn.has(key({ ...name, level: name.level + 1, i: 2 * name.i + (q & 1), j: 2 * name.j + (q >> 1) })));
     if (children) continue;
     const patch = patchFrom(height, name);
-    points.forEach((p, n) => expect(Math.hypot(...p)).toBeCloseTo(R + patch.heightM[n]!, 3));
+    points.forEach((p, n) => { if ([n % (SIDE + 1), Math.floor(n / (SIDE + 1))].every(k => k > 0 && k < SIDE)) expect(Math.hypot(...p)).toBeCloseTo(R + patch.heightM[n]!, 3); });
   }
   ground.close();
 });

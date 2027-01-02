@@ -1,3 +1,6 @@
+import { WarpKind } from './vector-slots';
+import { writeBlobInstance } from './blob-instance';
+import { multiplyMat2F32 } from '../../lines/matrix-f32';
 import { broken } from '../../../../../core/result';
 // source: app23.js L1076–1080 and L1202–1217, streams and expandVector (ADR 0006, 0011, 0014).
 import { cosF, randGaussF, sinF } from '../../lines/f32math';
@@ -8,7 +11,7 @@ import { DRAWING_WORDS, type PackedVectors } from '../../lines/vector';
 import { KNOT_POOL } from '../galaxy';
 import { CAPSULE_WORDS } from './ribbons';
 import { INACTIVE } from '../merger/dynvec';
-import { STREAM_SEG_WORDS, VINST_WORDS, WarpKind, type VectorView } from './vectors';
+import { STREAM_SEG_WORDS, VINST_WORDS, type VectorView } from './vectors';
 import { smWarp } from '../../lines/galaxy/warp';
 import type { SkyLens } from '../lens/index';
 import { lensImage, lensRoot } from '../lens/sky';
@@ -145,13 +148,6 @@ function post(I: Inst, q: [number, number]): [number, number] {
   ];
 }
 
-type M2 = [number, number, number, number];
-const mul2 = (A: M2, B: M2): M2 => [
-  f(f(A[0] * B[0]) + f(A[2] * B[1])),
-  f(f(A[1] * B[0]) + f(A[3] * B[1])),
-  f(f(A[0] * B[2]) + f(A[2] * B[3])),
-  f(f(A[1] * B[2]) + f(A[3] * B[3])),
-];
 
 let tfOk = true;
 
@@ -317,26 +313,14 @@ export function expandBlob(X: VectorInputs, i: number, outF: Float32Array, outU:
   let m = I.m;
   if (I.warp === WarpKind.lens && X.lens) {
     const p = place(I, B[b] ?? 0, B[b + 1] ?? 0);
-    m = mul2(lensImage(X.lens, p[0], p[1], true, I.w[0]).m, m);
+    m = multiplyMat2F32(lensImage(X.lens, p[0], p[1], true, I.w[0]).m, m);
   }
   if (I.warp === WarpKind.lensCounter && X.lens) {
     const p = place(I, B[b] ?? 0, B[b + 1] ?? 0);
     const c = lensRoot(X.lens, p[0], p[1], I.w[1], true, I.w[0]);
-    if (c) m = mul2(c.m, m);
+    if (c) m = multiplyMat2F32(c.m, m);
   }
-  const r0 = f(f(m[0] * c) + f(m[2] * s));
-  const r1 = f(f(m[1] * c) + f(m[3] * s));
-  const r2 = f(f(m[2] * c) - f(m[0] * s));
-  const r3 = f(f(m[3] * c) - f(m[1] * s));
-  const oo = i * INSTANCE_WORDS;
-  outF[oo] = px;
-  outF[oo + 1] = py;
-  outU[oo + 2] = t;
-  outF[oo + 3] = I.alpha;
-  outF[oo + 4] = f(r0 * sx);
-  outF[oo + 5] = f(r1 * sx);
-  outF[oo + 6] = f(r2 * sy);
-  outF[oo + 7] = f(r3 * sy);
+  writeBlobInstance(outF, outU, i, px, py, t, I.alpha, m, c, s, sx, sy);
 }
 
 export function streamMark(

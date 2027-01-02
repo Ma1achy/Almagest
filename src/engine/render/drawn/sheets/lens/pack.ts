@@ -1,12 +1,11 @@
+import { vectorSlots } from '../marks/vector-slots';
 import type { Instance } from '../../lines/galaxy/instance';
 import type { InkLayer } from '../layers';
-import { DRAWING_WORDS, type PackedVectors } from '../../lines/vector';
 import type { VectorRow } from '../../lines/parts';
 import { CurveFlag, type RibbonDesc } from '../marks/ribbons';
 import {
   drawingOf,
   packedLibrary,
-  WarpKind,
   type VectorDesc,
   type VectorView,
 } from '../marks/vectors';
@@ -226,15 +225,6 @@ export interface LensVectors {
   nMembers: number;
 }
 
-function slotsOf(lib: PackedVectors, d: number, warp: number) {
-  const o = d * DRAWING_WORDS;
-  return {
-    caps: (warp !== WarpKind.none ? lib.table[o + 7] : lib.table[o + 1]) ?? 0,
-    dots: lib.table[o + 3] ?? 0,
-    blobs: lib.table[o + 5] ?? 0,
-  };
-}
-
 export function lensVectors(
   Lo: LensLayout,
   meta: DrawingsMeta,
@@ -247,39 +237,13 @@ export function lensVectors(
     for (const v of s.vecs) for (let j = 0; j < MAX_IMAGES; j++) rows.push({ row: v.row, warp: 2 });
   const nWarped = rows.length;
   for (const m of L.members) rows.push({ row: { atlas: 'whole', tile: m.tile }, warp: 0 });
-  const drawings: number[] = [];
-  const warps: number[] = [];
-  const capFirst: number[] = [];
-  const dotFirst: number[] = [];
-  const blobFirst: number[] = [];
-  let nCap = 0;
-  let nDot = 0;
-  let nBlob = 0;
-  for (const r of rows) {
-    const d = drawingOf(lib, r.row);
-    drawings.push(d);
-    warps.push(r.warp);
-    capFirst.push(nCap);
-    dotFirst.push(nDot);
-    blobFirst.push(nBlob);
-    const s = slotsOf(lib, d, r.warp);
-    nCap += s.caps;
-    nDot += s.dots;
-    nBlob += s.blobs;
-  }
+  const slots = vectorSlots(lib);
+  for (const { row, warp } of rows) slots.add(drawingOf(lib, row), warp);
   const pen = penWeights(P.pen);
   const D: VectorDesc = {
     lib,
     parts: { picks: NO_PICKS, wholeType: null, streams: [] },
-    drawings,
-    warps,
-    capFirst,
-    dotFirst,
-    blobFirst,
-    nInst: rows.length,
-    nCapSlots: nCap,
-    nDots: nDot,
-    nBlobs: nBlob,
+    ...slots.packed(),
     penLine: pen.line,
     penDot: pen.dot,
     streamKeep: 1,
@@ -300,11 +264,11 @@ export function lensVectors(
       fl[o + 7] = f(Math.sqrt(Math.abs(src.m[0] * src.m[3] - src.m[1] * src.m[2])));
       u[o + 21] = 1;
     }
-    u[o + 16] = drawings[i] ?? 0;
-    u[o + 17] = warps[i] ?? 0;
-    u[o + 18] = capFirst[i] ?? 0;
-    u[o + 19] = dotFirst[i] ?? 0;
-    u[o + 20] = blobFirst[i] ?? 0;
+    u[o + 16] = D.drawings[i] ?? 0;
+    u[o + 17] = D.warps[i] ?? 0;
+    u[o + 18] = D.capFirst[i] ?? 0;
+    u[o + 19] = D.dotFirst[i] ?? 0;
+    u[o + 20] = D.blobFirst[i] ?? 0;
   });
   return { V: { D, nWarped, nMembers: L.members.length }, inst };
 }

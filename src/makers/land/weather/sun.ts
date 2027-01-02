@@ -3,11 +3,15 @@ import type { Moment } from '../../../universe/time/clock';
 import { seasonStateAt } from '../climate';
 import type { WeatherWorld } from './records';
 
-// source: sine of the Earth's tilt, 23.44 degrees
-const EARTH_SIN_TILT = 0.398;
-
 export const summerAt = (world: WeatherWorld, moment: Moment): number =>
-  Math.max(-1.5, Math.min(1.5, seasonStateAt(world.sky, moment).sinDeclination / EARTH_SIN_TILT));
+  Math.sin(seasonStateAt(world.sky, moment).longitudeRad);
+
+export const sinDeclinationAt = (world: WeatherWorld, moment: Moment): number =>
+  seasonStateAt(world.sky, moment).sinDeclination;
+
+// source: previous weather jet model, 22% modulation at Earth's solstice (sin(declination) = 0.398).
+export const seasonalJetFactor = (hemisphereSinDeclination: number): number =>
+  1 - (0.22 / 0.398) * hemisphereSinDeclination;
 
 export const hourAngleAt = (world: WeatherWorld, dir: Vector3, moment: Moment): number =>
   2 * Math.PI * seasonStateAt(world.sky, moment).noonTurn + world.sky.spinWay * Math.atan2(dir[1], dir[0]);

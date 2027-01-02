@@ -1,12 +1,11 @@
 import type { Fraction, MillionSolarLuminosities } from '../laws/types';
 import {
   Word,
-  RADIATIVE_SPLAT_3D_FLOATS,
-  SplatArchetype,
-  SplatProvenance,
+  STELLAR_POINT_FLOATS,
+  SourceProvenance,
   packHalf2x16AsU32,
   packPopulationBits,
-  packSplatFlags,
+  packSourceFlags,
 } from '../types';
 
 export function invSoftplusF32(yIn: number): number {
@@ -44,38 +43,24 @@ export interface EmitPrimitiveArgs {
   seedId: number;
 }
 
-export class SplatBufferWriter {
+export class StellarPointWriter {
   readonly buf: Float32Array<ArrayBuffer>;
   readonly words: Uint32Array<ArrayBuffer>;
   readonly capacity: number;
   count = 0;
-  keepStar?: (x: number, y: number, z: number, lum1e6Lsun: MillionSolarLuminosities) => boolean;
 
   constructor(capacity: number) {
     this.capacity = Math.max(capacity, 1);
-    this.buf = new Float32Array(new ArrayBuffer(this.capacity * RADIATIVE_SPLAT_3D_FLOATS * 4));
+    this.buf = new Float32Array(new ArrayBuffer(this.capacity * STELLAR_POINT_FLOATS * 4));
     this.words = new Uint32Array(this.buf.buffer);
   }
 
-  population(a: Omit<EmitPrimitiveArgs, 'sx'|'sy'|'sz'|'qx'|'qy'|'qz'|'qw'>, radius = 0): number {
-    return this.volumeCell({ ...a, sx: radius, sy: radius, sz: radius, qx: 0, qy: 0, qz: 0, qw: 1 });
-  }
-
-  volumeCell(a: EmitPrimitiveArgs): number {
-    return this.append(a);
-  }
-
   emit(a: EmitPrimitiveArgs): number {
-    return this.append(a);
-  }
-
-  private append(a: EmitPrimitiveArgs): number {
     if (this.count >= this.capacity) return -1;
-    if (this.keepStar && a.archetype === SplatArchetype.POINT_STAR && !this.keepStar(a.x, a.y, a.z, a.lum1e6Lsun)) return -1;
     const idx = this.count;
-    const o = idx * RADIATIVE_SPLAT_3D_FLOATS;
+    const o = idx * STELLAR_POINT_FLOATS;
 
-    const flags = packSplatFlags({
+    const flags = packSourceFlags({
       isDustEmission: a.isDustEmission,
       isDustExtinction: a.isDustExtinction,
       isForegroundStar: a.isForegroundStar,
@@ -87,7 +72,7 @@ export class SplatBufferWriter {
     const meta = packPopulationBits(
       a.clsId,
       a.component,
-      a.provenance ?? SplatProvenance.PROCEDURAL_SCAFFOLD,
+      a.provenance ?? SourceProvenance.PROCEDURAL_SCAFFOLD,
       flags,
     );
 

@@ -55,8 +55,7 @@ pub fn bake(t: &Tables, b: &Slab, seed: u64, i: [usize; 2], j: [usize; 2]) -> Ve
             for y in 0..high { for x in 0..wide { for r in 0..nr {
                 let p = place(i[0] + x, j[0] + y, rho[r]);
                 let g = [0, 1, 2].map(|a| p[a] / h - first[a] as f64);
-                if !(0..3).all(|a| g[a] >= 1.0 && g[a] < (size[a] - 3) as f64 && (g[a] >= 2.0 || at[a] == 0)) { continue; }
-                if (0..3).any(|a| at[a] + 1 < cuts[a] && g[a] >= (size[a] - 2) as f64) { continue; }
+                if !(0..3).all(|a| g[a] >= 1.0 && g[a] < (size[a] - 2) as f64 && (g[a] >= 2.0 || at[a] == 0)) { continue; }
                 let vol = vol.get_or_insert_with(|| volumes(first, size, seed, &k));
                 for q in 0..3 { out[((y * wide + x) * nr + r) * 3 + q] += tap(vol, size, &w[(r * 3 + q) * c..(r * 3 + q + 1) * c], g[0], g[1], g[2]); }
             } } }

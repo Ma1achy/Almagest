@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { makeDefaultDebugConfig } from '../../../../../../src/engine/render/camera/defaults';
+import { WORLD_KINDS } from '../../../../../../src/kinds/shared/registry/world';
 import { isSnapshot, levelViews, viewByName, views } from '../../../../../../src/engine/render/views/debug/views.dev';
 import { liveView, selectedView, selectView, viewControl, whenLeft, type ViewHost } from '../../../../../../src/engine/render/views/view-choice.dev';
 
@@ -12,6 +13,7 @@ it('lists the levels of every host and kind with the other views', () => {
   }
   expect(viewByName('universe')?.levels).toBe('universe');
   expect(viewByName('stars')?.levels).toBeUndefined();
+  expect(levelViews.slice(-WORLD_KINDS.length)).toEqual(WORLD_KINDS.map(kind => kind.id).sort());
 });
 it('switches off what a view asked for when another is chosen', () => {
   const s: ViewHost = { debug: makeDefaultDebugConfig(), obs: {}, markDirty() {} };

@@ -1,7 +1,9 @@
 import { landNameOf } from '../../makers/life/alien/vegetation/claim';
 import type { LandName } from '../../makers/life/alien/vegetation/needs';
-import { roundsOf, type Round } from '../../makers/built/craft/round';
-import { hasPlants, livingPlanet, plantsOn } from '../../makers/land/planet-sites/living/of-body';
+import { landPlantEra } from '../../makers/life/flora/sites/era';
+import type { CatalogueCraft } from './craft';
+import { drawnLiving, planetFacts, plantsOn } from '../../makers/land/planet-sites/living/of-body';
+import { bearsLife } from '../../makers/land/planet-sites/living/record';
 import { withLife, type Common, type Kind } from '../../universe/common';
 import type { Body, StarSystem } from '../../universe/systems/record';
 
@@ -17,7 +19,7 @@ export const LIFE_WORDS = {
   star: { label: 'Star life', of: ['imagined'], answered: [] },
   rock: { label: 'Rock life', of: ['imagined'], answered: [] },
   stations: { label: 'Stations', of: ['peoples'], answered: ['peoples'] },
-  ships: { label: 'Ships', of: ['peoples'], answered: ['peoples'] },
+  ships: { label: 'Ships', of: ['peoples'], answered: [] },
   cities: { label: 'Cities', of: ['peoples'], answered: [] },
   ruins: { label: 'Ruins', of: ['peoples'], answered: [] },
   works: { label: 'Great works', of: ['peoples'], answered: [] },
@@ -36,18 +38,28 @@ const carrying = new WeakMap<StarSystem, { imagined: number; peoples: number; s:
 function carriers(s: StarSystem, how: Common): StarSystem {
   let c = carrying.get(s); if (!c || c.imagined !== how.imagined || c.peoples !== how.peoples) carrying.set(s, c = { imagined: how.imagined, peoples: how.peoples, s: withLife(s, how) }); return c.s;
 }
-export function craftOn(s: StarSystem, b: Body, how: Common): readonly Round[] { if (!(how.peoples > 0)) return []; const own = carriers(s, how); return roundsOf(own, own.bodies.find(x => x.id === b.id) ?? b); }
-export function lifeOn(s: StarSystem, b: Body, how: Common): Life | null {
+export function lifeOn(s: StarSystem, b: Body, how: Common, craft: readonly CatalogueCraft[] = []): Life | null {
   const own = carriers(s, how), at = own === s ? b : own.bodies.find(x => x.id === b.id) ?? b, out: { -readonly [G in Group]?: LifeWord[] } & { land?: LandName; may?: (LifeWord | 'imagined')[] } = {};
-  if (at.make === 'sea') {
-    const p = livingPlanet(own, at);
-    if (hasPlants(p)) {
-      const { green, woods } = plantsOn(p), may: (LifeWord | 'imagined')[] = [];
-      if (green) { out.ordinary = ['plants', ...woods ? ['forests' as const] : []]; if (green === 'may') may.push('plants'); if (woods === 'may') may.push('forests'); }
-      const land = landNameOf(p.imagined, p, p.past?.star ?? 5772); if (land) { out.imagined = [land === 'fungus' ? 'fungi' : 'plants']; out.land = land; may.push('imagined'); }
-      if (may.length) out.may = may;
+  if (at.make === 'sea' || at.make === 'rock' && at.carries?.imagined !== undefined) {
+    const p = planetFacts(own, at), may: (LifeWord | 'imagined')[] = [];
+    if (at.make === 'sea' && landPlantEra(p)) {
+      const { green, woods } = plantsOn(p);
+      if (green) {
+        out.ordinary = ['plants', ...woods ? ['forests' as const] : []];
+        if (green === 'may') may.push('plants');
+        if (woods === 'may') may.push('forests');
+      }
     }
+    if (p.imagined !== undefined && drawnLiving(at, p) && bearsLife(p)) {
+      const land = landNameOf(p.imagined, p, p.past?.star ?? 5772);
+      if (land) {
+        out.imagined = [land === 'fungus' ? 'fungi' : 'plants'];
+        out.land = land;
+        may.push('imagined');
+      }
+    }
+    if (may.length) out.may = may;
   }
-  if (how.peoples > 0) { const r = craftOn(s, b, how), there: LifeWord[] = []; if (r.some(x => x.kind === 'space-station')) there.push('stations'); if (r.some(x => x.kind === 'space-ship')) there.push('ships'); if (there.length) out.peoples = there; }
+  if (how.peoples > 0 && craft.some(({ station }) => station.record.placement.hostBodyId === b.id)) out.peoples = ['stations'];
   return out.ordinary || out.imagined || out.peoples ? out : null;
 }

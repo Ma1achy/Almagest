@@ -7,7 +7,12 @@ export interface SpeciesPopulation {
   readonly groupCount: number;
   readonly slotsPerGroup: number;
   readonly capacityTotal: number;
-  readonly comfortShare: number;
+  readonly comfortShare?: number;
+}
+
+export function slotsInGroup({ slotsPerGroup, capacityTotal, groupCount }: Pick<SpeciesPopulation, 'slotsPerGroup' | 'capacityTotal' | 'groupCount'>, group: number): number {
+  const smaller = slotsPerGroup * groupCount - capacityTotal;
+  return slotsPerGroup - Number(group >= groupCount - smaller);
 }
 
 export function thermalComfortShare(kelvin: number, warmthRangeK: readonly [number, number]): number {

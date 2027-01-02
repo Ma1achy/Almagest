@@ -1,7 +1,11 @@
 import { solarLuminosityErgS } from '../../../../../core/physics/constants';
 import type { Kiloparsecs, Gauss } from '../../laws/types';
-import sed from '../../../../../generated/default_sed_v2.json';
+import { SED_TABLE as sed } from '../../spectrum/emission/stellar-spectra';
 import dustIr from '../data/light/dust-ir.json';
+import { HA_E, LINE_SHARE, NEB_CONT, NEBULA_LOG_AGE } from '../../spectrum/emission/nebular';
+import { populationLight, type PopulationLight } from '../../subsystems/stars/diffuse/mixture';
+import { DIG_FRACTION } from '../dust/gas/grid/map-parts';
+import { ringDust, sandwich } from '../dust-budget';
 import { MILKY_WAY } from '../../catalogue/milky-way';
 import type { ProceduralGalaxyParams } from '../../types';
 import { buildGalaxyStructureContext } from '../../subsystems/galaxy-field';
@@ -38,21 +42,60 @@ export const MW_COSMIC_RAYS: CosmicRayDisc = { rScale: 6, rScaleOuter: Infinity,
 const R0 = MILKY_WAY.r0Kpc;
 const L_SUN = solarLuminosityErgS;
 const SOLAR_LNU = 4 * Math.PI * (10 * PC) ** 2 * 3.631e-20 * 10 ** (-0.4 * 4.65);
-const Z_SUN = sed.grids.log10_z_solar.indexOf(0);
 const lnUm = sed.scrubber.wavelength_um.map(Math.log);
-const lerpAt = (xs: number[], ys: number[], x: number) => {
+const lerpAt = (xs: number[], ys: ArrayLike<number>, x: number) => {
   let i = 1;
   while (i < xs.length - 1 && xs[i]! < x) i++;
   const f = (x - xs[i - 1]!) / (xs[i]! - xs[i - 1]!);
   return ys[i - 1]! + f * (ys[i]! - ys[i - 1]!);
 };
 
+type Table = readonly (readonly (readonly number[])[])[];
+const placeIn = (xs: readonly number[], x: number): readonly [number, number] => {
+  let i = 0;
+  while (i < xs.length - 2 && xs[i + 1]! <= x) i++;
+  return [i, Math.min(1, Math.max(0, (x - xs[i]!) / (xs[i + 1]! - xs[i]!)))];
+};
+
+const held = (logAge: number, logZ: number) => {
+  const [a, f] = placeIn(sed.grids.log10_age_yr, logAge), [z, g] = placeIn(sed.grids.log10_z_solar, logZ);
+  return [[z, a, (1 - g) * (1 - f)], [z, a + 1, (1 - g) * f], [z + 1, a, g * (1 - f)], [z + 1, a + 1, g * f]] as const;
+};
+
+function mixedRow(table: Table, rows: readonly PopulationLight[]): Float64Array {
+  const share = new Map<readonly number[], number>(), out = new Float64Array(lnUm.length);
+  for (const { lum1e6LsunR, logAge, logZ } of rows) for (const [z, a, w] of held(logAge, logZ)) {
+    if (w > 0) share.set(table[z]![a]!, (share.get(table[z]![a]!) ?? 0) + 1e6 * lum1e6LsunR * w);
+  }
+  for (const [row, light] of share) for (let i = 0; i < out.length; i++) out[i]! += light * row[i]!;
+  return out;
+}
+
 // source: Rayleigh–Jeans tail beyond 1 mm.
-function stellarLnu(nu: number, ia: number) {
-  const um = umOfNu(nu), row = sed.scrubber.star_cont[Z_SUN]![ia]!;
-  const last = sed.scrubber.wavelength_um.length - 1, um1 = sed.scrubber.wavelength_um[last]!;
+function lnuOf(row: ArrayLike<number>, nu: number) {
+  const um = umOfNu(nu), last = sed.scrubber.wavelength_um.length - 1, um1 = sed.scrubber.wavelength_um[last]!;
   if (um < sed.scrubber.wavelength_um[0]!) return 0;
   return SOLAR_LNU * (um > um1 ? row[last]! * (um1 / um) ** 2 : lerpAt(lnUm, row, Math.log(um)));
+}
+
+// source: star_cont of the table in erg/s/Hz, for a million suns in R of stars still in the gas they light
+export function embeddedStars(): (nu: number) => number {
+  const row = mixedRow(sed.scrubber.star_cont, [{ population: 5, lum1e6LsunR: 1, logAge: NEBULA_LOG_AGE, logZ: 0 }]);
+  return nu => lnuOf(row, nu);
+}
+
+// source: OURS, a line as an even band, narrower than any window that asks for one
+const LINE_LN = 2e-4;
+export const LINE_NUS: readonly number[] = LINE_SHARE[0]![0]!.flatMap(([um]) => [-.51, -.49, .49, .51].map(at => nuOfUm(um) * Math.exp(at * LINE_LN)));
+
+interface Line { readonly nu: number; readonly ergS: number }
+
+function gasLines(light1e6LsunR: number): Line[] {
+  const lines = new Map<number, number>();
+  for (const [z, a, w] of held(NEBULA_LOG_AGE, 0)) for (const [um, share] of LINE_SHARE[z]![a]!) {
+    lines.set(um, (lines.get(um) ?? 0) + 1e6 * light1e6LsunR * w * share * HA_E[z]![a]!);
+  }
+  return [...lines].filter(([, e]) => e > 0).map(([um, e]) => ({ nu: nuOfUm(um), ergS: SOLAR_LNU * nuOfUm(um) * e }));
 }
 
 // source: DL07 with modified blackbody tail beyond 1 mm.
@@ -82,6 +125,21 @@ function haloEscape(tau: number) {
   return 0.5 + 0.5 * s / 24;
 }
 
+// source: OURS, between the far infrared and the far ultraviolet the light of cosmic rays bends so little that a tenth in ln nu is enough
+const SMOOTH_FROM_HZ = 1e13, SMOOTH_TO_HZ = 1e16, SMOOTH_LN = .1;
+function tabled(law: (nu: number) => number): (nu: number) => number {
+  const kept = new Map<number, number>();
+  const at = (i: number) => { let y = kept.get(i); if (y === undefined) kept.set(i, y = Math.log(Math.max(law(Math.exp(i * SMOOTH_LN)), 1e-300))); return y; };
+  return nu => {
+    if (nu < SMOOTH_FROM_HZ || nu > SMOOTH_TO_HZ) return law(nu);
+    const x = Math.log(nu) / SMOOTH_LN, i = Math.floor(x);
+    return Math.exp(at(i) + (x - i) * (at(i + 1) - at(i)));
+  };
+}
+const FIELDS_GAUSS = [1, 2, 4, 6, 8, 11, 16].map(x => x * 1e-6), LN_GAUSS = FIELDS_GAUSS.map(Math.log);
+const SYNCHROTRON = FIELDS_GAUSS.map(b => tabled(nu => synchrotronEmissivity(nu, b, 0.01)));
+const COMPTON = ([CMB, { name: 'starlight', T: 4500, u: 1 }, { name: 'dust', T: 25, u: 1 }] satisfies PhotonField[]).map(field => tabled(nu => inverseComptonEmissivity(nu, field)));
+
 export const COMPONENTS = ['stars', 'dust', 'spinning', 'ionised', 'hot', 'synchrotron', 'compton', 'brems', 'pion', 'binaries'] as const;
 export type Component = typeof COMPONENTS[number];
 export interface GalaxySpectrum {
@@ -101,29 +159,21 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
   const dustOn = (params.dust ?? 1) > 0;
   const rings = Array.from({ length: nR }, (_, i) => {
     const r = (i + 0.5) * dR, area = 2 * Math.PI * r * dR * 1e6;
-    let tau = 0;
-    if (gas && dustOn) for (let j = 0; j < 16; j++) tau += gas.tauFaceOn(r, 2 * Math.PI * (j + 0.5) / 16) / 16;
     const toH = MSUN / PC ** 2 / (1.36 * 1.00728 * MP);
     const hi = g ? atomicColumn(g, r) * toH : 0, h2 = g ? molecularColumn(g, r) * toH : 0;
-    return { r, area, cm2: area * PC ** 2, tau, hi, h2, cr: Math.exp(r < R0 ? (R0 - Math.max(r, 4)) / cr.rScale : (R0 - r) / cr.rScaleOuter),
+    const ring = gas?.tables.rings.find(({ hi: outer }) => r < outer), dust = gas && ring && dustOn ? ringDust(gas.tables, ring) : { tau: 0, zeta: 1 };
+    return { r, area, cm2: area * PC ** 2, tau: dust.tau, zeta: dust.zeta, hi, h2, cr: Math.exp(r < R0 ? (R0 - Math.max(r, 4)) / cr.rScale : (R0 - r) / cr.rScaleOuter),
       star: Math.exp(-r / rd) * area, young: g ? molecularColumn(g, r) * area : 0 };
   });
   const sum = (f: (q: typeof rings[number]) => number) => rings.reduce((s, q) => s + f(q), 0);
   const starTotal = sum((q) => q.star), youngTotal = sum((q) => q.young);
   const youngShare = (q: typeof rings[number]) => youngTotal > 0 ? q.young / youngTotal : 0;
 
-  const b = stellarBudget(params), lr = params.intrinsicLum1e6LsunR * 1e6;
-  const ages = sed.grids.log10_age_yr, ml = sed.grids.mass_to_light_r_solar[Z_SUN]!, last = ages.indexOf(8.1);
-  const old = (nu: number) => lr * (b.bulgeLight * stellarLnu(nu, ages.indexOf(10)) +
-    (1 - b.bulgeLight - b.recentLight) * stellarLnu(nu, ages.indexOf(9.7)));
-  const young = (nu: number) => {
-    let s = 0;
-    for (let i = 0; i <= last; i++) {
-      const lo = i ? 10 ** ((ages[i - 1]! + ages[i]!) / 2) : 0, hi = i < last ? 10 ** ((ages[i]! + ages[i + 1]!) / 2) : 10 ** 8.1;
-      s += sfr * (hi - lo) / ml[i]! * stellarLnu(nu, i);
-    }
-    return s;
-  };
+  const b = stellarBudget(params), { stars, ionised1e6LsunR } = populationLight(ctx, true), isYoung = ({ population }: PopulationLight) => population === 5 || population === 7;
+  const oldRow = mixedRow(sed.scrubber.star_cont, stars.filter(row => !isYoung(row))), youngRow = mixedRow(sed.scrubber.star_cont, stars.filter(isYoung));
+  const old = (nu: number) => lnuOf(oldRow, nu), young = (nu: number) => lnuOf(youngRow, nu);
+  const gasLight = ionised1e6LsunR / DIG_FRACTION, gasRow = mixedRow(NEB_CONT, [{ population: 5, lum1e6LsunR: gasLight, logAge: NEBULA_LOG_AGE, logZ: 0 }]), lines = gasLines(gasLight);
+  const lineLnu = (nu: number) => lines.reduce((sum, line) => sum + (Math.abs(Math.log(nu / line.nu)) < LINE_LN / 2 ? line.ergS / LINE_LN / nu : 0), 0);
 
   const absTau = (nu: number, tau: number) => { const d = dustOptics(nu); return tau * d.k * Math.sqrt((1 - d.albedo) * (1 - d.albedo * d.g)); };
   const grid = Array.from({ length: 90 }, (_, i) => nuOfUm(0.0913 * (30 / 0.0913) ** (i / 89)));
@@ -132,7 +182,8 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
   const heated = rings.map((q) => {
     let p = 0;
     grid.forEach((nu, i) => {
-      p += dLn * nu * (oldGrid[i]! * q.star / starTotal + youngGrid[i]! * youngShare(q)) * (1 - slabEscape(absTau(nu, q.tau)));
+      const tau = absTau(nu, q.tau);
+      p += dLn * nu * (oldGrid[i]! * q.star / starTotal * (1 - sandwich(tau, q.zeta)) + youngGrid[i]! * youngShare(q) * (1 - slabEscape(tau)));
     });
     // source: DL07 (4.47e-24 erg/s at U=1; tau_V/N_H = 4.9e-22 cm^2)
     return { p, u: q.tau > 0 ? p / (q.tau / 4.9e-22 * q.cm2) / 4.47e-24 : 1 };
@@ -164,7 +215,6 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
     vCmb += v; vStar += v * field(q.r, z, wStar); vDust += v * field(q.r, z, wDust);
     sync.push({ b: Math.hypot(br, bg), v, tau: i });
   }
-  const starField: PhotonField = { name: 'starlight', T: 4500, u: 1 }, dustField: PhotonField = { name: 'dust', T: 25, u: 1 };
   const nH = sum((q) => (q.hi + q.h2) * q.cm2), nCr = sum((q) => q.r < cr.rMax ? (q.hi + q.h2) * q.cm2 * q.cr : 0);
 
   const power = {} as Record<Component, number[]>, intrinsic = {} as Record<Component, number[]>;
@@ -176,26 +226,29 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
       return { dust: absTau(nu, q.tau), gas: gasTau, ff: emColumn(q) * freeFreeOpacity(nu, Te) };
     });
     const vac = Math.exp(-10 * KPC * photonPairOpacity(nu, CMB));
-    const put = (c: Component, lnu: (i: number) => number, esc: (i: number) => number) => {
+    const add = (c: Component, lnu: (i: number) => number, esc: (i: number) => number) => {
       let a = 0, t = 0;
       for (let i = 0; i < nR; i++) { const l = lnu(i); a += l; t += l * esc(i); }
-      intrinsic[c].push(nu * a); power[c].push(nu * t * vac);
+      const k = power[c].length - 1;
+      intrinsic[c][k]! += nu * a; power[c][k]! += nu * t * vac;
     };
+    const put = (c: Component, lnu: (i: number) => number, esc: (i: number) => number) => { intrinsic[c].push(0); power[c].push(0); add(c, lnu, esc); };
     const slab = (i: number) => slabEscape(tau[i]!.dust + tau[i]!.gas + tau[i]!.ff);
     const lo = old(nu), ly = young(nu);
-    put('stars', (i) => lo * rings[i]!.star / starTotal + ly * youngShare(rings[i]!), slab);
+    put('stars', (i) => lo * rings[i]!.star / starTotal, (i) => sandwich(tau[i]!.dust + tau[i]!.gas + tau[i]!.ff, rings[i]!.zeta));
+    add('stars', (i) => ly * youngShare(rings[i]!), slab);
     put('dust', (i) => heated[i]!.p * dustLnu(nu, Math.max(heated[i]!.u, 0.1)), slab);
     put('spinning', (i) => 4 * Math.PI * (nu < 3e12 && nu > 1e8 ? spinningDust(nu) : 0) * rings[i]!.tau * rings[i]!.cm2, slab);
-    put('ionised', (i) => freeFreeEmissivity(nu, Te) * emColumn(rings[i]!) * rings[i]!.cm2, slab);
+    const glow = Math.max(0, lnuOf(gasRow, nu)) + lineLnu(nu);
+    put('ionised', (i) => freeFreeEmissivity(nu, Te) * emColumn(rings[i]!) * rings[i]!.cm2 + glow * youngShare(rings[i]!), slab);
     put('hot', (i) => i ? 0 : hot(nu) * hotEm, () => 1);
     const syn = new Float64Array(nR);
     if (nu < 1e19) {
-      const bs = [1, 2, 4, 6, 8, 11, 16].map((x) => x * 1e-6), js = bs.map((x) => Math.log(Math.max(synchrotronEmissivity(nu, x, 0.01), 1e-300)));
-      const lb = bs.map(Math.log);
-      for (const s of sync) syn[s.tau]! += s.v * Math.exp(lerpAt(lb, js, Math.log(s.b)));
+      const js = SYNCHROTRON.map(law => Math.log(Math.max(law(nu), 1e-300)));
+      for (const s of sync) syn[s.tau]! += s.v * Math.exp(lerpAt(LN_GAUSS, js, Math.log(s.b)));
     }
     put('synchrotron', (i) => syn[i]!, (i) => haloEscape(tau[i]!.gas + tau[i]!.dust + tau[i]!.ff));
-    const ic = nu < 1e15 ? 0 : inverseComptonEmissivity(nu, CMB) * vCmb + inverseComptonEmissivity(nu, starField) * vStar + inverseComptonEmissivity(nu, dustField) * vDust;
+    const ic = nu < 1e15 ? 0 : COMPTON[0]!(nu) * vCmb + COMPTON[1]!(nu) * vStar + COMPTON[2]!(nu) * vDust;
     put('compton', (i) => i ? 0 : ic, () => sum((q) => q.area * haloEscape(tau[Math.floor(q.r / dR)]!.gas)) / sum((q) => q.area));
     const perAtom = (i: number) => (rings[i]!.r < cr.rMax ? (rings[i]!.hi + rings[i]!.h2) * rings[i]!.cm2 * rings[i]!.cr : 0) * 4 * Math.PI * H * e;
     put('brems', (i) => e > 1e-4 ? perAtom(i) * bremsEmissivity(e) : 0, slab);

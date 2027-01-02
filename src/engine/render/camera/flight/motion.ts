@@ -23,5 +23,14 @@ export function extrapolateCamera(a: CameraState, b: CameraState, n: number): Ca
       c.flyQuat = qmul([q[0] * r, q[1] * r, q[2] * r, Math.cos(half)], b.flyQuat);
     }
   }
+  if (a.lock && b.lock && a.lock.target.frame.id === b.lock.target.frame.id) {
+    c.lock = {
+      ...b.lock,
+      panRad: [
+        b.lock.panRad[0] + n * (b.lock.panRad[0] - a.lock.panRad[0]),
+        b.lock.panRad[1] + n * (b.lock.panRad[1] - a.lock.panRad[1]),
+      ],
+    };
+  }
   return c;
 }

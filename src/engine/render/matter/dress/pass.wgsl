@@ -2,52 +2,6 @@
 struct OldMat { kind: u32, vein: u32, tex: u32, refl: vec3f, tran: vec3f, rough: f32, f0: f32, nv: f32, bump: f32, moss: f32, spot: f32, lichen: f32, emit: vec3f }
 struct Dressed { refl: vec3f, tran: vec3f, n: vec3f, rough: f32 }
 
-fn old_hash(x: i32, y: i32, z: i32) -> f32 {
-  return f32(lattice_star(u32(x), u32(y), u32(z), 0u) & 0xffffffu) / 8388608.0 - 1.0;
-}
-fn old_noise(p: vec3f) -> f32 {
-  let c = floor(p);
-  let t = p - c;
-  let w = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
-  let i = vec3i(c);
-  let a = mix(mix(old_hash(i.x, i.y, i.z), old_hash(i.x + 1, i.y, i.z), w.x), mix(old_hash(i.x, i.y + 1, i.z), old_hash(i.x + 1, i.y + 1, i.z), w.x), w.y);
-  let b = mix(mix(old_hash(i.x, i.y, i.z + 1), old_hash(i.x + 1, i.y, i.z + 1), w.x), mix(old_hash(i.x, i.y + 1, i.z + 1), old_hash(i.x + 1, i.y + 1, i.z + 1), w.x), w.y);
-  return mix(a, b, w.z);
-}
-fn old_fbm(p0: vec3f, n: i32) -> f32 {
-  var p = p0;
-  var a = 0.5;
-  var s = 0.0;
-  for (var i = 0; i < n; i++) { s += a * old_noise(p); a *= 0.5; p = vec3f(p.x * 1.6 + p.y * 1.2 + 3.7, p.y * 1.6 - p.x * 1.2 + 1.3, p.z * 2.0 + 5.1); }
-  return s;
-}
-fn old_h1(i: i32, s: i32) -> f32 {
-  return f32(lattice_star(u32(i), u32(s), 0u, 0u) & 0xffffffu) / 16777216.0;
-}
-fn old_sat(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }
-fn old_smooth(a: f32, b: f32, x: f32) -> f32 { let t = old_sat((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }
-struct OldBasis { a: vec3f, b: vec3f }
-fn old_basis(n: vec3f) -> OldBasis {
-  let s = select(-1.0, 1.0, n.z >= 0.0);
-  let a = -1.0 / (s + n.z);
-  let b = n.x * n.y * a;
-  return OldBasis(vec3f(1.0 + s * n.x * n.x * a, s * b, -s * n.x), vec3f(b, s + n.y * n.y * a, -n.y));
-}
-fn old_cells(x: f32, y: f32) -> f32 {
-  let i = floor(x);
-  let j = floor(y);
-  var a = 9.0;
-  var b = 9.0;
-  for (var q = -1; q < 2; q++) { for (var p = -1; p < 2; p++) {
-    let u = i + f32(p);
-    let v = j + f32(q);
-    let dx = u + 0.5 + 0.45 * old_noise(vec3f(u * 7.31 + 0.5, v * 5.17 + 0.5, 1.5)) - x;
-    let dy = v + 0.5 + 0.45 * old_noise(vec3f(u * 7.31 + 0.5, v * 5.17 + 0.5, 8.5)) - y;
-    let d = dx * dx + dy * dy;
-    if (d < a) { b = a; a = d; } else if (d < b) { b = d; }
-  } }
-  return sqrt(b) - sqrt(a);
-}
 fn old_block(x: f32, y: f32, s: i32) -> vec4f {
   let i = i32(floor(x));
   let j = i32(floor(y));
@@ -187,41 +141,11 @@ fn old_dress(m: OldMat, col: vec3f, open: f32, uv: vec2f, p: vec3f, n0: vec3f, f
   let ab = old_basis(n);
   switch m.kind {
     case 0u: {
-      if (m.vein == 4u) {
-        let q = u * (7.0 + 5.0 * v) + 0.5 * old_noise(vec3f(u * 4.0, v * 6.0, 1.0));
-        let l = old_smooth(0.62, 0.98, abs(q - floor(q) - 0.5) * 2.0) * old_smooth(1.0, 0.3, v);
-        refl *= 1.0 - 0.13 * l;
-        tran *= (1.0 - 0.30 * l) * (1.0 + 0.12 * old_noise(vec3f(u * 6.0, v * 9.0, 4.0)));
-        let k = 0.11 * m.nv;
-        n = normalize(n + ab.a * (k * old_noise(vec3f(u * 11.0, v * 5.0, 3.0))) + ab.b * (k * old_noise(vec3f(u * 11.0, v * 5.0, 9.0))));
-      } else if (m.vein > 0u) {
-        let mid = pow(1.0 - min(abs(u) / 0.05, 1.0), 2.0);
-        var side = 0.0;
-        if (m.vein == 1u) { let q = (v - 0.32 * abs(u)) * m.nv; side = old_smooth(0.86, 1.0, abs(q - floor(q) - 0.5) * 2.0) * old_smooth(1.0, 0.6, abs(u)); }
-        else if (m.vein == 2u) { let q = u * m.nv; side = old_smooth(0.6, 1.0, abs(q - floor(q) - 0.5) * 2.0) * 0.6; }
-        else { let a = atan2(abs(u), v + 0.02) * m.nv; side = old_smooth(0.9, 1.0, abs(a - floor(a) - 0.5) * 2.0); }
-        let w = old_sat(mid + 0.45 * side);
-        var net = 0.0;
-        if (m.vein != 2u) { net = old_smooth(0.16, 0.02, old_cells(u * 9.0, v * 24.0)) * (1.0 - w); }
-        tran *= 1.0 - 0.05 * net;
-        refl *= 1.0 + 0.03 * net;
-        refl = mix(refl, min(refl * 1.45 + vec3f(0.02), max(vec3f(0.30, 0.34, 0.22), refl)), 0.6 * w);
-        tran *= 1.0 - 0.5 * w;
-        let b = old_noise(vec3f(u * 9.0, v * 30.0, 0.5));
-        refl *= 1.0 + 0.10 * b;
-        tran *= 1.0 + 0.10 * b;
-        if (m.spot > 0.0) {
-          let e = min(u * u, 1.0) * 0.30 + 0.22 * v * v;
-          let sick = 0.5 + 0.5 * old_noise(p * 2.7);
-          let k = 0.62 * old_noise(p * 41.0) + 0.38 * old_noise(p * 97.0) + e;
-          let t = old_smooth(1.0 - m.spot * (0.5 + sick), 1.16 - m.spot * (0.5 + sick), k);
-          let y = m.spot * old_sat(old_noise(p * 9.0) + 0.2);
-          refl *= vec3f(1.0 + 0.7 * y, 1.0 + 0.22 * y, 1.0);
-          tran *= vec3f(1.0 + 0.5 * y, 1.0 + 0.1 * y, 1.0);
-          refl = mix(refl, vec3f(0.15, 0.088, 0.035), 0.8 * t);
-          tran = mix(tran, vec3f(0.05, 0.02, 0.004), 0.8 * t);
-        }
-        n = normalize(n + ab.a * (0.10 * old_noise(vec3f(u * 5.0, v * 16.0, 3.0))) + ab.b * (0.10 * old_noise(vec3f(u * 5.0, v * 16.0, 9.0))));
+      if (m.vein > 0u) {
+        let marks = leaf_marked(m.vein, m.nv, m.spot, uv, p, 1.0);
+        refl = leaf_sent(refl, marks, SAME);
+        tran = leaf_through(tran, marks, SAME);
+        if (m.vein == 4u) { n = leaf_crumpled(n, uv, m.nv); } else { n = leaf_quilted(n, uv, 1.0); }
       }
     }
     case 2u: {
@@ -304,16 +228,16 @@ fn old_dress(m: OldMat, col: vec3f, open: f32, uv: vec2f, p: vec3f, n0: vec3f, f
         + 0.4 * old_noise(vec3f(fu * 6.1, fv * 5.3, 9.0)) * old_sat(1.6 - 180.0 * f);
       let big = old_noise(q * 1.7 + vec3f(3.0, 1.0, 7.0)) + 0.55 * old_noise(q * 4.3);
       let warts = old_smooth(0.30, 0.52, old_noise(q * 9.0) + 0.45 * old_noise(q * 21.0) * old_sat(1.6 - 42.0 * f)) * m.spot * old_sat(1.6 - 18.0 * f);
-      let grain = old_noise(q * 60.0) * old_sat(1.6 - 120.0 * f);
       let scale = old_smooth(0.1, 0.6, old_noise(vec3f(fu * 0.55 + wob, fv * 3.4 - 0.6 * sin(fu), 3.0)) + 0.25 * big) * m.spot * old_sat(1.6 - 16.0 * f) * select(0.55, 0.8, m.vein == 1u);
-      let old = old_smooth(0.35, 0.95, big + 0.35 * f1);
+      // source: Stokes adding rule for identical reciprocal layers, scales and warts cover the base tissue independently
+      let extra = 1.0 - (1.0 - scale) * (1.0 - warts);
+      let added = tran * tran / max(vec3f(1e-6), 1.0 - refl * refl);
+      refl += extra * refl * added;
+      tran = mix(tran, added, extra);
+      // source: original cap margin coverage in the dress record
       let rim = select(0.0, old_smooth(0.80, 1.0, v), m.vein == 0u);
-      let k = 1.0 + 0.17 * f1 + 0.20 * big + 0.08 * grain;
-      refl *= k;
-      refl = mix(refl, refl * vec3f(0.62, 0.50, 0.40), 0.75 * scale + 0.35 * rim);
-      refl = mix(refl, min(refl * 1.5 + vec3f(0.10, 0.095, 0.075), vec3f(0.6)), 0.55 * warts);
-      refl = mix(refl, refl * vec3f(0.55, 0.43, 0.30), 0.55 * old);
-      tran *= k * (1.0 - 0.55 * scale) * (1.0 - 0.5 * old) * (1.0 + 0.9 * rim);
+      refl *= 1.0 - rim;
+      tran = mix(tran, vec3f(1.0), rim);
       var a = 0.0;
       var b = 0.0;
       let f3 = array<vec2f, 3>(vec2f(3.1, 0.16), vec2f(11.0, 0.15), vec2f(37.0, 0.16));
@@ -343,7 +267,6 @@ fn old_alive(p: vec3f, nv: f32, fp: f32) -> f32 {
   if (fp < 0.002) { a += 0.45 * old_noise(p * 310.0) * (1.0 - fp * 500.0); }
   return clamp(a, 0.06, 1.3) * (0.4 + 0.6 * nv);
 }
-fn old_bands(c: vec3f) -> vec3f { return c.r * substance_row(OLD_COLOURS.x).sent + c.g * substance_row(OLD_COLOURS.y).sent + c.b * substance_row(OLD_COLOURS.z).sent; }
 var<private> old_most: f32 = 0.66;
 fn old_matter(m: OldMat, d: Dressed, glow: vec3f) -> Matter {
   var refl = max(d.refl, vec3f(0.0));
@@ -353,8 +276,8 @@ fn old_matter(m: OldMat, d: Dressed, glow: vec3f) -> Matter {
   let k = select(select(1.0, 0.95 / both, both > 0.95), old_most / top, top > old_most);
   refl *= k;
   tran *= k;
-  maker_through = old_bands(tran);
-  maker_glow = select(vec3f(0.0), old_bands(glow) * planck(8.6609) * (OLD_SUN_OMEGA * 0.959 / OLD_SUN), any(glow > vec3f(0.0)));
+  maker_through = rgb_in_bands(tran);
+  maker_glow = select(vec3f(0.0), rgb_in_bands(glow) * planck(8.6609) * (OLD_SUN_OMEGA * 0.959 / OLD_SUN), any(glow > vec3f(0.0)));
   let all = refl.r + refl.g + refl.b;
   let most = max(all, 1.0);
   return Matter(OLD_COLOURS, vec4f(refl, max(1.0 - all, 0.0)) / most, d.n, max(d.rough * d.rough, 0.02), 0.0, most, 1.0, 0.0, NO_ROW, 0.0, 0.0, NO_ROW, vec2f(0.0));

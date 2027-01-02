@@ -1,17 +1,19 @@
 import { rigidPlace } from './placement';
-import { VolumeKind } from '../types';
-import { Word, metaComponent, metaArchetype } from '../../../../generated/abi.gen';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent } from '../types';
+import { unpackHalf2 } from '../../../../core/memory/f16';
+import { Word, metaComponent } from '../../../../generated/abi.gen';
+import { packHalf2x16AsU32, STELLAR_POINT_FLOATS, GalacticComponent } from '../types';
 import { newMapSample, type DeformationMap, type MapSample, type Mat3, type RelaxRole, type Vec3 } from './tides/map';
+import { mat3ToQuatXyzw, quatToMat3 } from './tides/axes';
+import { mul3 } from './tides/matrix';
 import { smooth01, TidalSheet } from './tides/sheet';
-import { splatWorkspace, writeMappedSplat } from './tides/splat';
+import { tidalLogAgeYr } from './tides/age';
 
 export * from './tides/map';
 export * from './tides/eigenbasis';
 export { quatToMat3 } from './tides/axes';
 
 export function isHotComponent(component: number): boolean {
-  return component === SplatComponent.BULGE || component === SplatComponent.HALO;
+  return component === GalacticComponent.BULGE || component === GalacticComponent.HALO;
 }
 
 export type Transport = 'rigid' | 'material' | 'pattern';
@@ -102,56 +104,61 @@ export class TidalMap extends TidalSheet implements DeformationMap {
   }
 }
 
-export function deformSplatRange(
-  buf: Float32Array,
-  words: Uint32Array,
-  start: number,
-  end: number,
-  map: DeformationMap,
-  disturbance?: Float32Array,
-): void {
-  const work = splatWorkspace();
-  const { smp } = work;
-  for (let i = start; i < end; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS;
-    const pop = words[o + Word.meta]!;
-    const comp = metaComponent(pop);
-    if (comp === SplatComponent.FOREGROUND_STAR) continue;
-    const archetype = metaArchetype(pop);
-    const hot = isHotComponent(comp);
-    const px = buf[o]!;
-    const py = buf[o + Word.pos + 1]!;
-    const pz = buf[o + Word.pos + 2]!;
-    const role: RelaxRole = archetype === SplatArchetype.FRACTAL_DUST || archetype === SplatArchetype.HII_NEBULA ||
-      archetype === VolumeKind.CLUSTER ? 'gas' : 'star';
-    map.map(px, py, pz, hot, smp, false, role, words[o + Word.seed_id]!);
-    buf[o] = smp.x[0];
-    buf[o + Word.pos + 1] = smp.x[1];
-    buf[o + Word.pos + 2] = smp.x[2];
-    writeMappedSplat(work, map, px, py, pz, buf, words, o, hot, role, archetype, comp, pop, disturbance, i - start);
-  }
-}
-
 export function mapPoint(map: DeformationMap, p: Vec3, hot: boolean, out: MapSample = newMapSample()): MapSample {
   map.map(p[0], p[1], p[2], hot, out);
   return out;
 }
 
 export function placeBaseCatalogue(buf: Float32Array, count: number, map: DeformationMap): void {
+  if (count <= 0) return;
   const words = new Uint32Array(buf.buffer, buf.byteOffset, buf.length);
+  const sample = newMapSample();
+  const rq = new Float64Array(9);
+  const m = new Float64Array(9);
+  const outMat = new Float64Array(9);
+  const s = map.scale;
+
+  const placeOne = (i: number, writeAxes: boolean) => {
+    const o = i * STELLAR_POINT_FLOATS;
+    const comp = metaComponent(words[o + Word.meta]!);
+    if (comp === GalacticComponent.FOREGROUND_STAR) return;
+    const hot = isHotComponent(comp);
+    const px = buf[o]!, py = buf[o + 1]!, pz = buf[o + 2]!;
+    const ages = comp === GalacticComponent.DISC && map.tailAgeYr > 0;
+    map.map(px, py, pz, hot, sample, !writeAxes && !ages, 'star', words[o + Word.seed_id]!);
+    buf[o] = sample.x[0];
+    buf[o + 1] = sample.x[1];
+    buf[o + 2] = sample.x[2];
+    if (ages) {
+      const packed = words[o + Word.spec01]!;
+      const [logAgeYr, logZ] = unpackHalf2(packed);
+      const aged = tidalLogAgeYr(logAgeYr, map, sample);
+      if (aged !== logAgeYr) words[o + Word.spec01] = packHalf2x16AsU32(aged, logZ);
+    }
+    if (!writeAxes) return;
+    const sx = buf[o + Word.scale]!, sy = buf[o + Word.scale + 1]!, sz = buf[o + Word.scale + 2]!;
+    quatToMat3(buf[o + Word.quat]!, buf[o + Word.quat + 1]!, buf[o + Word.quat + 2]!, buf[o + Word.quat + 3]!, rq);
+    if (map.kind !== 'rigid' && !hot) map.map(px, py, pz, true, sample);
+    for (let k = 0; k < 9; k++) m[k] = sample.J[k]! / s;
+    const q = mat3ToQuatXyzw(mul3(m, rq, outMat));
+    buf[o + Word.scale] = Math.max(sx * s, 1e-4);
+    buf[o + Word.scale + 1] = Math.max(sy * s, 1e-4);
+    buf[o + Word.scale + 2] = Math.max(sz * s, 1e-4);
+    buf[o + Word.quat] = q[0];
+    buf[o + Word.quat + 1] = q[1];
+    buf[o + Word.quat + 2] = q[2];
+    buf[o + Word.quat + 3] = q[3];
+  };
+
   if (!(map instanceof TidalMap) || count < 2) {
-    deformSplatRange(buf, words, 0, count, map);
+    for (let i = 0; i < count; i++) placeOne(i, true);
     return;
   }
-  deformSplatRange(buf, words, 0, 1, map);
-  const sample = newMapSample();
+  placeOne(0, true);
   for (let i = 1; i < count; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS;
-    const hot = isHotComponent(metaComponent(words[o + Word.meta]!));
-    map.map(buf[o]!, buf[o+1]!, buf[o+2]!, hot, sample, true, 'star', words[o + Word.seed_id]!);
-    buf[o] = sample.x[0];
-    buf[o+1] = sample.x[1];
-    buf[o+2] = sample.x[2];
+    const o = i * STELLAR_POINT_FLOATS;
+    if (metaComponent(words[o + Word.meta]!) === GalacticComponent.FOREGROUND_STAR) continue;
+    placeOne(i, false);
     for (let j = 0; j < 3; j++) words[o + Word.scale + j] = words[Word.scale + j]!;
     for (let j = 0; j < 4; j++) words[o + Word.quat + j] = words[Word.quat + j]!;
   }

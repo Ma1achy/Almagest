@@ -1,3 +1,4 @@
+import { farthestRadiusM } from '../../cosmos/strange/of-body';
 import { exitanceWm2, irradianceWm2, temperatureKFromFlux } from '../../../core/physics/light/stellar';
 import { hillFraction, rocheLimitM } from '../../../core/physics/orbits/roche';
 import { gasScaleM, pressurePerDensityM2S2 } from '../../../core/physics/matter/gas-scale';
@@ -180,7 +181,7 @@ export function chooseOrbitalPlacement(
     const scaleM = atmosphericScaleHeightM(moon);
     const hillM = hillRadiusM(system, moon);
     const lowAltM = Math.max(45 * scaleM, 0.04 * moon.radius, 25000);
-    const orbitalRadiusM = moon.radius + lowAltM;
+    const orbitalRadiusM = farthestRadiusM(system, moon) + lowAltM;
     if (Number.isFinite(hillM) && orbitalRadiusM >= 0.45 * hillM) {
       return failed({
         kind: 'no-room-to-orbit',
@@ -253,7 +254,7 @@ export function chooseOrbitalPlacement(
 
   const scaleM = atmosphericScaleHeightM(hostBody);
   const hillM = hillRadiusM(system, hostBody);
-  const minSafeRadiusM = hostBody.radius + Math.max(46 * scaleM, 0.02 * hostBody.radius, 80000);
+  const farthestM = farthestRadiusM(system, hostBody), minSafeRadiusM = farthestM + Math.max(46 * scaleM, 0.02 * hostBody.radius, 80000);
   const maxSafeRadiusM = Math.min(
     Number.isFinite(hillM) ? 0.38 * hillM : hostBody.radius * 35,
     hostBody.ring ? 0.92 * hostBody.ring.inner : Infinity,
@@ -292,7 +293,7 @@ export function chooseOrbitalPlacement(
     });
   }
 
-  const highCapM = Math.min(maxSafeRadiusM, hostBody.radius + 3 * (minSafeRadiusM - hostBody.radius));
+  const highCapM = Math.min(maxSafeRadiusM, farthestM + 3 * (minSafeRadiusM - farthestM));
   if (highCapM <= minSafeRadiusM) {
     return failed({
       kind: 'no-room-to-orbit',

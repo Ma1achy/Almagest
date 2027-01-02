@@ -4,7 +4,7 @@ import { type Weather, type WeatherState, SeededWeather, weatherState } from './
 import type { Page } from './terrain.ts';
 
 import { type WindBody, engineSpeed } from './body.ts';
-export { type WindBody, BODIES, density, engineSpeed } from './body.ts';
+export { type WindBody, BODIES } from './body.ts';
 
 export interface Ground { height(d: Vector3, texel: number): number; rough?(d: Vector3): number }
 
@@ -216,5 +216,5 @@ export class Wind {
     return v;
   }
 }
-export function eastNorth(d: Vector3): [Vector3, Vector3] { const e = unit([-d[1], d[0] + 1e-12, 0]); return [e, cross(d, e)]; }
+export { eastNorth } from '../../../../core/physics/frames/stand';
 export const lonlat = (lon: number, lat: number): Vector3 => { const o = lon * Math.PI / 180, a = lat * Math.PI / 180; return [Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)]; };

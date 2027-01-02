@@ -5,7 +5,7 @@ import type { Vector3 } from '../../../../../../src/core/physics/light/sunlight'
 import { ALIENS, alienSoon, oldView } from '../../../../../../src/makers/life/alien/sites/index';
 import { deepAt } from '../../../../../../src/makers/land/local-ground/makers';
 import '../../../../../../src/makers/life/alien/ossar/code';
-import { alienCamera, alienWorld } from '../../../../../../src/ui/search/alien-worlds';
+import { alienCamera, alienWorld } from '../../../../../../src/session/worlds/design/alien-worlds';
 import { AGE_CASTS, ELSE_CASTS, ageCamera, ageWorld } from '../../../../../../src/ui/search/cast-worlds';
 import { WORKS } from '../../../../../../src/makers/built/towns/scenes/index';
 import { workNamed, workStage } from '../../../../../../src/session/worlds/works-stage';
@@ -42,8 +42,8 @@ export function imaginedCameras(url: string): void {
       valueOf(await alienSoon(id));
       const [scene, c] = page(() => { const s = alienWorld({ id }); return [s, alienCamera(s, { id })] as const; });
       const h = over(scene, [...c.place!.at.offset] as Vector3), [x, y, z] = oldView({ id }).eye, deep = h > 0 ? 0 : deepAt(id, [x, y])?.[0] ?? 0;
-      // source: isle-line. Its maker put this eye 0.05 m over the sea where its own land is 0.33 m high. No picture of it was kept.
-      if (id === 'isle-line') { expect(z).toBeCloseTo(0.05, 3); expect(h).toBeCloseTo(-0.284, 2); return; }
+      // source: isle-line. Its maker put this eye 0.05 m over the sea beside a 0.31 m ledge; DEEPEST = 25 (commits bb6e62562, 79cf5bd42) samples at 6.43 mm texels. No picture of it was kept.
+      if (id === 'isle-line') { expect(z).toBeCloseTo(0.05, 3); expect(h).toBeCloseTo(-0.261, 2); return; }
       if (h <= 0) expect(z, id).toBeLessThan(0); expect(h + deep, id).toBeGreaterThan(0);
     }, 7_200_000);
   }

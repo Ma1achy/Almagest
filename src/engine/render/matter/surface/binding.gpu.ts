@@ -1,7 +1,7 @@
 import { attempt, failed, succeeded, type Result } from '../../../../core/result';
 import type { Bands } from '../../../../core/physics/light/emission/bands';
 import type { MaterialRow } from '../../../../core/physics/matter/types';
-import { packMaterial } from '../row';
+import { recipeKey } from '../layers';
 import { MatterTable } from '../table';
 
 export type MatterFault =
@@ -59,9 +59,9 @@ export class PictureMatter {
 
   private upload(bands: Bands, requested: string): Result<void, MatterFault> {
     const table = this.table ??= new MatterTable();
-    const key = requested + table.materials.map(row => packMaterial(row).join()).join('/');
+    const key = requested + table.materials.map(recipeKey).join('/');
     if (this.uploaded === key) return succeeded(undefined);
-    const words = table.words(bands), bytes = words.byteLength;
+    const words = table.words(bands, 'surface'), bytes = words.byteLength;
     const { limits, queue } = this.device;
     const limitBytes = Math.min(limits.maxStorageBufferBindingSize, limits.maxBufferSize);
     if (bytes > limitBytes) return failed({ kind: 'matter-limit', bytes, limitBytes });

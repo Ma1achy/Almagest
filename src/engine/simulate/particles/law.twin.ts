@@ -212,6 +212,38 @@ function particleMet(cfg: readonly (number)[], flags: number, hasWater: boolean,
   }
   return ((endsGround && (pos[2]! <= groundZ)) ? 4 : 0);
 }
+const PARTICLE_STEFAN_WM2K4: number = 5.670374392252597e-8;
+function particleExchangeRate(ambientK: number, excessK: number, convectionWm2k: number, radiantWm2k4: number, capacityJm2k: number): number {
+  const temperatureK: number = Math.fround(ambientK + excessK);
+  const conductanceWm2k: number = Math.fround(convectionWm2k + Math.fround(Math.fround(radiantWm2k4 * Math.fround(temperatureK + ambientK)) * Math.fround(Math.fround(temperatureK * temperatureK) + Math.fround(ambientK * ambientK))));
+  return Math.fround(conductanceWm2k / capacityJm2k);
+}
+function particleTemperature(initialK: number, ambientK: number, ageS: number, convectionWm2k: number, emissivity: number, capacityJm2k: number): number {
+  const radiantWm2k4: number = Math.fround(emissivity * PARTICLE_STEFAN_WM2K4);
+  const settledRate: number = particleExchangeRate(ambientK, 0, convectionWm2k, radiantWm2k4, capacityJm2k);
+  if ((settledRate === 0)) {
+    return Math.fround(initialK * Math.fround(Math.pow(Math.fround(1 + Math.fround(Math.fround(Math.fround(Math.fround(Math.fround(Math.fround(3 * radiantWm2k4) * initialK) * initialK) * initialK) * ageS) / capacityJm2k)), Math.fround(-1 / 3))));
+  }
+  let excessK: number = Math.fround(initialK - ambientK);
+  let leftS: number = ageS;
+  for (let step: number = 0; (step < 16); step = ((step + 1) >>> 0)) {
+    const first: number = particleExchangeRate(ambientK, excessK, convectionWm2k, radiantWm2k4, capacityJm2k);
+    const variation: number = Math.abs(Math.fround(first - settledRate));
+    let dtS: number = leftS;
+    if ((Math.fround(dtS * variation) > 0.25)) {
+      dtS = Math.fround(0.25 / variation);
+    }
+    const second: number = particleExchangeRate(ambientK, Math.fround(excessK * Math.fround(Math.exp(Math.fround(Math.fround(-0.5 * dtS) * first)))), convectionWm2k, radiantWm2k4, capacityJm2k);
+    const third: number = particleExchangeRate(ambientK, Math.fround(excessK * Math.fround(Math.exp(Math.fround(Math.fround(-0.5 * dtS) * second)))), convectionWm2k, radiantWm2k4, capacityJm2k);
+    const last: number = particleExchangeRate(ambientK, Math.fround(excessK * Math.fround(Math.exp(Math.fround((-dtS) * third)))), convectionWm2k, radiantWm2k4, capacityJm2k);
+    excessK = Math.fround(excessK * Math.fround(Math.exp(Math.fround(Math.fround((-dtS) / 6) * Math.fround(Math.fround(Math.fround(first + Math.fround(2 * second)) + Math.fround(2 * third)) + last)))));
+    leftS = Math.fround(leftS - dtS);
+    if ((leftS <= 0)) {
+      break;
+    }
+  }
+  return Math.fround(ambientK + Math.fround(excessK * Math.fround(Math.exp(Math.fround((-leftS) * settledRate)))));
+}
 export function particleEvaluate(cfg: readonly (number)[], words: readonly (number)[], numLo: number, numHi: number, ageS: number, bornClockS: number, gridStepS: number, firstGridDtS: number, rateDraw: number): readonly (number)[] {
   if ((ageS < 0)) {
     return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -376,19 +408,13 @@ export function particleEvaluate(cfg: readonly (number)[], words: readonly (numb
   let kelvinK: number = 0;
   let emissionW: number = Math.fround(cfg[42]! * standsFor);
   if (((((flags & 128) >>> 0) !== 0) && (cfg[40]! > 0))) {
-    kelvinK = cfg[40]!;
-    const coolDt: number = Math.fround(ageS / 8);
-    const heatCap: number = Math.max(Math.fround(Math.fround(rhoP * 950) * Math.fround(singleDiamM / 6)), 0.05000000074505806);
-    for (let c: number = 0; (c < 8); c = ((c + 1) >>> 0)) {
-      const tk: number = Math.fround(kelvinK * 0.0010000000474974513);
-      const radLoss: number = Math.fround(Math.fround(56703.74609375 * 0.8799999952316284) * Math.fround(Math.fround(Math.fround(Math.fround(tk * tk) * tk) * tk) - 0.007069999817758799));
-      const convLoss: number = Math.fround(60 * Math.max(Math.fround(kelvinK - 290), 0));
-      kelvinK = Math.max(Math.fround(kelvinK - Math.fround(Math.fround(Math.fround(radLoss + convLoss) * coolDt) / heatCap)), 290);
-    }
-    const hotShare: number = Math.min(Math.max(Math.fround(Math.fround(kelvinK - 550) / Math.max(Math.fround(cfg[40]! - 550), 100)), 0), 1);
-    emissionW = Math.fround(Math.fround(emissionW * hotShare) * hotShare);
-  }
-  if (((((flags & 64) >>> 0) !== 0) && (cfg[41]! > 0.0010000000474974513))) {
+    const capacityJm2k: number = Math.fround(Math.fround(rhoP * 950) * Math.fround(singleDiamM / 6));
+    const emissivity: number = 0.8799999952316284;
+    kelvinK = particleTemperature(cfg[40]!, 290, ageS, 60, emissivity, capacityJm2k);
+    const areaM2: number = Math.fround(Math.fround(Math.fround(0.5 * PARTICLE_TAU) * coverDiamM) * coverDiamM);
+    const temperatureK2: number = Math.fround(kelvinK * kelvinK);
+    emissionW = Math.fround(Math.fround(Math.fround(Math.fround(emissivity * PARTICLE_STEFAN_WM2K4) * areaM2) * temperatureK2) * temperatureK2);
+  } else if (((((flags & 64) >>> 0) !== 0) && (cfg[41]! > 0.0010000000474974513))) {
     const h4: readonly number[] = particleHash4(seed, numLo, numHi, 4);
     const cycleU: number = Math.fround(Math.fround(Math.fround(Math.fround(Math.fround(bornClockS + ageS) / cfg[41]!) + particleUnit(h4[0]!)) - Math.floor(Math.fround(Math.fround(Math.fround(bornClockS + ageS) / cfg[41]!) + particleUnit(h4[0]!)))) * cfg[41]!);
     const pulseX: number = Math.fround(Math.fround(cycleU - 0.2199999988079071) / 0.10999999940395355);

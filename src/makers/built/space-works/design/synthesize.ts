@@ -1,7 +1,9 @@
+import { gripRating } from '../../kit/hold';
+import { workFittings } from './fittings';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { untouched } from '../../../shared/records/design/bases';
 import type { Vector3 } from '../../../../universe/systems/record';
-import type { SpaceWorkFault } from '../faults';
+import { unavailableWorkMaterial, type SpaceWorkFault } from '../faults';
 import { askAlienMachineBuild, madeCoreAskForBase } from '../made-asks';
 import type { SpaceDesignBase } from './bases';
 import { readBodyPath } from './body-path';
@@ -58,7 +60,7 @@ export function synthesizeSpaceWorkParts(
     });
   }
 
-  if (base.sourceGroup === 'alien-machine') {
+  if (base.provisions.checkHands) {
     const rests = readBodyPath(base.body, 'rests');
     const handsRaw = readBodyPath(base.body, 'hands');
     const hands = typeof handsRaw === 'number' && handsRaw > 0 ? handsRaw : 1;
@@ -85,28 +87,24 @@ export function synthesizeSpaceWorkParts(
       if (!builtThing.ok) return builtThing;
       const weighedKg = builtThing.value.massKg;
       const mediumDensity = people.medium === 'water' ? 1025 : 1.2;
-      const effectiveLoadN = weighedKg * people.homeGravityMs2 * Math.max(0.05, 1 - mediumDensity / 2400);
-      const gripCapN = people.gripForceN * Math.min(people.limbs, Math.max(2, hands * 2));
-      if (effectiveLoadN > gripCapN) {
-        return failed({ kind: 'grip-overloaded', loadN: effectiveLoadN, capacityN: gripCapN });
-      }
+      // source: the space-work base audit uses a 2400 kg/m³ solid and up to two limbs per hand station.
+      const rating = gripRating(weighedKg, { gravityMS2: people.homeGravityMs2, forceN: people.gripForceN,
+        hands: Math.min(people.limbs, Math.max(2, hands * 2)) }, Math.max(0.05, 1 - mediumDensity / 2400));
+      if (rating.loadN > rating.capacityN) return failed({ kind: 'grip-overloaded', ...rating });
     }
   }
 
   const mended: string[] = [...(base.mended ?? [])];
   const materials = availableMaterialsFor(people.techLevel, people.elements, allowImagined);
   const hullMaterial = bestMaterialForTension(people.techLevel, people.elements, allowImagined, people.joinStyle);
-  const shieldMaterial = materials[0]!;
+  const shieldMaterial = materials[0];
+  if (!hullMaterial || !shieldMaterial) return unavailableWorkMaterial('structure and shielding', people.techLevel);
   const starFluxWm2 = starFluxAtDistanceWm2(env.starLuminosityW, env.distanceToStarM);
 
   const rawCrew = readBodyPath(base.body, 'need.crew');
   const crew = typeof rawCrew === 'number' && rawCrew >= 0
     ? Math.round(rawCrew)
-    : base.family === 'instrument'
-      ? 0
-      : base.family === 'ship'
-        ? 4
-        : 12;
+    : base.provisions.crew;
   const perPersonW = (() => {
     const rawEach = readBodyPath(base.body, 'need.each');
     if (typeof rawEach === 'number' && rawEach > 0) return rawEach;
@@ -115,7 +113,7 @@ export function synthesizeSpaceWorkParts(
   const workLoadW = (() => {
     const rawWork = readBodyPath(base.body, 'need.work');
     if (typeof rawWork === 'number' && rawWork >= 0) return rawWork;
-    return base.family === 'instrument' ? 2400 : Math.max(8000, crew * 3200);
+    return base.provisions.fixedWorkW ?? Math.max(8000, crew * 3200);
   })();
   const pressurePa = (() => {
     const rawP = readBodyPath(base.body, 'need.pressure');
@@ -174,10 +172,12 @@ export function synthesizeSpaceWorkParts(
   if (!driveRes.ok) return driveRes;
   const { propulsion, chosenDrive, propellantMassKg, radiator: rad } = driveRes.value;
 
+  const fitted = workFittings(parts, foundedMoment);
+  if (!fitted.ok) return fitted;
   const totals = sumWorkParts(parts);
-  const dryMassKg = Math.max(1, totals.massKg - propellantMassKg);
+  const dryMassKg = Math.max(1, fitted.value.massKg - propellantMassKg);
   const boundingBoxM: Vector3 = totals.boxM;
-  const collectorPart = parts.find(p => p.id === 'collector-0');
+  const collectorPart = parts.find(p => p.powerOutW > 0 && p.areaM2 > 0 && !powerPlan.useNuclearReactor);
   const collectorAreaM2 = collectorPart ? collectorPart.areaM2 : 0;
 
   const thermal: ThermalBalance = {

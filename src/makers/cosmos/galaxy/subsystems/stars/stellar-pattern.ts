@@ -1,35 +1,18 @@
-import { ciottiSersicBn } from './diffuse/profile';
+import { spheroidFit } from '../../physics/stellar/spheroid';
 import { acceptedMark, isAccepted } from '../../generator/index';
 import { SCENE_RD } from '../../../../../core/physics/dynamics/units';
 import { layerReach } from '../../physics/stellar/layers';
-import { BAR_Q } from '../../physics/stellar/bar';
+import { BAR_Q } from '../../physics/stellar/bar.twin';
 import { middleDepth, lightByAge, shapeOf } from '../../physics/stellar/ages';
 import { evalSpiralKinematics, spiralArmAngleAtR, type GalaxyStructureContext } from '../galaxy-field';
 
 export const NEAR_ROWS = 16;
 export const STELLAR_PATTERN_FLOATS = 20 + 256 * 12 + 8 + 4 * NEAR_ROWS;
 
-// source: Prugniel and Simien, Sersic profile deprojection.
-export function spheroidFit(index: number, edge = Infinity) {
-  const bn = ciottiSersicBn(index);
-  const slope = 1 - .6097 / index + .05463 / (index * index);
-  const shape = (logR: number) => Math.exp(-slope * logR - bn * Math.exp(logR / index));
-  const top = Math.min(Math.log(edge), 512 / 24 - 13);
-  const floor = Number.isFinite(edge) ? shape(Math.log(edge)) : 0;
-
-  const step = (top + 13) / 512;
-  let integral = 0;
-  for (let i = 0; i < 512; i++) {
-    const logR = (i + .5) * step - 13;
-    integral += Math.exp(3 * logR) * (shape(logR) - floor);
-  }
-  const norm = 1 / (4 * Math.PI * integral * step);
-  return [bn, slope, norm, floor * norm] as const;
-}
-
-// source: near-infrared spiral arm contrast, Drimmel and Spergel (2001), Rix and Rieke (1993).
+// source: cloud/galaxy-real stellar-volume.ts armDepth: 1.32 in the Milky Way at .62, Drimmel and Spergel (2001), and .81 mag in I, the mean of large samples, Rix and Rieke (1993);
+// ESTIMATE, the power between them
 export function armDepth(strength: number, flocculent: number) {
-  return .37 * Math.max(0, Math.min(1, strength)) ** 2.5 * (1 - .9 * flocculent);
+  return .463 * Math.max(0, Math.min(1, strength)) ** 3 * (1 - .9 * flocculent);
 }
 
 export function stellarPattern(ctx?: GalaxyStructureContext, radius = Infinity) {

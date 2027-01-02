@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { mappedStars } from '../../../../../../src/makers/cosmos/galaxy/scene/regions/hii-clusters';
 import { cameraFocalPx, projectPoint3DToScreen, type CameraState } from '../../../../../../src/engine/render/camera/flight/state';
 import { MILKY_WAY, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection, sunPose } from '../../../../../../src/makers/cosmos/galaxy/catalogue/milky-way';
 import { findScenario, withGenerator } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
@@ -7,9 +6,10 @@ import { galaxyInput, stellarBudget } from '../../../../../../src/makers/cosmos/
 import { params as physics } from '../../../../../../src/makers/cosmos/galaxy/physics/data/params';
 import { galaxyScale } from '../../../../../../src/makers/cosmos/galaxy/scene/units';
 import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../../../../../src/makers/cosmos/galaxy/subsystems/galaxy-field';
+import { evalDiscWarpZ } from '../../../../../../src/makers/cosmos/galaxy/subsystems/disc/warp';
 import { evalSpiralResponse } from '../../../../../../src/makers/cosmos/galaxy/subsystems/disc/stellar-response';
-import { f16BitsToF32, generateProceduralSplats } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, VolumeKind, Word, metaArchetype } from '../../../../../../src/makers/cosmos/galaxy/types';
+import { makeGalaxyPopulation } from '../../../../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { nearInput } from '../../../../../../src/makers/cosmos/galaxy/subsystems/near/stars';
 import sed from '../../../../../../src/generated/default_sed_v2.json';
 import { scenarioState } from '../../../../engine/run/config/scenario-state';
 
@@ -62,11 +62,22 @@ describe('Milky Way scenario', () => {
     expect(evalSpiralResponse(ctx, SUN_POSITION[0], 0).ridge).toBeLessThan(.05);
   });
 
+  it('lifts the far disc on the side the Galaxy turns toward and lowers it on the other, as its Cepheids lie', () => {
+    const ctx = buildGalaxyStructureContext(p), [x90, y90] = galacticDirection(90, 0), k = MILKY_WAY_KPC_PER_UNIT;
+    for (const degrees of [0, 62, 90, 180, 242, 270]) {
+      const a = degrees * Math.PI / 180, [x, y] = [Math.cos(a) + Math.sin(a) * x90, Math.sin(a) * y90];
+      // source: Skowron et al. 2019 (arXiv:1806.10653), eq. S3, the angle counted from the Sun in the sense of the turn
+      const law = .0152 * (11 - 8) ** 2 * Math.sin(a + 28 * Math.PI / 180);
+      expect(evalDiscWarpZ(ctx, 11 / k, Math.atan2(y, x)) * k).toBeCloseTo(law, 1);
+      expect(Math.sign(evalDiscWarpZ(ctx, 11 / k, Math.atan2(y, x)))).toBe(Math.sign(law));
+    }
+  });
+
   it('puts the near end of the bar at positive longitude, rotates toward l = 90 and trails its arms', () => {
     const angle = p.barAngleDeg * Math.PI / 180;
     const end = [p.barLen * Math.cos(angle), p.barLen * Math.sin(angle), 0];
     const toEnd = end.map((x, i) => x - SUN_POSITION[i]!);
-    const l = Math.atan2(toEnd[1]!, -toEnd[0]!) * 180 / Math.PI;
+    const l = Math.atan2(-toEnd[1]!, -toEnd[0]!) * 180 / Math.PI;
     expect(l).toBeGreaterThan(0);
     const camera = {...scenarioState(960, 640).camera, ...sunPose(0, 0)} as CameraState;
     expect(projectPoint3DToScreen(camera, end[0]!, end[1]!, end[2]!)![0]).toBeLessThan(480);
@@ -96,27 +107,30 @@ describe('Milky Way scenario', () => {
 
 it('draws the far ultraviolet the star formation rate implies', () => {
   // Kennicutt & Evans (2012): log SFR = log(nu L_nu, FUV) - 43.35, over 0.1-0.2 um (ln 2 of nu L_nu).
-  const p = withGenerator(findScenario('milky_way')!.params, 'measured'), g = generateProceduralSplats(p);
-  const w = new Uint32Array(g.splats.buffer, g.splats.byteOffset, g.splats.length);
+  const { structureCtx } = makeGalaxyPopulation(p);
+  const near = nearInput(structureCtx, true)!;
   const lam = sed.scrubber.wavelength_um as number[], ages = sed.grids.log10_age_yr, solar = sed.scrubber.star_cont[3]!;
   const uv = solar.map(s => lam.reduce((t, l, i) => !i || l >= .2 ? t : t + s[i]! * 2.998e14 * (1 / lam[i - 1]! - 1 / l), 0)
     * 4 * Math.PI * 3.0857e19 ** 2 * 3631e-23 * 10 ** (-.4 * 4.65) / 3.828e33);
+  const ultraviolet = (logAge: number) => {
+    const age = Math.min(10.15, Math.max(6, logAge));
+    let j = 0;
+    while (j < ages.length - 2 && ages[j + 1]! < age) j++;
+    const f = (age - ages[j]!) / (ages[j + 1]! - ages[j]!);
+    return (1 - f) * uv[j]! + f * uv[j + 1]!;
+  };
   let total = 0;
-  for (let i = 0; i < g.count; i++) {
-    const o = i * RADIATIVE_SPLAT_3D_FLOATS, a = g.splats[o + Word.log_amp]!, kind = metaArchetype(w[o + Word.meta]!);
-    if (a < -16 || (kind !== VolumeKind.STELLAR && kind !== VolumeKind.CLUSTER && kind !== SplatArchetype.HII_NEBULA)) continue;
-    const age = Math.min(10.15, Math.max(6, f16BitsToF32(w[o + Word.spec01]! & 65535)));
-    let j = 0;
-    while (j < ages.length - 2 && ages[j + 1]! < age) j++;
-    const f = (age - ages[j]!) / (ages[j + 1]! - ages[j]!);
-    total += (a > 20 ? a : Math.log1p(Math.exp(a))) * ((1 - f) * uv[j]! + f * uv[j + 1]!);
+  for (let i = 0; i < near.rows.length / 5; i++) {
+    const youngLight = near.rows[5 * i + 3]! * near.light[0] + near.rows[5 * i + 4]! * near.light[1];
+    total += youngLight * ultraviolet(near.stars[2 * i]!);
   }
-  for (const c of mappedStars(g.structureCtx)) {
-    const age = Math.min(10.15, Math.max(6, c.logAge));
-    let j = 0;
-    while (j < ages.length - 2 && ages[j + 1]! < age) j++;
-    const f = (age - ages[j]!) / (ages[j + 1]! - ages[j]!);
-    total += c.light1e6LsunR * ((1 - f) * uv[j]! + f * uv[j + 1]!);
+  const field = near.field!;
+  field.kinds.forEach((row, population) => {
+    const light = field.light[population]! / (row.length / 2);
+    for (let i = 0; i < row.length; i += 2) total += light * ultraviolet(row[i]!);
+  });
+  for (const region of structureCtx.anchors) {
+    if (region.kind === 2) total += region.lum1e6Lsun * ultraviolet(region.logAge);
   }
   const wanted = p.starFormationRate! * 10 ** 43.35 / 3.828e33 * Math.LN2 / 1e6;
   console.log(`FUV ${total.toFixed(0)} of ${wanted.toFixed(0)} (1e6 L_sun)`);

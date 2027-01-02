@@ -148,6 +148,7 @@ let survival: number | undefined;
 export const bookSurvival = (): number => survival ??= expExact(bookRate() * ownRound(SOL, SOL.worlds[1]!, 1, OWNERS).days / 365.25) / 2;
 
 export function carbon(world: RuleWorld): number {
+  if (world.carbonKg !== undefined) return world.carbonKg;
   const areaM2 = 4 * Math.PI * world.R * world.R;
   const airKg = world.p * PHYSICS.barPa / world.g * areaM2;
   return airKg * 12 / world.mu * (world.co2 + (world.ch4 ?? 0));

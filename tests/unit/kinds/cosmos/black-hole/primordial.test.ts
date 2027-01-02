@@ -1,0 +1,61 @@
+import { expect, it, vi } from 'vitest';
+import { parsecM, solarMassKg } from '../../../../../src/core/physics/constants';
+import { succeeded } from '../../../../../src/core/result';
+import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
+import holes from '../../../../../src/kinds/cosmos/black-hole/plug';
+import galaxy from '../../../../../src/makers/cosmos/galaxy/laws/plug';
+import gas from '../../../../../src/makers/cosmos/galaxy/physics/nebular/plug';
+import stars from '../../../../../src/makers/cosmos/galaxy/subsystems/stars/plug';
+import ages from '../../../../../src/session/ages/plug';
+import { facesFor } from '../../../../../src/session/plug/faces';
+import { placeKey, placeParts } from '../../../../../src/universe/address/place-key';
+import { NONE } from '../../../../../src/universe/common';
+import { valueOf } from '../../../names/value';
+
+const address = '10/273/448/247/0', moment = 0n;
+const universe = { seed: 1, how: { ...NONE, systems: { 'black-holes.primordialShare': .1, 'black-holes.primordialMass': 20 } } };
+const list = [holes, ages, galaxy, gas, stars];
+const takeFor = facesFor(list, universe);
+const take = takeFor(holes);
+const ask = { ...universe, take, moment, address, args: [], flags: { primordial: '0,0,0' } };
+
+it('keeps hypothetical holes off by default and refuses an unmeasured halo', async () => {
+  const verb = holes.verbs[0]!;
+  const original = { seed: 1, how: NONE };
+  expect(await verb.answer({ ...ask, ...original, take: facesFor(list, original)(holes) })).toMatchObject({ ok: false, error: { kind: 'nothing-there' } });
+  expect(await verb.answer({ ...ask, take: facesFor([holes, galaxy], universe)(holes) })).toMatchObject({ ok: false, error: { kind: 'not-in-yet', face: 'gas-levels' } });
+  expect(await verb.answer({ ...ask, flags: { primordial: '0,,0' } })).toMatchObject({ ok: false, error: { kind: 'usage' } });
+}, 30000);
+
+it('resolves individual holes within the dark mass of the same stellar cell and visits in a local frame', async () => {
+  const verb = holes.verbs[0]!;
+  const found = valueOf(await verb.answer(ask));
+  if (!('holes' in found)) return expect.unreachable();
+  const cell = found.population!;
+  expect(cell.count).toBeGreaterThan(1);
+  expect(cell.massKg).toBe(1e20);
+  expect(cell.count * cell.massKg).toBeLessThanOrEqual(cell.darkMassKg * .1);
+  const parts = valueOf(placeParts(cell.first!));
+  const branches = valueOf(await valueOf(await takeFor(stars)('star-tree')).of({ address, moment })).branches!;
+  const [level, x, y, z, rank] = parts.star!;
+  expect(valueOf(branches.block(level, x, y, z)).stars.some(star => star.place[4] === rank)).toBe(false);
+  const records = valueOf(await take('hole-records'));
+  const read = (body: string) => records.of({ address: placeKey({ ...parts, body }), moment });
+  const first = valueOf(await read('P1')).holes[0]!;
+  expect(first.address).toBe(cell.first);
+  expect(first.atPc!.every(n => n >= 0 && n < cell.edgePc)).toBe(true);
+  expect(valueOf(await read('P2')).holes[0]!.atPc).not.toEqual(first.atPc);
+  expect(valueOf(await read('P1')).holes[0]).toEqual(first);
+  for (const invalid of ['P0', 'P01', 'P' + (cell.count + 1)]) expect(await read(invalid)).toMatchObject({ ok: false, error: { kind: 'nothing-there' } });
+  const light = valueOf(await valueOf(await takeFor({ ...holes, reads: ['holes'] })('holes')).of({ address: first.address, moment }));
+  expect(light.massSun * solarMassKg).toBeCloseTo(cell.massKg, -5);
+  expect(light.spin).toBe(0);
+  const camera = defaultCamera();
+  const visit = { camera: () => camera, look: vi.fn(), go: vi.fn(async () => succeeded(undefined)), setMoment: vi.fn(), change: vi.fn() };
+  expect(await verb.answer({ ...ask, address: first.address, flags: { go: 'yes' }, visit })).toMatchObject({ ok: true });
+  expect(visit.go).toHaveBeenCalledWith(address);
+  const eye = camera.place!.at;
+  expect(eye.frame.id).toBe(first.address);
+  expect(eye.frame.unitPc * parsecM).toBeCloseTo(1);
+  expect(Math.hypot(...eye.offset)).toBeGreaterThan(first.gravityRadiusM);
+}, 60000);

@@ -11,6 +11,10 @@ const LAST = new Set(['compose-display', 'film']);
 const KEPT = 40;
 const FRAME = 'the frame';
 
+export interface Refusal { readonly frames: number; readonly why: string }
+// source: OURS, a refusal may be heard after the frame that follows it has ended well
+const HEARD_LATE = 3;
+
 export interface PassGuard {
   skips(pass: string): boolean;
   run<T>(pass: string, encode: () => T): Result<T, { kind: 'encode'; pass: string; cause: unknown }>;
@@ -21,6 +25,8 @@ export class Faults {
   refused = 0; dropped = 0; leftOut = 0;
   lastAt = -Infinity;
   stopped = '';
+  private why = '';
+  private untold = 0;
   private strikes = new Map<string, number>();
   private out = new Map<string, string>();
   private said = new Set<string>();
@@ -34,6 +40,10 @@ export class Faults {
   get passesOut(): string[] { return [...this.out.keys()]; }
   get reasons(): Record<string, string> { return Object.fromEntries(this.out); }
   readonly log: string[] = [];
+  get refusal(): Refusal | undefined {
+    return this.untold > 0 || this.stopped ? { frames: this.refused + this.dropped, why: this.why || this.stopped } : undefined;
+  }
+  get told(): { count: number; said: readonly string[] } { return { count: this.refused + this.dropped, said: this.log }; }
   get active(): boolean { return this.careful > 0 || this.out.size > 0; }
 
   say(text: string, what = text): void { if (!this.said.has(what)) { this.said.add(what); if (this.log.length < KEPT) this.log.push(text); this.tell(text); } }
@@ -47,6 +57,7 @@ export class Faults {
   refuse(where: string, said: string): boolean {
     const message = [lastWords(said), ...(/invalid/i.test(said) ? refusedPipelines : [])].join('\n');
     this.refused++;
+    this.why = message;
     const named = /^(?:Display frame, )?pass '(.+)'$/.exec(where)?.[1];
     const hint = named ?? /PassEncoder "([^":]+)/.exec(message)?.[1];
     this.say(`The device refused ${named ? `pass '${named}'` : hint ? `the frame, at pass '${hint}'` : where || 'a command'}. ${message}`);
@@ -60,13 +71,14 @@ export class Faults {
     const pass = this.passOf(error);
     let cause = error; while (cause instanceof Error && cause.cause instanceof Error) cause = cause.cause;
     const message = error instanceof Error ? error.message : String(error);
+    this.why = message;
     this.say(`Error while drawing ${pass ? `pass '${pass}'` : 'a frame'}: ${message}\n${cause instanceof Error ? cause.stack ?? '' : ''}`, `${pass}: ${(cause instanceof Error ? cause.message : message).replace(/^pass '[^']*': /, '')}`);
     this.trouble();
     if (this.strike(pass ?? FRAME, message) && !pass && this.strikes.get(FRAME)! >= STRIKES) this.stopped = message;
     return !this.stopped;
   }
 
-  private trouble() { this.careful = CAREFUL_FRAMES; this.lastAt = this.now(); }
+  private trouble() { this.careful = CAREFUL_FRAMES; this.untold = HEARD_LATE; this.lastAt = this.now(); }
   private strike(pass: string, message: string): boolean {
     if (this.out.has(pass)) return false;
     const n = (this.strikes.get(pass) ?? 0) + 1;
@@ -84,7 +96,7 @@ export class Faults {
     this.stopped ||= `pass '${pass}' is left out${why ? `: ${why}` : ''}`;
   }
 
-  clean(): void { if (this.careful && !--this.careful) for (const p of [...this.strikes.keys()]) if (!this.out.has(p)) this.strikes.delete(p); }
+  clean(): void { if (this.untold) this.untold--; if (this.careful && !--this.careful) for (const p of [...this.strikes.keys()]) if (!this.out.has(p)) this.strikes.delete(p); }
 
   changed(scene: () => string): boolean {
     if (!this.active) { this.frameAt = ''; return false; }

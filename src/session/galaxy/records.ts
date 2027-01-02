@@ -1,6 +1,6 @@
 import { attemptAsync, failed, succeeded, unhandled, type Result } from '../../core/result';
 import { noteFault } from '../../core/workers/spawn';
-import type { Shelf } from '../../engine/run/memory/shelf';
+import type { WorkShelf } from '../../engine/run/memory/shelf';
 import type { Address, GalaxyRecord, Place, RecordFault } from '../../universe/interface';
 import { keyOf } from '../../universe/rows';
 import type { Pool } from '../../universe/web/pool';
@@ -15,6 +15,7 @@ export function reportRecord(fault: VisitFault) {
     case 'merged':
     case 'hidden':
     case 'halo':
+    case 'no-reader':
     case 'light-cone': noteFault(fault.message, keyOf(fault.address)); return fault.message;
     case 'record': noteFault(fault.message, fault.why); return fault.message;
     case 'worker': noteFault(fault.message, String(fault.cause)); return fault.message;
@@ -25,7 +26,7 @@ export function reportRecord(fault: VisitFault) {
 export class GalaxyRecords {
   private readonly waiting = new Map<string, Promise<Answer>>();
 
-  ask(pool: Pool, shelf: Shelf | undefined, build: string, seed: number, address: Address, etaMpc: number, origin?: Place): Promise<Answer> {
+  ask(pool: Pool, shelf: WorkShelf | undefined, build: string, seed: number, address: Address, etaMpc: number, origin?: Place): Promise<Answer> {
     const key = JSON.stringify([build, seed, ['record', etaMpc, keyOf(address), origin]]);
     const running = this.waiting.get(key);
     if (running) return running;

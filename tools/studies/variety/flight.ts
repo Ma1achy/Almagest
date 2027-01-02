@@ -2,14 +2,14 @@ import { sceneDust, sceneField } from '../../../src/makers/cosmos/galaxy/physics
 import { discMean } from '../../../src/makers/cosmos/galaxy/physics/gas/scene';
 import { PN_FLOATS } from '../../../src/makers/cosmos/galaxy/physics/planetary/population';
 import { findScenario } from '../../../src/makers/cosmos/galaxy/presets';
-import { generateProceduralSplats } from '../../../src/makers/cosmos/galaxy/presets/procedural/index';
+import { makeGalaxyPopulation } from '../../../src/makers/cosmos/galaxy/presets/procedural/index';
 import { pnGalaxy } from '../../../src/engine/render/volume/scene/pn-galaxy';
 import { ShellKind } from '../../../src/makers/cosmos/galaxy/physics/remnant/population';
 import { mat3ToQuat } from '../../../src/core/physics/frames/rotation';
 
 type V3 = [number, number, number];
 const o = { class: 'remnants', frames: 24, from: 60, to: 1.6, turn: 0.5, width: 320, height: 180, fov: 40, av: [0.5, 2], bands: undefined, id: '', obs: { redshiftZ: 0 }, ...JSON.parse(process.argv[2] ?? '{}') } as { class: string; frames: number; from: number; to: number; turn: number; width: number; height: number; fov: number; av: [number, number]; bands?: string[]; id: string; obs: object };
-const ctx = generateProceduralSplats(findScenario('milky_way')!.params).structureCtx, pc = 1000 * ctx.gas!.kpcPerUnit, field = sceneField(sceneDust(ctx)), mean = discMean(ctx, ctx.gas!);
+const ctx = makeGalaxyPopulation(findScenario('milky_way')!.params).structureCtx, pc = 1000 * ctx.gas!.kpcPerUnit, field = sceneField(sceneDust(ctx)), mean = discMean(ctx, ctx.gas!);
 const unit = (v: number[]) => { const l = Math.hypot(...v); return v.map(x => x / l) as V3; };
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const column = (a: V3, b: V3) => { const l = pc * Math.hypot(...a.map((x, i) => x - b[i]!)), n = 120; let N = 0; for (let i = 0; i < n; i++) { const p = a.map((x, k) => x + (b[k]! - x) * (i + 0.5) / n) as V3; N += l / n * mean(p) * (0.02 + field(p, 0.02 * l / pc)); } return N * 3.0857e18 / 1.87e21; };

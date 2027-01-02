@@ -1,3 +1,4 @@
+import { trafficWear } from '../kit/exposure';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { succeeded, type Result } from '../../../core/result';
 import { seconds, YEAR_S, steps, type Moment } from '../../../universe/time/clock';
@@ -154,7 +155,7 @@ export function growRoadNetwork(
     if (!found.ok) { missing.push({ demand: d.id, why: found.error.why }); continue; }
     const way = found.value;
 
-    const wearAdd = d.trips * Math.max(0.05, d.who.parts.roads.leavesWear);
+    const wearAdd = trafficWear(d.trips, d.who.parts.roads.leavesWear);
     const cells = [...cellsAlong(way.knots.map(k => k.dir), gridLevel)];
     for (const key of cells) {
       cellUse.set(key, (cellUse.get(key) ?? 0) + wearAdd);
@@ -172,7 +173,7 @@ export function growRoadNetwork(
     }
     const meanUse = cells.length ? sumUse / cells.length : 0;
     const { rank, widthM } = classifyRoad(peakUse, demand.who.parts.body.widthM);
-    const sharedShare = peakUse > demand.trips * demand.who.parts.roads.leavesWear * 1.15;
+    const sharedShare = peakUse > trafficWear(demand.trips, demand.who.parts.roads.leavesWear) * 1.15;
     return {
       id: demand.id,
       fromPlaceId: demand.fromPlaceId,

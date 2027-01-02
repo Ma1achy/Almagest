@@ -1,10 +1,11 @@
 // source: cloud/settlements d2f53bc62 settlements/mass.ts
+import { lotRoll as rnd } from '../../settlements/town/variation';
 import { Mesh, type Vector3 } from '../ground/kit.ts';
 import type { Lot } from './towns.ts';
 import type { Point2 } from '../../../life/alien/town-plans/plot.ts';
 import { sat } from './land/index.ts';
 import { block } from './plan.ts';
-import { type Mats, Pen, type WallHole, rnd } from './pen.ts';
+import { type Mats, Pen, type WallHole } from './pen.ts';
 type Look = {
   wall: Vector3; roof: Vector3; pitch: number; over: number; thick: number; soft: boolean;
   frame: Vector3 | null; hip: number; high: number; win: [number, number]; sag: number; paint: Vector3;

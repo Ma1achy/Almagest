@@ -1,4 +1,4 @@
-import { cameraFrame, cameraRotationMatrix, cameraViewKey, cameraFocalPx, type CameraState } from './state';
+import { cameraEye, cameraFrame, projectionShift, cameraRotationMatrix, cameraViewKey, cameraFocalPx, type CameraState } from './state';
 import { smooth } from '../../../../makers/cosmos/galaxy/scene/stellar/projection';
 import type { StellarView } from '../../../../makers/cosmos/galaxy/scene/stellar/view';
 
@@ -15,5 +15,5 @@ export function stellarView(camera: CameraState): StellarView {
 }
 
 export function projectedFraction(camera: CameraState) {
-  return smooth(cameraFrame({ ...camera, aim: undefined }).shift / 12);
+  return smooth(projectionShift(Math.hypot(...cameraEye(camera))) / 12);
 }

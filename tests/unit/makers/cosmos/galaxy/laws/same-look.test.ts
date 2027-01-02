@@ -1,3 +1,4 @@
+import { withGenerator } from '../../../../../../src/makers/cosmos/galaxy/presets/index';
 import { isTypedArray } from 'node:util/types';
 import { valueOf } from '../../../../names/value';
 import { createHash } from 'node:crypto';
@@ -46,20 +47,22 @@ function handedToDrawing(): Record<string, string> {
 }
 
 describe('the accepted look', () => {
-  it('is handed to drawing bit for bit as on exp/one', () => {
+  // source: exp/one without the retired AGN cone field, whose legacy value was 30 degrees.
+  // source: feb5f1ea3 weighs the swept gas of a bar on the grid of its disc; the dust of the six barred ones of these ten discs moved by 3.4e-6 at most, and nothing else of them
+  it('hands the accepted values to drawing', () => {
     expect(DISCS).toHaveLength(10);
     expect(handedToDrawing()).toMatchInlineSnapshot(`
       {
-        "census disc 0": "a344f4184b30417d",
-        "census disc 1": "ad6d056aa808ab8d",
-        "census disc 2": "6389253504b0ef54",
-        "census disc 3": "852f3a37edad52c8",
-        "census disc 4": "f696f0f5df4cb4d5",
-        "census disc 5": "64624448ba694ae3",
-        "census disc 6": "9c8e44673311d629",
-        "census disc 7": "ad2b3fb3ef2935d8",
-        "census disc 8": "171702cbc8b3ea26",
-        "census disc 9": "28f7b2efc84d4d6f",
+        "census disc 0": "c40dcb17bd824267",
+        "census disc 1": "18f92969581bd9cc",
+        "census disc 2": "3ccb6ed7c8325e3d",
+        "census disc 3": "93414eb86be64bc4",
+        "census disc 4": "6209532eed4d44bd",
+        "census disc 5": "e483c032bc6dbfc0",
+        "census disc 6": "0a5ee44825b9d82f",
+        "census disc 7": "3b9099d4033e3fa5",
+        "census disc 8": "c97ddf5b065635d1",
+        "census disc 9": "9e77074999a38e6d",
         "group of 3, seed 5": "fc44a946bd59b041",
         "group of 3, seed 77": "3ba406c472da2838",
         "group of 4, seed 1234": "cd5b78a41b719ae3",
@@ -74,7 +77,7 @@ describe('the accepted look', () => {
         "preset flocculent": "0dea738117af9739",
         "preset jellyfish_rps": "575f6e7c539144f6",
         "preset polar_ring": "24ee32571a400c5c",
-        "preset quenched_s0": "e48cbe2ba9a2bd70",
+        "preset quenched_s0": "f753cdfd6479224d",
         "preset ring12": "1e29cb885109946a",
         "preset spiral": "523ae07e60684220",
         "preset tidal_shells": "b0d16d837df3fb04",
@@ -82,13 +85,13 @@ describe('the accepted look', () => {
     `);
   });
   it('is what the laws hand on for a preset', () => {
-    for (const [name, params] of Object.entries(PRESETS)) expect(proceduralParamsFromRecord(recordFromProceduralParams(params)), name).toEqual(params);
+    for (const [name, params] of Object.entries(PRESETS)) expect(proceduralParamsFromRecord(recordFromProceduralParams(params)), name).toEqual(withGenerator(params, 'measured'));
   });
   it('is what the laws hand on for a census disc', () => {
     for (const g of DISCS.slice(0, 3)) {
       const seed = 1 + (g.name.lo % 99999), record = recordFromCensusGalaxy(g, seed, 'record/census');
       expect(openGalaxyLaws(record).params).toEqual(drawnParams(g));
-      expect(record.shape.unevenStrength).toBe(0);
+      expect(record.shape.unevenStrength).toBe(g.uneven);
     }
   });
   it('keeps the drawing and census budgets in a standalone galaxy law record', () => {

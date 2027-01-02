@@ -126,12 +126,12 @@ export function outbreak(
   const courses = new Map<number, Course>();
   const distancePc = (left: RuleStar, right: RuleStar): number =>
     sqrtExact((left.x - right.x) ** 2 + (left.y - right.y) ** 2 + (left.z - right.z) ** 2);
-  const candidates = sorted.filter(star => distancePc(star, origin) <= LAW.far && chooseQuarry(star, laws) >= 0);
+  const near = sorted.filter(star => distancePc(star, origin) <= LAW.far), candidates = near.filter(star => chooseQuarry(star, laws) >= 0);
   const heldAtHome = laws.holdsAtHome && candidates.includes(origin) && huntersArise(origin, chooseQuarry(origin, laws), laws);
   const light = (star: RuleStar, target: RuleStar): number => target.L / Math.max(distancePc(star, target), 1e-6) ** 2;
   const skies = new Map<number, number>();
   const skyOf = (star: RuleStar): number => {
-    const had = skies.get(star.id) ?? sorted.reduce((sum, other) => (other === star ? sum : sum + light(star, other)), 0);
+    const had = skies.get(star.id) ?? near.reduce((sum, other) => (other === star ? sum : sum + light(star, other)), 0);
     skies.set(star.id, had);
     return had;
   };

@@ -1,14 +1,16 @@
+import type { visitBar } from '../flight/bar';
+import { listedOverlays, showOverlay } from '../../session/views/overlays.dev';
 import { heard } from '../../core/workers/spawn';
 import { viewByName } from '../../engine/render/views/debug/views.dev';
-import { selectedView, selectView } from '../../engine/render/views/view-choice.dev';
+import { selectedView, selectPlugView, selectView } from '../../engine/render/views/view-choice.dev';
 import { bareView, findViews, notInYet, viewOptions } from './cards.dev';
 import { limiting } from '../../engine/render/views/limits.dev';
 import { setLimits } from '../../session/views/words';
 import type { viewWords } from '../../session/views/view-words.dev';
 import type { BareSession } from '../../session/index';
 
-export function bareControls(session: BareSession, canvas: HTMLCanvasElement, query: URLSearchParams, asked?: ReturnType<typeof viewWords>) {
-  const bar = document.querySelector('nav')!, message = document.createElement('span'), key = document.createElement('ul'), { debug } = session;
+export function bareControls(session: BareSession, canvas: HTMLCanvasElement, query: URLSearchParams, flight: ReturnType<typeof visitBar>, asked?: ReturnType<typeof viewWords>) {
+  const { bar, message } = flight, key = document.createElement('ul'), { debug } = session;
   const fields = query.get('field');
   let choseView = false;
   if (fields) void import('../../ui/commands/fields.dev').then(({ showFields }) => {
@@ -53,7 +55,7 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
       return option;
     }));
     list.value = now;
-    beside.replaceChildren(new Option('Nothing beside', ''), ...options.filter(o => viewByName(o.id)?.onBare?.look).map(o => new Option(o.label, o.id)));
+    beside.replaceChildren(new Option('Nothing beside', ''), ...options.filter(o => o.beside).map(o => new Option(o.label, o.id)));
   };
   const show = (name: string) => {
     if (viewNamed?.(name)) { viewNamed(name)!(); return; }
@@ -65,7 +67,6 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
     selectView(session, view.id);
   };
   let viewNamed: ((name: string) => (() => void) | undefined) | undefined;
-  selectView(session, 'bare');
   fill();
   const wanted = asked?.ok ? asked.value.view : '';
   if (asked && !asked.ok) message.textContent = asked.error.say;
@@ -75,7 +76,7 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
   heard(import('../../session/plug/register').then(({ viewNamed: find, viewsOn }) => {
     viewNamed = name => {
       const own = find(name);
-      return own && (() => { selectView(session, 'bare'); session.debug.system = own.id; session.markDirty(); });
+      return own && (() => selectPlugView(session, own));
     };
     options = viewOptions(viewsOn(session.obs));
     fill();
@@ -89,6 +90,31 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
   beside.onchange = () => { split.hidden = !beside.value; session.markDirty(); };
   split.hidden = true;
   bar.append(search, list, strength, beside, split);
+  const panel = document.createElement('details'), summary = document.createElement('summary');
+  summary.textContent = 'Overlays';
+  panel.append(summary);
+  const switches = listedOverlays(session).map(({ name, label, shows }) => {
+    const row = document.createElement('label'), toggle = document.createElement('input'), through = document.createElement('input');
+    const opacity = slider(label + ' strength', '1');
+    toggle.type = through.type = 'checkbox';
+    through.setAttribute('aria-label', 'Draw ' + label.toLowerCase() + ' through');
+    through.title = 'Draw through';
+    row.title = shows;
+    row.append(toggle, label, opacity, through);
+    panel.append(row);
+    const apply = () => {
+      const result = showOverlay(session, name, toggle.checked ? Number(opacity.value) : 0, through.checked);
+      if (!result.ok) message.textContent = result.error.message;
+    };
+    toggle.onchange = opacity.oninput = through.onchange = apply;
+    return ({ strength, through: showsThrough }: ReturnType<typeof listedOverlays>[number]) => {
+      toggle.checked = strength > 0;
+      if (strength) opacity.value = String(strength);
+      through.checked = showsThrough;
+    };
+  });
+  bar.append(panel);
+  let lastOverlays = debug.overlays;
   canvas.addEventListener('pointermove', event => {
     if (!session.look) return;
     session.look.pointer = [event.offsetX * devicePixelRatio, event.offsetY * devicePixelRatio];
@@ -99,18 +125,13 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
   let lookFetched = false;
   const steerLook = () => {
     Object.assign(session.viewing, { beside: beside.value, split: Number(split.value), strength: Number(strength.value) });
-    if (lookFetched || !viewByName(selectedView(session))?.onBare && !beside.value && !limiting(session.viewing)) return;
+    const id = selectedView(session);
+    if (lookFetched || !(id !== 'none' && viewByName(id)?.onBare) && !beside.value && !limiting(session.viewing)) return;
     lookFetched = true;
-    heard(import('../../session/views/index.dev').then(({ BareLook }) => { session.look = new BareLook(session); session.markDirty(); }), 'The views could not be loaded');
+    heard(import('../../session/views/index.dev').then(({ BareLook }) => { session.look ??= new BareLook(session); session.markDirty(); }), 'The views could not be loaded');
   };
 
-  const button = (label: string, press: () => void) => {
-    const made = document.createElement('button');
-    made.textContent = label;
-    made.onclick = () => { press(); session.markDirty(); };
-    bar.append(made);
-    return made;
-  };
+  const button = (label: string, press: () => void) => flight.button(label, () => { press(); session.markDirty(); });
   const toggles: (() => void)[] = [];
   const toggle = (label: string, isOn: () => boolean, press: () => void) => {
     const made = button(label, press);
@@ -123,12 +144,15 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
   button('Memory', () => { session.flat?.measureMemory(); });
   button('Inspect', () => { heard(import('./inspect.dev').then(m => m.toggleInspect()), 'The panel did not open'); });
   button('Agent', () => { heard(import('../agent-tab.dev').then(m => m.shareTab()), 'The agent door did not open'); });
-  bar.append(message);
   document.body.append(key);
   const fieldShown = new Option('', 'field');
   fieldShown.disabled = true;
   const view = () => {
     for (const show of toggles) show();
+    if (lastOverlays !== debug.overlays) {
+      lastOverlays = debug.overlays;
+      listedOverlays(session).forEach((overlay, i) => switches[i]!(overlay));
+    }
     const id = selectedView(session), names = debug.fields?.list.map(f => f.name).join(', ');
     if (names) {
       if (fieldShown.text !== names) fieldShown.text = names;
@@ -136,7 +160,7 @@ export function bareControls(session: BareSession, canvas: HTMLCanvasElement, qu
     } else if (fieldShown.parentNode) fieldShown.remove();
     const shown = names ? fieldShown.value : id;
     if (list.value !== shown) list.value = shown;
-    return viewByName(id) ?? viewByName('bare')!;
+    return id === 'none' ? undefined : viewByName(id);
   };
   return { bar, message, button, key, beside, steerLook, view };
 }

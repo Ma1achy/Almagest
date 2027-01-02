@@ -37,6 +37,14 @@ it('finds no reserved word in the shaders written inside code files', () => {
   for (const [path, text] of texts) expect(validate(text).stderr, path).not.toContain('Reserved WGSL identifier');
 });
 
+it('refuses mixed signs without parentheses, as browsers do', () => {
+  const law = (value: string) => `fn law(a: u32, b: u32) -> u32 { return ${value}; }`;
+  expect(validate(law('a >> b & 1u')).stderr).toContain('Put parentheses');
+  expect(validate(law('(a >> b) & 1u')).stderr).toBe('');
+  expect(validate(law('select(a, b, a > 1u || b > 1u && a > b)')).stderr).toContain('Put parentheses');
+  expect(validate(law('select(a, b, a > 1u || (b > 1u && a > b))')).stderr).toBe('');
+});
+
 describe('offline WGSL identifier validation', () => {
   it.each([
     ['meta', 'struct S { meta: u32, }'],
@@ -79,6 +87,12 @@ describe('portable tile pipeline', () => {
   const shader = (name: string) => readFileSync(new URL(
     "../../../../../src/" + name + '.wgsl', import.meta.url), 'utf8')
     .replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '');
+
+  it('parses the shipping ground cone through the offline validator', () => {
+    const source = fileURLToPath(new URL('../../../../../src/engine/render/ground/cone.wgsl', import.meta.url));
+    const result = spawnSync(process.execPath, [validator, source], { encoding: 'utf8' });
+    expect(result.status, result.stderr).toBe(0);
+  });
 
   it('keeps the baseline free of optional subgroup and read-write texture operations', () => {
     for (const stage of ['engine/render/debug-picture/pass', 'engine/render/camera/telescope/pass']) {

@@ -1,7 +1,7 @@
 import { broken, succeeded } from '../../../core/result';
 import { airColumn, bodyLight } from '../../../makers/shared/light/adapters/system';
 import { galaxyRecordOf } from '../../../makers/shared/light/resolve';
-import { placeKey, placeParts } from '../../../universe/address/place-key';
+import { placeKey, placeParts, WHOLE_UNIVERSE } from '../../../universe/address/place-key';
 import { elapsedGyr } from '../../../universe/time/now';
 import { places } from '../../../universe/systems/orbits/orbit';
 import type { Body } from '../../../universe/systems/record';
@@ -37,14 +37,14 @@ function power(entry: ReturnType<typeof entries>, key: string, name: string, ban
     if (!reading.ok) return sayLightFault(reading.error);
     return direction ? reading.value.byDirection[direction] : reading.value.totalWatts;
   }, reads, log);
-  return { ...field, from: powerFrom(band, direction) };
+  return { ...field, faces: ['light'], from: powerFrom(band, direction, field.shape === 'epoch') };
 }
 
-function powerFrom(band: SpectralBand, direction?: DirectionClass): NonNullable<Field['from']> {
+function powerFrom(band: SpectralBand, direction?: DirectionClass, sky = false): NonNullable<Field['from']> {
   return async (asked, take) => {
     const face = await take('light');
     if (!face.ok) return face;
-    const light = await face.value.of(asked);
+    const light = await face.value.of(sky ? { ...asked, address: WHOLE_UNIVERSE } : asked);
     if (!light.ok) return light;
     const reading = light.value.gives(band);
     if (!reading.ok) return reading;
@@ -74,7 +74,7 @@ function windowField(key: string, name: string, band: SpectralBand): Field {
     const result = takes(air, site.time, band);
     return result.ok ? result.value.letThrough : sayLightFault(result.error);
   }, [], unit);
-  return { ...field, async from(asked, take) {
+  return { ...field, faces: ['light'], async from(asked, take) {
     const face = await take('light');
     if (!face.ok) return face;
     const parsed = placeParts(asked.address);

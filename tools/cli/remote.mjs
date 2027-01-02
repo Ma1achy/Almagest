@@ -2,11 +2,12 @@ import { pageWords, pageUrl } from '../../src/ui/agent/verbs.dev.mjs';
 import { parse, usage } from '../../src/ui/verbs.mjs';
 import { bareQuery } from './twin/query.mjs';
 import { writeFileSync } from 'node:fs';
+import { releaseVisit } from './session/release.mjs';
 
 export async function pageHost(channel, info={}) {
   let at;
-  const run=async ask=>{
-    const result=await channel.call(ask);
+  const run=async (ask, progress)=>{
+    const result=await channel.call(ask, progress);
     if (!result?.at?.build) throw Error('This page has no engine build name');
     at=result.at;
     const value=result.value;
@@ -28,13 +29,15 @@ export async function published(page, url, flags, close) {
   const timeout=1000*Number(flags.within ?? 180);
   await page.goto(target+path,{waitUntil:'domcontentloaded',timeout});
   if (new URL(page.url()).origin!==new URL(target).origin) usage('The build changed origin');
-  await page.waitForFunction(()=>window.almagest && (!window.almagest.ask || window.almagest.ready),null,{timeout});
+  await page.waitForFunction(() => window.almagest?.ready ?? globalThis.almagestPlace?.()?.pictureFrame > 0, null, { timeout });
+  const release = await page.evaluate(() => !window.almagest?.ask) ? releaseVisit(page, timeout) : undefined;
   return pageHost({
     async call(ask) {
       if (ask.flags.size) {
         const [width,height]=ask.flags.size.split('x').map(Number);
         await page.setViewportSize({width,height});
       }
+      if (release) return release(ask);
       return page.evaluate(words=>{
         if (!window.almagest?.ask) throw Error('Agent hook not in yet in this build');
         return window.almagest.ask(words);

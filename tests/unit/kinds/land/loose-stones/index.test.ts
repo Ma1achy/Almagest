@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { OFF } from '../../../../../src/kinds/land/loose-stones/index';
-import { share } from '../../../../../src/engine/run/things/strewn';
+import { share } from '../../../../../src/engine/run/things/ground/strewn';
 import { LIBRARY, POINT_WORDS, SHAPES, SWELL, cut, plainWay, pointsOf, way } from '../../../../../src/kinds/land/loose-stones/shape';
 import { ballCorner } from '../../../../../src/engine/simulate/surface/ball';
 import type { Vector3 } from '../../../../../src/core/physics/matter/types';

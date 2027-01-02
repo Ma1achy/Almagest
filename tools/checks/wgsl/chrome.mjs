@@ -1,27 +1,38 @@
-// Compiles the shader texts that the engine puts together with Chrome's own compiler, which is stricter than naga: node tools/checks/wgsl/chrome.mjs [part of a name]
-// The list of texts is tests/unit/engine/render/shaders.ts: every mix of the body trace's parts, and all kinds. Playwright's headless shell on its software
-// adapter, the graphics chip refused (soft-browser.mjs); modules are made and their messages read, no pipeline is built and nothing is ever submitted.
+import { pipelineEntries, timedBuild } from './pipelines.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
-import { softBrowser } from '../../cli/browser/soft-browser.mjs';
+import { askedShaders, foundTexts, unnamedSites } from './found.mjs';
+import { chipBrowser, softBrowser } from '../../cli/browser/soft-browser.mjs';
 
-const root = resolve(import.meta.dirname, '../../..'), dir = mkdtempSync(join(tmpdir(), 'chrome-wgsl-')), only = process.argv[2] ?? '';
-const server = await createServer({ root, configFile: false, envFile: false, logLevel: 'error', cacheDir: join(dir, 'vite'), server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
-let bad = 0, n = 0, browser;
-try {
-  const { shaders } = await server.ssrLoadModule('/tests/unit/engine/render/shaders.ts'), texts = Object.entries(shaders()).filter(([name]) => name.includes(only));
-  if (!texts.length) throw Error(`No shader text has "${only}" in its name`);
-  browser = await softBrowser(chromium);
+const root = resolve(import.meta.dirname, '../../..'), dir = mkdtempSync(join(tmpdir(), 'chrome-wgsl-')), metal = process.argv.includes('--metal'), only = process.argv.slice(2).find(word => word !== '--metal') ?? '';
+const server = await createServer({ root, plugins: [askedShaders(root)], configFile: false, envFile: false, logLevel: 'error', cacheDir: join(dir, 'vite'), server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
+let bad = 0, n = 0, builds = 0, browser;
+async function openCompiler() {
+  browser = await (metal ? chipBrowser : softBrowser)(chromium);
   const page = await browser.newPage(), url = 'http://localhost/wgsl';
   await page.route(url, r => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
   await page.goto(url);
   await page.evaluate(async () => {
-    const a = await navigator.gpu.requestAdapter();
-    globalThis.device = await a.requestDevice({ requiredFeatures: [...a.features] });
+    const a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    globalThis.device = await a.requestDevice({ requiredLimits: { maxStorageBuffersPerShaderStage: 8 }, requiredFeatures: [...a.features] });
   });
+  return page;
+}
+
+try {
+  const { shaders: things } = await server.ssrLoadModule('/tests/unit/engine/render/things/codes.ts');
+  const { shaders, throughVariables } = await server.ssrLoadModule('/tests/unit/engine/render/shaders.ts');
+  const { pipelineTexts, settings } = await server.ssrLoadModule('/tests/unit/engine/render/pipelines.ts');
+  const catalogue = { ...shaders(), ...await things() }, found = await foundTexts(server, root);
+  const programs = pipelineTexts(catalogue);
+  const texts = Object.entries({ ...catalogue, ...found.texts, ...programs }).filter(([name]) => name.includes(only));
+  for (const { file, why } of found.closed) { bad++; console.log(`FAIL ${file} does not load: ${why}`); }
+  for (const says of unnamedSites(found.hidden, throughVariables, { ...catalogue, ...found.texts, ...programs })) { bad++; console.log(`FAIL ${says}`); }
+  if (!texts.length) throw Error(`No shader text has "${only}" in its name`);
+  let page = await openCompiler();
   for (const [name, code] of texts) {
     const errors = await page.evaluate(async code => {
       device.pushErrorScope('validation');
@@ -32,6 +43,26 @@ try {
     n++;
     if (errors.length) { bad++; console.log(`FAIL ${name}\n  ${errors.slice(0, 5).join('\n  ').slice(0, 2000)}`); }
   }
-  console.log(`${n} texts compiled by Chrome's compiler, ${bad} refused.`);
+  for (const [name, code] of Object.entries(programs)) {
+    if (!name.includes(only)) continue;
+    let plans;
+    try { plans = pipelineEntries(code, settings); }
+    catch (cause) { bad++; console.error('FAIL ' + name + ' could not list pipelines. ' + cause); continue; }
+    for (const plan of plans) {
+      const label = name + ' ' + [plan.compute, plan.vertex, plan.fragment].filter(Boolean).join(' + ');
+      const count = plan.buffers + '/8 storage buffers';
+      const result = await timedBuild(page, { code, plan, label });
+      builds++;
+      if (result.kind !== 'built' || plan.buffers > 8) {
+        bad++;
+        console.error('FAIL ' + label + ' ' + count + ' ' + result.kind + ' ' + (result.message ?? 'Reduce storage bindings.'));
+        if (result.kind !== 'built') {
+          await browser.close();
+          page = await openCompiler();
+        }
+      } else console.log(label + ' ' + count + ' ' + result.ms + ' ms');
+    }
+  }
+  console.log(`${n} texts, ${builds} pipelines checked by Chrome's compiler, ${bad} refused or closed.`);
 } finally { await browser?.close(); await server.close(); rmSync(dir, { recursive: true, force: true }); }
 process.exit(bad ? 1 : 0);

@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import types from '../../../../src/engine/render/points/splat-types.wgsl?raw';
+import numbers from '../../../../src/core/math/numbers.wgsl?raw';
+import types from '../../../../src/engine/render/points/point-types.wgsl?raw';
 import { metaArchetype, metaProvenance } from '../../../../src/generated/abi.gen';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, Word } from '../../../../src/makers/cosmos/galaxy/types';
+import { STELLAR_POINT_FLOATS as STRIDE, SourceShape, Word } from '../../../../src/makers/cosmos/galaxy/types';
 import type { Vec3 } from '../../../../src/universe/interface';
 import { asPoint, FAMILY_GALAXY, OF_THE_SKY, pointRecords, shares, type PointFrame } from '../../../../src/engine/render/points/galaxies';
 import { dimming, skyTable, spectrumAt, type View } from '../../../../src/universe/sky/index';
@@ -17,7 +18,7 @@ it('keeps a galaxy\'s light and colours while it grows from a point to a disc', 
   const g = ahead(300, undefined, .07), d = Math.hypot(300, .3), want = WAVES.map(um => spectrumAt(g, um / 1.07) * dimming(d, .07));
   const record = pointRecords([g], WAVES, frame), way = Math.hypot(record[0]!, record[1]!, record[2]!);
   const code = `@group(0) @binding(0) var<storage, read_write> out: array<f32>;\n@group(0) @binding(1) var<storage, read> r: array<u32>;
-${types.match(/fn softplus_f32[\s\S]*?\n\}/)![0]}\n${types.match(/fn galaxy_flux[^\n]*/)![0]}
+${numbers}\n${types.match(/fn galaxy_flux[^\n]*/)![0]}
 @compute @workgroup_size(1) fn main() { let f = galaxy_flux(bitcast<f32>(r[${Word.log_amp}]), vec4f(unpack2x16float(r[${Word.spec01}]), unpack2x16float(r[${Word.spec23}]))); out[0] = f.x; out[1] = f.y; out[2] = f.z; }`;
   const out = new Float32Array(3); new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [out, new Uint32Array(record.buffer)] });
   let points = 0, rows = 0, both = 0;
@@ -33,7 +34,7 @@ it('stands where the galaxy stands, to a thousandth of a pixel of a long lens', 
   list.forEach((g, i) => {
     const o = i * STRIDE, p = [0, 1, 2].map(k => r[o + Word.pos + k]! + r[o + Word.quat + k]!), u = g.at.map((x, a) => x - frame.middle[a]!);
     const away = Math.hypot(...AXES.map((a, k) => a[0] * u[0]! + a[1] * u[1]! + a[2] * u[2]! - p[k]! * frame.unitMpc)) / Math.hypot(...u); expect(away * 5e7).toBeLessThan(1e-3);
-    const m = words[o + Word.meta]!; expect(metaArchetype(m)).toBe(SplatArchetype.POINT_STAR); expect(metaProvenance(m)).toBe(OF_THE_SKY); expect(m >>> 23 & 7).toBe(FAMILY_GALAXY);
+    const m = words[o + Word.meta]!; expect(metaArchetype(m)).toBe(SourceShape.POINT_STAR); expect(metaProvenance(m)).toBe(OF_THE_SKY); expect(m >>> 23 & 7).toBe(FAMILY_GALAXY);
   });
 });
 it('gives neither point nor row to the galaxy the march draws, and rows to those past the room of the points', () => {

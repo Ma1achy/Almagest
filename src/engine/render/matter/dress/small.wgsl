@@ -31,12 +31,12 @@ const TINY_DUSK = 1.0;
 const TINY_NM = vec3f(610.0, 550.0, 465.0);
 const TINY_WIDE = vec3f(34.0, 38.0, 24.0);
 fn tiny_film(f: vec3f, c0: f32) -> vec3f {
-  let c = abs(c0);
+  let c = min(abs(c0), 1.0);
   if (f.x < 0.0) {
     let n = f.y;
     let ct = sqrt(1.0 - (1.0 - c * c) / (n * n));
     let front = normalShare(n);
-    let r = front + (1.0 - front) * pow(1.0 - c, 5.0);
+    let r = schlick(front, c);
     let ph = 12.566371 * n * -f.x * ct / TINY_NM;
     let e = ph * TINY_WIDE / TINY_NM;
     let s = 0.5 - 0.5 * cos(ph) * exp(-0.5 * e * e);
@@ -174,7 +174,7 @@ fn tiny_out(l: Tiny, n0: vec3f, out: vec3f, glow: vec3f) -> Matter {
     rough = mix(l.r1, l.r2, k / max(k + l.f0, 1e-4));
   }
   let m = old_matter(OldMat(4u, 0u, 0u, kd, kt, rough, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, glow), Dressed(kd, kt, n, max(rough, 0.03)), glow);
-  if (l.film.x != 0.0) { maker_mirror = max(old_bands(layers), vec3f(1e-4)); } else { tissue.front = max(l.f0, 1e-5); }
+  if (l.film.x != 0.0) { maker_mirror = max(rgb_in_bands(layers), vec3f(1e-4)); } else { tissue.front = max(l.f0, 1e-5); }
   return m;
 }
 fn tiny_strand(o: u32, g: vec3f, uv: vec2f, n: vec3f, out: vec3f) -> Matter {
@@ -183,15 +183,13 @@ fn tiny_strand(o: u32, g: vec3f, uv: vec2f, n: vec3f, out: vec3f) -> Matter {
   let x = normalize(vec3f(e.x + select(f, -f, e.x >= 0.0), e.y + select(f, -f, e.y >= 0.0), e.z));
   let c = clamp(old_v(o + 2u) * g, vec3f(0.002), vec3f(0.98));
   let b = old_f(o + 9u);
-  let q = 5.969 - 0.215 * b + 2.532 * b * b - 10.73 * b * b * b + 5.574 * b * b * b * b + 0.245 * b * b * b * b * b;
-  let soak = log(c) / q;
   let across = cross(x, out);
   let m = old_matter(OldMat(4u, 0u, 0u, c, vec3f(0.0), 0.4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, vec3f(0.0)), Dressed(c * 0.6, vec3f(0.0), n, 0.6), vec3f(0.0));
   tissue.strand = x;
-  tissue.takes = soak * soak;
+  tissue.takes = fibreAbsorption(c, b);
   tissue.spread = vec4f(old_f(o + 8u), b, 0.0, 0.0);
   tissue.film = vec4f(0.035, 0.0, clamp(dot(n, across) / max(length(across), 1e-4), -0.98, 0.98), 1.0);
-  tissue.colours = mat3x3f(old_bands(vec3f(1.0, 0.0, 0.0)), old_bands(vec3f(0.0, 1.0, 0.0)), old_bands(vec3f(0.0, 0.0, 1.0)));
+  tissue.colours = rgb_columns();
   return m;
 }
 fn tiny_matter(o: u32, made: u32, part: u32, bright: f32, own: f32, uv: vec2f, pm: vec3f, n0: vec3f, to_eye: vec3f, fpm: f32) -> Matter {

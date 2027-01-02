@@ -1,21 +1,18 @@
-import { VolumeKind } from '../../types';
 import { randF32 } from '../../../../../core/random/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../../../universe/stream/names';
-import { SplatComponent } from '../../types';
 import { type GalaxyStructureContext } from '../galaxy-field';
 import { boxMullerF32 } from '../disc/rotation';
-import type { SplatBufferWriter } from '../writer';
 import { C_GLOBULAR, type StarClusterBudgets } from './cluster-budgets';
+import { kingTidalPerSigma } from './cluster-king';
 
 export function emitGlobulars(input: {
-  writer: SplatBufferWriter;
   ctx: GalaxyStructureContext;
   budgets: StarClusterBudgets;
   p: GalaxyStructureContext['params'];
   seed: number;
   exact: boolean;
 }) {
-  const { writer, ctx, budgets, p, seed, exact } = input;
+  const { ctx, budgets, p, seed, exact } = input;
   const gcStr = Math.min(Math.max(budgets.gcStrength, 0.0), 1.2);
   if (budgets.nGcMax > 0 && budgets.gcLum1e6LsunR > 1e-9 && (exact || gcStr > 1e-4)) {
     const gGc = exact ? 1.0 : Math.pow(Math.min(gcStr, 1.0), 0.72);
@@ -44,7 +41,7 @@ export function emitGlobulars(input: {
 
         const uR = randF32(seed, STREAM_PHOTO_KNOTS, id, 0);
         const uCos = 2 * randF32(seed, STREAM_PHOTO_KNOTS, id, 1) - 1;
-        const phi = 2 * Math.PI * randF32(seed, STREAM_PHOTO_KNOTS, id, 2);
+        const phi = ctx.hand * 2 * Math.PI * randF32(seed, STREAM_PHOTO_KNOTS, id, 2);
         const uColor = randF32(seed, STREAM_PHOTO_KNOTS, id, 5);
 
         const r3 = rScale * (0.16 + 3.4 * Math.pow(uR, 1.18));
@@ -69,6 +66,8 @@ export function emitGlobulars(input: {
       }
 
       const denomGc = Math.max(gcWActiveSum, 1e-12);
+      const tidalScale = kingTidalPerSigma(C_GLOBULAR);
+      const clusters = (ctx.clusters ??= []);
       for (let i = 0; i < nGcActive; i++) {
         const o = i * 6;
         const entrance = exact ? 1.0 : Math.min(Math.max(nGcEff - i, 0.0), 1.0);
@@ -80,6 +79,19 @@ export function emitGlobulars(input: {
         const wz = gcRecs[o + 2] ?? 0;
         const sz = gcRecs[o + 3] ?? 0.0025;
         const logZ = gcRecs[o + 4] ?? -1.2;
+        const slot = clusters.length;
+        const tidal = sz * tidalScale;
+        clusters.push({
+          slot,
+          seed: 70000 + i,
+          center: [wx, wy, wz],
+          tidal: [tidal, tidal, tidal],
+          quat: [0, 0, 0, 1],
+          concentration: C_GLOBULAR,
+          lum1e6LsunR: lum,
+          logAgeYr: 10.06,
+          logZSolar: logZ,
+        });
 
         if (ctx.anchors.length < 1600 && entrance > 0.35) {
           ctx.anchors.push({
@@ -91,31 +103,9 @@ export function emitGlobulars(input: {
             logAge: 10.06,
             logZ,
             kind: 0,
+            macroRootSlot: slot,
           });
         }
-
-        writer.volumeCell({
-          x: wx,
-          y: wy,
-          z: wz,
-          sx: sz,
-          sy: sz,
-          sz,
-          qx: 0,
-          qy: 0,
-          qz: 0,
-          qw: 1,
-          lum1e6Lsun: lum,
-          u0: 10.06,
-          u1: logZ,
-          tauV0: 0,
-          microDetail: C_GLOBULAR,
-          dustOrNeb: 0,
-          clsId: 0,
-          component: SplatComponent.HALO,
-          archetype: VolumeKind.CLUSTER,
-          seedId: 70000 + i,
-        });
       }
     }
   }

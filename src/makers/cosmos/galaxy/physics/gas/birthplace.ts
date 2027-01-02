@@ -27,7 +27,7 @@ export interface SceneDust extends DustFieldParams { turn: ShearFn; plane(x: num
 export function sceneDust(ctx: GalaxyStructureContext): SceneDust {
   const f = vtDustField(ctx, ctx.params, true, ctx.gas ? layerRows(ctx.gas) : undefined);
   return { topPeriod: f[0]!, ratio: f[1]!, shear: f[2]!, vertical: f[3]!, strength: f[4]!, core: f[5]!, regime: 1, drive: [f[6]!, f[7]!],
-    phase: [f[8]!, f[9]!, f[10]!], flat: f[11] === 1, turn: sceneShear(ctx)!, plane: (x, y) => evalYoungMidplaneZ(ctx, Math.hypot(x, y), Math.atan2(y, x), x, y) };
+    phase: [f[8]!, f[9]!, f[10]!], hand: ctx.hand, flat: f[11] === 1, lanes: f[31]! > 0, turn: sceneShear(ctx)!, plane: (x, y) => evalYoungMidplaneZ(ctx, Math.hypot(x, y), Math.atan2(y, x), x, y) };
 }
 
 function layerRows(gas: AnalyticDiscGas) {
@@ -52,7 +52,7 @@ export function clump(dust: SceneDust, seed: number, id: number, from: V3, pc: n
       const u = (a: number) => random(seed, id, lane + a), g = Math.sqrt(-2 * Math.log(Math.max(1e-9, u(0)))) * scatter * pc;
       const t = 2 * Math.PI * u(1);
       const h = Math.sqrt(-2 * Math.log(Math.max(1e-9, u(2)))) * Math.cos(2 * Math.PI * u(3)) * height * pc;
-      const c: V3 = [o[0] + g * Math.cos(t), o[1] + g * Math.sin(t), o[2] + h];
+      const c: V3 = [o[0] + g * Math.cos(t), o[1] + (dust.hand ?? 1) * g * Math.sin(t), o[2] + h];
       const w = density(c, width * pc) ** 1.5;
       sum += w;
       if (u(4) * sum < w) p = c;

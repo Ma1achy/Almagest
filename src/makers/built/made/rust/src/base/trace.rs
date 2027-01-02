@@ -114,6 +114,7 @@ impl Scene {
         self.lamps.push(Lamp { p, r, flow, kelvin, dir: dir.norm(), cone: half.cos() })
     }
     pub fn ready(&mut self) {
+        self.meshes.iter_mut().for_each(Blas::trace_ready);
         let bx: Vec<([f32; 3], [f32; 3])> = self
             .inst
             .iter()
@@ -163,6 +164,9 @@ impl Scene {
                 let stop = m.tree.walk(lo2, l2, &mut lf, 1.0, |a, n, lf| {
                     for k in a..a + n {
                         let t = &m.t[k as usize];
+                        if !t.shows(0.0) {
+                            continue;
+                        }
                         let e1 = [t.p[1][0] - t.p[0][0], t.p[1][1] - t.p[0][1], t.p[1][2] - t.p[0][2]];
                         let e2 = [t.p[2][0] - t.p[0][0], t.p[2][1] - t.p[0][1], t.p[2][2] - t.p[0][2]];
                         let px = [l2[1] * e2[2] - l2[2] * e2[1], l2[2] * e2[0] - l2[0] * e2[2], l2[0] * e2[1] - l2[1] * e2[0]];

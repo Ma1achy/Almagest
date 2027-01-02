@@ -1,3 +1,4 @@
+import * as det from '../../../../core/math/det';
 import { interp } from '../../../../core/math/table';
 import { clamp, PI, TAU } from '../../../../core/math/vec';
 import { gasConstantJMolK } from '../../../../core/physics/constants';
@@ -58,6 +59,8 @@ export function seededCirculation(
     bandDyes: jetLats.map(lat => interp(lat, designLats, design.bands.map(row => row[2]))),
     bandRoughs: jetLats.map(lat => interp(lat, designLats, design.bands.map(row => row[3]))),
     jetLats, jetWinds, reliefKm: (design.relief || 12) * windScale * windScale,
+    // source: ESTIMATE, the spread of measured envelope metals about a mass class, a factor of a few
+    metals: design.metals * det.exp(1.2 * (draw(planet.seed, 'giant.metals') - 0.5)),
     ...planet.still && design.far?.day && { day: design.far.day, night: design.far.night, shiftDeg: design.far.shift },
     deformationRadiusM, waves: [], vortices, stormsPerDay: stormCount / stormLifeDays, stormLifeDays, stormRadiiM,
     stormLats: jetLats, stormWeights: jetWinds.map(wind => Math.abs(wind) / jetMS),

@@ -1,6 +1,19 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { loadWasm } from '../../../helpers/wasm';
+
+it('groups the cloud ground sources under their module paths', () => {
+  const clouds = new URL('../../../../../src/kinds/land/weather/rust/src/clouds/', import.meta.url);
+  const modules = readFileSync(new URL('mod.rs', clouds), 'utf8');
+  const files = readdirSync(clouds, { withFileTypes: true }).filter(entry => entry.isFile() && entry.name.endsWith('.rs'));
+  expect(files.length).toBeLessThanOrEqual(12);
+  for (const [module, exported] of [['land', 'Land'], ['page', 'Page']]) {
+    expect(modules).toContain(`#[path = "ground/${module}.rs"]
+mod ${module};`);
+    expect(readFileSync(new URL(`ground/${module}.rs`, clouds), 'utf8')).toContain(`pub struct ${exported}`);
+    expect(modules).toContain(`pub use ${module}::${exported};`);
+  }
+});
 
 const read = (n: string) => readFileSync(new URL(`../../../../${n}`, import.meta.url)), N = 1152;
 interface Core { memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number; whole_plans(w: number, s: number): void; whole_page(w: number, s: number, layer: number, ring: number, from: number, to: number): void }

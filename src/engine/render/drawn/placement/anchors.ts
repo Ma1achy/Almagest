@@ -1,7 +1,11 @@
-import type { generateProceduralSplats } from '../../../../makers/cosmos/galaxy/presets/procedural/index';
 import { youngGroups } from '../../../../makers/cosmos/galaxy/physics/stars/young';
-import { evalSpiralKinematics, evalSpiralPotentialResponse, evalYoungMidplaneZ, barTipRadius, spiralArmAngleAtR } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
-import { Word, metaArchetype, metaComponent, type ProceduralGalaxyParams } from '../../../../makers/cosmos/galaxy/types';
+import { evalSpiralKinematics, evalYoungMidplaneZ, barTipRadius, spiralArmAngleAtR, type GalaxyStructureContext } from '../../../../makers/cosmos/galaxy/subsystems/galaxy-field';
+import type { ProceduralGalaxyParams } from '../../../../makers/cosmos/galaxy/types';
+import { newMapSample } from '../../../../makers/cosmos/galaxy/scene/deformation';
+import {
+  galaxyPlaceSource, mapStellarPlace, sampleGalaxyPlace, stellarComponentModel, subjectStarPlaces,
+  type DrawnGalaxyInput,
+} from '../../../../makers/cosmos/galaxy/scene/stellar/places';
 import { name, noise1, unit } from './chance';
 import { evenOrder, faces, reachOf } from './order';
 import { pencilPaths } from '../marks/paths';
@@ -23,61 +27,76 @@ export interface Anchors {
   part: Uint8Array;
   stands?: Uint8Array }
 export type Points = Omit<Anchors, 'n' | 'rank'> & { n: number };
-export function points(p: ProceduralGalaxyParams, g: ReturnType<typeof generateProceduralSplats>, n: number, seed: number): Points {
-  const s = g.splats, w = new Uint32Array(s.buffer), ctx = g.structureCtx, L = new Float64Array(g.count), alone = !ctx.placedPopulations, young = alone ? youngGroups(ctx) : undefined;
-  let sum = 0;
-  for (let i = 0; i < g.count; i++) {
-    const o = i * 16, m = w[o + Word.meta]!, a = s[o + Word.log_amp]!, c = metaComponent(m);
-    if (c === 7 || c === 10) continue;
-    L[i] = (a > 20 ? a : Math.log1p(Math.exp(a))) * (metaArchetype(m) === 2 ? 3 : 1);
-    sum += L[i]!;
+export function points(p: ProceduralGalaxyParams, g: DrawnGalaxyInput, n: number, seed: number): Points {
+  const source = galaxyPlaceSource(g), ctx = source.ctx, alone = !ctx.placedPopulations;
+  const out = { n: 0, x: [] as number[], y: [] as number[], z: [] as number[], big: [] as number[], heat: [] as number[], id: [] as number[], part: [] as number[] };
+  if (starScene(ctx)) {
+    const places = subjectStarPlaces(p), big = Math.ceil(n * 1.9);
+    for (let q = 0; q < big; q++) {
+      const id = name(p.seed >>> 0, 10, q, seed);
+      if (unit(id, 15) > .53) continue;
+      const at = places[q % places.length]!;
+      out.part.push(4);
+      out.x.push(at[0] + .001 * gauss(id, 1));
+      out.y.push(at[1] + .001 * gauss(id, 3));
+      out.z.push(at[2] + .001 * gauss(id, 5));
+      out.id.push(id);
+      out.big.push(0);
+      out.heat.push(Math.min(10, Math.max(0, Math.round(5 + 3 * (unit(id, 9) - .5)))));
+    }
+    return {
+      n: out.x.length,
+      x: Float32Array.from(out.x), y: Float32Array.from(out.y), z: Float32Array.from(out.z),
+      big: Float32Array.from(out.big), heat: Uint8Array.from(out.heat), id: Uint32Array.from(out.id), part: Uint8Array.from(out.part),
+    };
   }
-  const nY = young ? Math.round(n * Math.min(.45, .45 * (p.knots ?? .5) / .4)) : 0,
-    nO = n - nY,
-    big = Math.ceil(nO * 1.9),
-    out = { n: 0, x: [] as number[], y: [] as number[], z: [] as number[], big: [] as number[], heat: [] as number[], id: [] as number[], part: [] as number[] };
-  let i = 0, run = 0, k = 0, kept = 0; const arm = Math.min(1.6, 1.1 + 1.2 * (p.armStrength ?? .5));
-  for (let q = 0; q < big; q++) { const want = (q + .5) / big * sum; while (i < g.count - 1 && run + L[i]! < want) { run += L[i]!; i++; k = 0; }
-    const o = i * 16,
-      id = name(w[o + Word.seed_id]!, i, k++, seed),
-      m = w[o + Word.meta]!,
-      comp = metaComponent(m),
-      arch = metaArchetype(m),
-      a = [gauss(id, 1) * s[o + 4]!, gauss(id, 3) * s[o + 5]!, gauss(id, 5) * s[o + 6]!],
-      [x, y, z, t] = [s[o + 8]!, s[o + 9]!, s[o + 10]!, s[o + 11]!];
-    const c = [2 * (y * a[2]! - z * a[1]!), 2 * (z * a[0]! - x * a[2]!), 2 * (x * a[1]! - y * a[0]!)];
-    const X = s[o]! + a[0]! + t * c[0]! + y * c[2]! - z * c[1]!,
-      Y = s[o + 1]! + a[1]! + t * c[1]! + z * c[0]! - x * c[2]!,
-      Z = s[o + 2]! + a[2]! + t * c[2]! + x * c[1]! - y * c[0]!,
-      r = Math.hypot(X, Y);
-    if (alone && comp === 4 && arch === 6) {
-      const pull = (.28 + arm * evalSpiralPotentialResponse(ctx, r, Math.atan2(Y, X))) / (.28 + arm) * 1.5;
-      if (unit(id, 15) > pull) continue;
-    } else if (unit(id, 15) > .53) continue;
-    kept++;
-    out.part.push(arch === 3 || arch === 2 ? 5 : Math.min(comp, 4));
-    out.x.push(X);
-    out.y.push(Y);
-    out.z.push(Z);
+  const young = alone ? (ctx.young && ctx.youngStars ? { rows: ctx.young, stars: ctx.youngStars } : youngGroups(ctx)) : undefined;
+  const models = source.parts.map(part => ({ ...part, model: stellarComponentModel(part.ctx) }));
+  const totalWeight = models.reduce((s, m) => s + m.weight, 0);
+  const nY = young ? Math.round(n * Math.min(.45, .45 * (p.knots ?? .5) / .4)) : 0, nO = n - nY, big = Math.ceil(nO * 1.9);
+  const smp = newMapSample();
+  let gi = 0, run = 0;
+  for (let q = 0; q < big; q++) {
+    const want = (q + .5) / big * totalWeight;
+    while (gi < models.length - 1 && run + models[gi]!.weight < want) { run += models[gi]!.weight; gi++; }
+    const entry = models[gi]!;
+    const id = name(p.seed >>> 0, gi, q, seed);
+    const keep = unit(id, 15);
+    const raw = sampleGalaxyPlace(
+      entry.model, unit(id, 1), unit(id, 2), unit(id, 3), unit(id, 4), keep,
+      gauss(id, 5), gauss(id, 7), gauss(id, 9), q, alone,
+    );
+    if (!raw) continue;
+    if ((raw.part !== 4 || !alone) && keep > .53) continue;
+    const placed = mapStellarPlace(entry.map, raw, smp), r = Math.hypot(placed.x, placed.y);
+    out.part.push(placed.part);
+    out.x.push(placed.x);
+    out.y.push(placed.y);
+    out.z.push(placed.z);
     out.id.push(id);
-    out.big.push(arch === 3 ? 1 : arch === 2 ? 2 : 0);
-    out.heat.push(arch === 2 ? 11 + Math.floor(3 * unit(id, 9)) : arch === 3 ? 8 + Math.floor(3 * unit(id, 9)) : Math.min(
+    out.big.push(placed.big);
+    out.heat.push(placed.big === 2 ? 11 + Math.floor(3 * unit(id, 11)) : placed.big === 1 ? 8 + Math.floor(3 * unit(id, 11)) : Math.min(
       10,
-      Math.max(0, Math.round((comp < 3 ? 2 : 3.2 + 1.5 * Math.min(r, 2.5)) + 3 * (unit(id, 9) - .5)))
-    )); }
-  if (young && nY) { const R = young.rows, m = R.length / 5; let i = 0, run = 0, k = 0; const l = (i: number) => .5 * (R[5 * i + 3]! + R[5 * i + 4]!);
-    for (let q = 0; q < nY; q++) { const want = (q + .5) / nY;
-    while (i < m - 1 && run + l(i) < want) { run += l(i);
-    i++;
-    k = 0; }
-    const id = name(i, 5, k++, seed), knot = R[5 * i + 3]! > 0;
+      Math.max(0, Math.round((placed.part < 3 ? 2 : 3.2 + 1.5 * Math.min(r, 2.5)) + 3 * (unit(id, 11) - .5)))
+    ));
+  }
+  if (young && nY) {
+    const R = young.rows, m = R.length / 5;
+    let i = 0, runY = 0, k = 0;
+    const l = (idx: number) => .5 * (R[5 * idx + 3]! + R[5 * idx + 4]!);
+    for (let q = 0; q < nY; q++) {
+      const want = (q + .5) / nY;
+      while (i < m - 1 && runY + l(i) < want) { runY += l(i); i++; k = 0; }
+      const id = name(i, 5, k++, seed), knot = R[5 * i + 3]! > 0;
       out.part.push(5);
       out.x.push(R[5 * i]! + R[5 * i + 2]! * gauss(id, 1));
       out.y.push(R[5 * i + 1]! + R[5 * i + 2]! * gauss(id, 3));
       out.z.push(young.stars[2 * i + 1]!);
       out.id.push(id);
       out.big.push(knot ? 1 : 0);
-      out.heat.push(knot && unit(id, 8) < .3 ? 11 + Math.floor(3 * unit(id, 9)) : 7 + Math.floor(4 * unit(id, 9))); } }
+      out.heat.push(knot && unit(id, 8) < .3 ? 11 + Math.floor(3 * unit(id, 9)) : 7 + Math.floor(4 * unit(id, 9)));
+    }
+  }
   const N = out.x.length;
   return {
     n: N,
@@ -104,7 +123,7 @@ export interface DrawnScene {
   oil?: import('../marks/coats').OilRecords;
   pencil?: import('../marks/paths').PencilPaths }
 
-export function strands(ctx: ReturnType<typeof generateProceduralSplats>['structureCtx']): Strand[] {
+export function strands(ctx: GalaxyStructureContext): Strand[] {
   const p = ctx.params, out: Strand[] = [], arms = ctx.placedPopulations || p.armStrength < .05 || p.flocc > .75 || p.irregularMode ? 0 : Math.min(p.arms, ctx.arms.length), M = 72;
   for (let k = 0; k < arms; k++) { const r0 = p.bar > .3 ? barTipRadius(ctx) : .22, r1 = Math.min(ctx.arms[k]!.rMax, 2.7); if (r1 <= r0) continue;
     const joined = (at: Float32Array, first: boolean) => {
@@ -170,7 +189,7 @@ export function strands(ctx: ReturnType<typeof generateProceduralSplats>['struct
   return out;
 }
 
-export function sides(ctx: ReturnType<typeof generateProceduralSplats>['structureCtx'], lines: Strand[]): Strand[] {
+export function sides(ctx: GalaxyStructureContext, lines: Strand[]): Strand[] {
   const out: Strand[] = [], M = 24; if (ctx.placedPopulations) return out;
   for (let k = 0; k < 130; k++) {
     const id = name(1300, k), r = .12 + 2.1 * unit(id, 1) ** 1.35, a0 = 6.283185 * unit(id, 2), wide = .45 + .7 * unit(id, 3), at = new Float32Array(3 * M);
@@ -186,7 +205,7 @@ export function sides(ctx: ReturnType<typeof generateProceduralSplats>['structur
 }
 
 const FIELD = { marks: 9500, long: .93, step: .25, end: 4.5 } as const;
-export function starField(ctx: ReturnType<typeof generateProceduralSplats>['structureCtx'], P: Pick<Points, 'n' | 'x' | 'y' | 'part' | 'id'>): Uint8Array | undefined {
+export function starField(ctx: GalaxyStructureContext, P: Pick<Points, 'n' | 'x' | 'y' | 'part' | 'id'>): Uint8Array | undefined {
   const p = ctx.params;
   if (ctx.placedPopulations || p.irregularMode || p.bulge >= .95 || starScene(ctx)) return;
   const { marks, long, step, end } = FIELD,
@@ -203,13 +222,13 @@ export function starField(ctx: ReturnType<typeof generateProceduralSplats>['stru
   return out;
 }
 
-export function drawnScene(g: ReturnType<typeof generateProceduralSplats>, n: number, small: number, starDrawings: number, sheets?: FirstSheets): DrawnScene {
-  const p = g.structureCtx.params, P = points(p, g, n, p.seed);
+export function drawnScene(g: DrawnGalaxyInput, n: number, small: number, starDrawings: number, sheets?: FirstSheets): DrawnScene {
+  const source = galaxyPlaceSource(g), ctx = source.ctx, p = ctx.params;
+  const P = points(p, { structureCtx: ctx, galaxies: source.parts }, n, p.seed);
   let far = 1;
   for (let i = 0; i < P.n; i += 7) far = Math.max(far, Math.min(24, Math.hypot(P.x[i]!, P.y[i]!)));
-  const rank = evenOrder(P.x, P.y, reachOf(P.x, P.y, far, 400), p.seed), anchors: Anchors = { ...P, rank, stands: starField(g.structureCtx, P) };
-  const ctx = g.structureCtx,
-    first = sheets && (ctx.placedPopulations ? sceneLines(p, g.galaxies?.map(x => x.ctx) ?? [], sheets, isAccepted(p)) : firstScene(ctx, sheets)),
+  const rank = evenOrder(P.x, P.y, reachOf(P.x, P.y, far, 400), p.seed), anchors: Anchors = { ...P, rank, stands: starField(ctx, P) };
+  const first = sheets && (ctx.placedPopulations ? sceneLines(p, source.parts.map(x => x.ctx), sheets, isAccepted(p)) : firstScene(ctx, sheets)),
     back = first && Uint8Array.from({ length: P.n }, (_, i) => Number(starScene(ctx) || Math.abs(P.z[i]!) < .12 && standsBack(first.gaps, P.x[i]!, P.y[i]!, P.id[i]!)));
   if (first) { const more = crossings(ctx, sheets!); for (const q of more.stamps) first.placed.stamps.push(q); first.placed.pens.push(...more.pens); }
   const lines = (starScene(ctx) ? [] : strands(ctx)).sort((a, b) => Number(a.mass ?? false) - Number(b.mass ?? false));
@@ -228,5 +247,5 @@ export function drawnScene(g: ReturnType<typeof generateProceduralSplats>, n: nu
     star: faces(P.x, P.y, rank, .9, starDrawings, 10),
     strands: lines,
     ...(first && { first, back, laid }),
-    pencil: pencilPaths(g.structureCtx) };
+    pencil: pencilPaths(ctx) };
 }

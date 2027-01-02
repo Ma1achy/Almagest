@@ -6,20 +6,18 @@ import {
   TAU,
   asin,
   clamp,
-  iceAlbedo,
-  mix,
+  exp,
   qsatKgM3,
-  sat,
-  shareBelow,
   sin,
   smooth,
-  snowAlbedo,
-} from '../math';
+} from '../../../../universe/systems/air/climate/math';
 import { ClimateGrid, gridOf } from '../grid';
 import { Tower, towerOf } from '../tower';
-import { hasSeasonalOrbit, type ClimateRecord } from '../record';
-import { greyDepth, lostSlope, lostWm2 } from '../heat-laws';
-import { sunHeightAt, type ClimateSky } from '../sky';
+import { hasSeasonalOrbit, type ClimateRecord } from '../../../../universe/systems/air/climate/record';
+import { greyDepth, lostSlope, lostWm2 } from '../../../../universe/systems/air/climate/heat-laws';
+import { oceanColumnReflectance } from './ocean';
+import { sunHeightAt, type ClimateSky } from '../../../../universe/systems/air/climate/sky';
+import { initialWetCloudShare } from '../../../../core/physics/light/gas/planet-albedo';
 
 export const MONTHS = 12;
 
@@ -121,11 +119,16 @@ export function sunsOfMonth(sky: ClimateSky, month: number): MonthSun[] {
 }
 
 // source: a companion's own round takes no whole number of years, so it is met at every longitude alike
-function companionPlaces(sky: ClimateSky): MonthSun[] {
-  return Array.from({ length: COMPANION_PLACES }, (_, k) => ({
+const companions = new WeakMap<ClimateSky, readonly MonthSun[]>();
+function companionPlaces(sky: ClimateSky): readonly MonthSun[] {
+  const had = companions.get(sky);
+  if (had) return had;
+  const places = Array.from({ length: COMPANION_PLACES }, (_, k) => ({
     sinDeclination: sin(sky.tiltRad) * sin(TAU * (k + 0.5) / COMPANION_PLACES),
     nearness: 1,
   }));
+  companions.set(sky, places);
+  return places;
 }
 
 // source: mean starlight on level ground over a day, W/m^2, and mean sunlit cosine (Milankovitch; Berger 1978)
@@ -170,6 +173,7 @@ export function vapourFullKgM2(r: ClimateRecord, kelvin: number): number {
 export interface SolverState {
   record: ClimateRecord;
   greenhouse: number;
+  oceanColumnReflectance: number;
   grid: ClimateGrid;
   tower: Tower;
   h: Float32Array;
@@ -213,6 +217,8 @@ export interface SolverState {
   olrVal: number;
   olrSlope: number;
   sDif: Float32Array;
+  overStep: Float64Array;
+  overHeight: Float64Array;
   sAdv: Float32Array;
   sOut: Float32Array;
   sFull: Float32Array;
@@ -248,10 +254,17 @@ export function makeState(
     if (fill !== 0) a.fill(fill);
     return a;
   });
-  const initCloud = record.hasWater ? 0.42 : clamp(0.02 + 0.06 * Math.min(record.pressurePa / EARTH_PRESSURE_PA, 2), 0, 0.14);
+  const initCloud = record.hasWater ? initialWetCloudShare : clamp(0.02 + 0.06 * Math.min(record.pressurePa / EARTH_PRESSURE_PA, 2), 0, 0.14);
+  const overStep = new Float64Array(4 * c), overHeight = new Float64Array(4 * c);
+  for (let i = 0; i < c; i++) for (let q = 4 * i; q < 4 * i + 4; q++) {
+    const here = h[i]!, there = h[grid.nb[q]!]!;
+    overStep[q] = exp(-Math.abs(here - there) / 900);
+    overHeight[q] = exp(-Math.max(here, there) / 2500);
+  }
   return {
     record,
     greenhouse,
+    oceanColumnReflectance: record.hasWater ? oceanColumnReflectance(record.sky) : 0,
     grid,
     tower,
     h,
@@ -295,6 +308,8 @@ export function makeState(
     olrVal: 0,
     olrSlope: 0,
     sDif: new Float32Array(4 * c),
+    overStep,
+    overHeight,
     sAdv: new Float32Array(4 * c),
     sOut: new Float32Array(c),
     sFull: new Float32Array(c),
@@ -324,30 +339,4 @@ export function updateWarmMax(st: SolverState): void {
       if (tm[i]! > wm[i]!) wm[i] = tm[i]!;
     }
   }
-}
-
-export function cellAlbedo(st: SolverState, i: number, m: number, mu: number, red: number): number {
-  const r = st.record;
-  const cl = st.cloud[m]![i]!;
-  const t = st.t[m]![i]!;
-  const low = 1 - Math.min(mu, 1);
-  const seaAlb = 0.05 + 0.10 * low * low;
-  const iceAlb = iceAlbedo(red);
-  const ns = snowAlbedo(red);
-
-  const soilVal = st.soil[m]![i]!;
-  const wood = r.life && r.hasWater ? smooth(0.25, 0.8, soilVal) * smooth(268, 280, st.warmMax[i]!) : 0;
-  const bare = r.hasWater ? mix(0.33, 0.15, smooth(0.05, 0.6, soilVal)) : 0.25;
-  const sn = st.snow[m]![i]!;
-  const cover = sn / (sn + 12);
-  let land = mix(bare, mix(ns, 0.30, wood), cover);
-  if (st.ice[i]! > 20) land = Math.min(ns, 0.72);
-  const frozen = r.hasWater ? shareBelow(t - 270.6, 2.2) : 0;
-  const water = mix(seaAlb, iceAlb + 0.10 * (ns - iceAlb), frozen);
-  const g = mix(land, water, st.sea[i]!);
-
-  const gas = clamp(mix(0.095, 0.03, sat(red)) * (r.pressurePa / EARTH_PRESSURE_PA), 0, 0.65);
-  const clear = gas + (1 - gas) * (1 - gas) * 0.92 * g;
-  const white = 0.232 + 0.22 * low;
-  return (1 - cl) * clear + cl * (white + (1 - white) * (1 - white) * 0.95 * g);
 }

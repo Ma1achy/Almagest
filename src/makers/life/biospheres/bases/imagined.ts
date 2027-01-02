@@ -15,73 +15,70 @@ import {
   rainFromWet,
 } from './common';
 
-export function imaginedBases(worldSeed: number, gravityMS2: number, pressurePa: number, starTempK: number): SpeciesRecord[] {
-  const out: SpeciesRecord[] = [];
+export function imaginedBases(worldSeed: number, gravityMS2: number, pressurePa: number, starTempK: number, landName: LandName): SpeciesRecord[] {
   const leaf = leafFor(starTempK);
   const gEarth = Math.max(0.15, gravityMS2 / 9.81);
   const airBar = Math.max(0.05, pressurePa / 101325);
 
-  for (const landName of Object.keys(NEEDS) as LandName[]) {
-    const n: AlienNeeds = NEEDS[landName];
-    const isFungi = landName === 'fungus';
-    const isShore = Boolean(n.shore);
-    const seed = byName(worldSeed, 'species', `alien:wild:${landName}`);
-    const heightM = Math.max(0.4, (isFungi ? 14 : 9) * Math.pow(1 / gEarth, 0.45) * (0.7 + 0.6 * draw(seed, 'alien.h')));
-    const coatRgb: [number, number, number] = [
-      n.soil[0] * 0.6 + 0.1 * leaf[0],
-      n.soil[1] * 0.6 + 0.18 * leaf[1],
-      n.soil[2] * 0.6 + 0.08 * leaf[2],
-    ];
-    out.push({
-      id: `base:imagined:wild:${landName}`,
-      seed,
-      name: `${landName} ${isFungi ? 'tower-fungus' : 'crown'}`,
-      origin: 'imagined',
-      baseDesign: { source: 'alien-wild', originalName: landName, diverged: false },
-      role: isFungi ? 'decomposer' : 'producer',
-      trophicLevel: isFungi ? 1.5 : 1,
-      media: isShore ? AT_HOME.shore : AT_HOME.land,
-      gut: GUTS[isFungi ? 'decomposer' : 'producer'],
-      cladeId: `clade:imagined:${landName}`,
-      parentId: 'clade:luca',
-      divergedGyr: 2.8,
-      extinctGyr: null,
-      minEra: 'forest',
-      regionHome: 0,
-      dispersal: { seaCross: isShore ? 0.65 : 0.12, mountainCross: 0.25, rangeKm: 1600 },
-      needs: {
-        warmthC: tolerance(n.T[0], n.T[1], n.T[2], n.T[3], 'C'),
-        coldestMonthC: tolerance(n.T[0] - 25, n.T[1] - 12, n.T[2] + 8, n.T[3] + 15, 'C'),
-        warmestMonthC: tolerance(n.T[0], n.T[1] + 2, n.T[2] + 16, n.T[3] + 28, 'C'),
-        rainMmYr: rainFromWet(0.5 * (n.T[1] + n.T[2]), 0.5 * (n.wet[1] + n.wet[2]), Math.max(0.12, 0.5 * (n.wet[2] - n.wet[1]))),
-        lightShare: tolerance(0, 0.04, 1.0, 1.5, 'share'),
-        soilShare: tolerance(0.01, 0.1, 1, 1, 'share'),
-        saltPpt: landName === 'salina' ? tolerance(10, 28, 60, 120, 'g/kg') : isShore ? SALT_TOLERANT : FRESH_SALT,
-        depthM: n.shore ? tolerance(n.shore[0] - 1, n.shore[1], n.shore[2], n.shore[3], 'm') : LAND_DEPTH,
-        gravityMS2: tolerance(n.pull[0] * 9.81, n.pull[1] * 9.81, n.pull[2] * 9.81, n.pull[3] * 9.81, 'm/s2'),
-        pressurePa: tolerance(n.air[0] * 101325, n.air[1] * 101325, n.air[2] * 101325, n.air[3] * 101325, 'Pa'),
-        oxygenShare: LOW_OXYGEN,
-      },
-      body: makeBodyFromParams({
-        massKg: Math.max(2, 120 * heightM ** 1.7),
-        heightM,
-        lengthM: heightM,
-        canopyRadiusM: Math.max(0.5, heightM * 0.42),
-        speedMS: 0,
-        groupSize: 1,
-        lai: isFungi ? 0.5 : 4.2,
-        generationYr: 12,
-        ectotherm: true,
-      }),
-      coat: makeCoat(`${landName} skin`, isFungi ? 'fungal-hide' : 'leaf-wall', 4, coatRgb, [landName, 'imagined']),
-      parts: [{ name: 'frame', kind: isFungi ? 'stipe' : 'wall-stem', quantities: { heightM: quantity(heightM, 'm', 0.2, 100) }, tags: [landName] }],
-      ways: { locomotion: 'sessile', diet: isFungi ? 'dead wood' : 'starlight', activity: 'day', social: 'group', shelter: 'root network', seasonal: 'evergreen' },
-      causes: [n.why],
-    });
-  }
+  const n: AlienNeeds = NEEDS[landName];
+  const isFungi = landName === 'fungus';
+  const isShore = Boolean(n.shore);
+  const seed = byName(worldSeed, 'species', `alien:wild:${landName}`);
+  const heightM = Math.max(0.4, (isFungi ? 14 : 9) * Math.pow(1 / gEarth, 0.45) * (0.7 + 0.6 * draw(seed, 'alien.h')));
+  const coatRgb: [number, number, number] = [
+    n.soil[0] * 0.6 + 0.1 * leaf[0],
+    n.soil[1] * 0.6 + 0.18 * leaf[1],
+    n.soil[2] * 0.6 + 0.08 * leaf[2],
+  ];
+  const out: SpeciesRecord[] = [{
+    id: `base:imagined:wild:${landName}`,
+    seed,
+    name: `${landName} ${isFungi ? 'tower-fungus' : 'crown'}`,
+    origin: 'imagined',
+    baseDesign: { source: 'alien-wild', originalName: landName, diverged: false },
+    role: isFungi ? 'decomposer' : 'producer',
+    trophicLevel: isFungi ? 1.5 : 1,
+    media: isShore ? AT_HOME.shore : AT_HOME.land,
+    gut: GUTS[isFungi ? 'decomposer' : 'producer'],
+    cladeId: `clade:imagined:${landName}`,
+    parentId: 'clade:luca',
+    divergedGyr: 2.8,
+    extinctGyr: null,
+    minEra: 'forest',
+    regionHome: 0,
+    dispersal: { seaCross: isShore ? 0.65 : 0.12, mountainCross: 0.25, rangeKm: 1600 },
+    needs: {
+      warmthC: tolerance(n.T[0], n.T[1], n.T[2], n.T[3], 'C'),
+      coldestMonthC: tolerance(n.T[0] - 25, n.T[1] - 12, n.T[2] + 8, n.T[3] + 15, 'C'),
+      warmestMonthC: tolerance(n.T[0], n.T[1] + 2, n.T[2] + 16, n.T[3] + 28, 'C'),
+      rainMmYr: rainFromWet(0.5 * (n.T[1] + n.T[2]), 0.5 * (n.wet[1] + n.wet[2]), Math.max(0.12, 0.5 * (n.wet[2] - n.wet[1]))),
+      lightShare: tolerance(0, 0.04, 1.0, 1.5, 'share'),
+      soilShare: tolerance(0.01, 0.1, 1, 1, 'share'),
+      saltPpt: landName === 'salina' ? tolerance(10, 28, 60, 120, 'g/kg') : isShore ? SALT_TOLERANT : FRESH_SALT,
+      depthM: n.shore ? tolerance(n.shore[0] - 1, n.shore[1], n.shore[2], n.shore[3], 'm') : LAND_DEPTH,
+      gravityMS2: tolerance(n.pull[0] * 9.81, n.pull[1] * 9.81, n.pull[2] * 9.81, n.pull[3] * 9.81, 'm/s2'),
+      pressurePa: tolerance(n.air[0] * 101325, n.air[1] * 101325, n.air[2] * 101325, n.air[3] * 101325, 'Pa'),
+      oxygenShare: LOW_OXYGEN,
+    },
+    body: makeBodyFromParams({
+      massKg: Math.max(2, 120 * heightM ** 1.7),
+      heightM,
+      lengthM: heightM,
+      canopyRadiusM: Math.max(0.5, heightM * 0.42),
+      speedMS: 0,
+      groupSize: 1,
+      lai: isFungi ? 0.5 : 4.2,
+      generationYr: 12,
+      ectotherm: true,
+    }),
+    coat: makeCoat(`${landName} skin`, isFungi ? 'fungal-hide' : 'leaf-wall', 4, coatRgb, [landName, 'imagined']),
+    parts: [{ name: 'frame', kind: isFungi ? 'stipe' : 'wall-stem', quantities: { heightM: quantity(heightM, 'm', 0.2, 100) }, tags: [landName] }],
+    ways: { locomotion: 'sessile', diet: isFungi ? 'dead wood' : 'starlight', activity: 'day', social: 'group', shelter: 'root network', seasonal: 'evergreen' },
+    causes: [n.why],
+  }];
 
   for (const idea of IDEAS) {
-    if (!idea.kept) continue;
+    if (!idea.kept || idea.world !== landName) continue;
     const isHunter = idea.role.includes('hunter');
     const isAir = idea.role.includes('flier');
     const worldNeed = NEEDS[idea.world];

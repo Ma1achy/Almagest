@@ -1,3 +1,4 @@
+import type { SeaClimate } from '../../../universe/systems/air/climate/open-sea';
 import type { TidalOrbitInput } from '../../../core/physics/orbits/tides';
 import type { RadialGrid, ShapeSolution } from '../../../core/physics/dynamics/hydrostatic';
 import type { Kept } from '../magnetism/star/poles';
@@ -47,6 +48,17 @@ export type MatterKind =
   | 'nuclear-pasta'
   | 'neutron-superfluid'
   | 'vacuum-horizon';
+
+export type Mineral =
+  | 'ice-iii-v'
+  | 'ice-vi'
+  | 'ice-vii'
+  | 'ice-x'
+  | 'superionic-ice'
+  | 'ionic-water'
+  | 'silicon-carbide'
+  | 'diamond'
+  | 'graphite';
 
 export type PhaseState =
   | 'solid'
@@ -109,6 +121,7 @@ export interface InsideBodyInput {
   readonly surfaceWarmthK: number;
   readonly surfacePressurePa: number;
   readonly insolationWm2: number;
+  readonly belts?: Pick<SeaClimate, 'tiltRad' | 'locked' | 'starK' | 'gases'>;
   readonly ironShare: number;
   readonly waterShare: number;
   readonly gasShare: number;
@@ -128,6 +141,7 @@ export interface ShellZone {
   readonly outerRadiusM: number;
   readonly massShare: number;
   readonly matter: MatterKind;
+  readonly mineral?: Mineral;
   readonly phase: PhaseState;
   readonly convection: ConvectionState;
   readonly burning: NuclearReaction;
@@ -193,17 +207,13 @@ export type DepthQueryOptions = { readonly moment?: Moment } & (
   | { readonly datum: 'local-surface'; readonly direction: Readonly<Vector3> }
 );
 
-export interface DepthReading {
+interface DepthPlace {
   readonly depthM: number;
   readonly radiusFromCenterM: number;
   readonly zoneName: string;
   readonly matter: MatterKind;
-  readonly phase: PhaseState;
+  readonly mineral?: Mineral;
   readonly convection: ConvectionState;
-  readonly pressurePa: number;
-  readonly warmthK: number;
-  readonly densityKgM3: number;
-  readonly pullMs2: number;
   readonly flowMs: number;
   readonly sameAllRound: boolean;
   readonly elements: Inventory;
@@ -211,3 +221,24 @@ export interface DepthReading {
   readonly nuclearPowerWKg: number;
   readonly electricalConductivitySm: number;
 }
+
+export type DepthReading = DepthPlace & (
+  | {
+    readonly phase: PhaseState;
+    readonly pressurePa: number;
+    readonly warmthK: number;
+    readonly densityKgM3: number;
+    readonly pullMs2: number;
+    readonly spacetime?: never;
+  }
+  | {
+    readonly phase: 'vacuum' | null;
+    readonly pressurePa: 0 | null;
+    readonly warmthK: null;
+    readonly densityKgM3: 0 | null;
+    readonly pullMs2: null;
+    readonly spacetime:
+      | { readonly kind: 'schwarzschild-vacuum'; readonly massParameterKg: number; readonly curvaturePerM4: number }
+      | { readonly kind: 'schwarzschild-singularity'; readonly massParameterKg: number };
+  }
+);

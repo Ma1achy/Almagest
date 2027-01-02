@@ -2,8 +2,9 @@ import { addressRow, keyOf } from '../../universe/rows';
 import type { BareRequest, Inquiry } from '../../engine/render/frame/choice';
 import type { FlatScene } from '../../engine/render/debug-picture/scene';
 import { picturePoint, pixelOf, type Point } from './picture-point';
-import type { FlatRows } from '../../engine/render/debug-picture/rows.gpu';
+import type { FlatRows } from '../../engine/render/debug-picture/rows';
 import type { Choice, FrameReading } from '../../engine/render/level/world';
+import { pictureAddress } from './picture-address';
 import { lawsOf } from './laws';
 import type { BareSelection } from '../selection';
 
@@ -57,7 +58,7 @@ function hitsIn(out: FlatScene, reading: FrameReading, request: BareRequest, at:
     for (let i = 0; i < words.length; i += out.marks.stride) {
       const found = marked(floats, words, i);
       if (!found || found.offPx > reachPx) continue;
-      const row = i / out.marks.stride, entry = pixel && galaxy?.(row);
+      const row = i / out.marks.stride, entry = (pixel || found.offPx <= REACH_PX) && galaxy?.(row);
       hits.push({ row, ...pixel && { slot, words: Array.from(words.subarray(i, i + out.marks.stride)) },
         drawnAs: 'catalogue mark', ...found, level: reading.choices.find(c => c.address === address)?.level ?? level,
         address: entry ? keyOf(addressRow({ address: entry }, 0)) : address, thing: '' });
@@ -96,17 +97,18 @@ export async function picked(selection: BareSelection, request: BareRequest, rea
   const hit: Hit | undefined = wanted === undefined ? all.find(h => h.offPx <= REACH_PX) : all.find(h => nameOf(h).includes(wanted)) ??
     (chosen && { row: -1, drawnAs: 'mark', offPx: 0, depthM: chosen.distanceM, pixel: [-1, -1], level: chosen.level, address: chosen.address, thing: '' });
   if (!hit) return {
-    at, hit: null,
+    at, moment: request.time, hit: null,
     nearest: all[0] && { level: all[0].level, address: all[0].address, pixel: all[0].pixel, awayPx: Math.round(all[0].offPx) },
     levels: reading.chosen, names: reading.choices.slice(0, 20).map(c => `${c.level} ${c.address}`),
   };
   const choice = reading.choices.find(c => c.address === hit.address);
   const body = selection.scene?.spheres.find(s => hit.address.split('/').includes(s.id));
+  const place = pictureAddress(hit.address, selection.scenes, hit.thing || undefined);
   const record = hit.thing ? selection.about(hit.thing) : body;
   const near = all.filter(h => h.offPx <= REACH_PX).map(h => `${h.level} ${h.thing || h.address}`);
   return {
-    at,
-    hit: { level: hit.level, address: hit.address, thing: hit.thing || undefined, drawnAs: hit.drawnAs,
+    at, moment: request.time,
+    hit: { level: hit.level, address: hit.address, place, thing: hit.thing || undefined, drawnAs: hit.drawnAs,
       pixel: hit.pixel[0] < 0 ? undefined : hit.pixel, offPx: Math.round(hit.offPx * 10) / 10, depthM: hit.depthM },
     shown: choice && chosenOf(choice),
     record: brief(record),

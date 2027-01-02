@@ -1,3 +1,5 @@
+import { YEAR_S } from '../../../../universe/time/clock';
+import { showerCover } from '../../../../core/physics/matter/circulation';
 import {
   clamp01,
   clampValue,
@@ -30,6 +32,9 @@ const EARTH_RAIN_MMH = 2.7 / 24;
 // source: of rain that loses more than this on its way, only streaks are seen (virga)
 const ALL_LOST = 0.9;
 
+// source: 1000 mm per metre, 3600 seconds per hour, IAU Julian year from the universe clock.
+export const annualMeanMmH = (precipitationMYr: number) => precipitationMYr * 1000 / (YEAR_S / 3600);
+
 export function readProfile(heightsM: Float64Array, values: Float64Array, altitudeM: number): number {
   const n = heightsM.length;
   if (altitudeM <= heightsM[0]!) return values[0]!;
@@ -45,6 +50,9 @@ export function readProfile(heightsM: Float64Array, values: Float64Array, altitu
   return values[lo]! + (values[hi]! - values[lo]!) * t;
 }
 
+// source: surface visibility in the whole-weather precipitation model, per kilometre.
+export const rainExtinctionPerKm = (rateMmH: number) => 0.12 * rateMmH;
+
 export function finishSkyDiagnosis(
   world: WeatherWorld,
   col: ColumnProfileInput,
@@ -59,8 +67,7 @@ export function finishSkyDiagnosis(
   heaps: CloudHeaps,
   storm: StormCloud,
 ): SkyDiagnosis {
-  // source: moisture conservation over annual cycle; climate precipitationMYr * 1000 / 8766 = mean mm/h
-  const climateMeanMmH = (climate.precipitationMYr * 1000) / 8766;
+  const climateMeanMmH = annualMeanMmH(climate.precipitationMYr);
   let rawRateMmH = 0;
   let precipBaseM = lclM;
   let showeriness = 0.2;
@@ -68,7 +75,7 @@ export function finishSkyDiagnosis(
 
   if (storm.intensity > 0.15) {
     // source: convective storm shower cell areal fraction ~0.04 (whole-weather census.rs)
-    rawRateMmH = storm.rainRateMmH * 0.04;
+    rawRateMmH = storm.rainRateMmH * showerCover;
     precipBaseM = storm.baseM;
     showeriness = 1;
     initialKind = storm.hailIndex > 0.5 ? 'hail' : 'rain';
@@ -159,22 +166,27 @@ export function finishSkyDiagnosis(
           : upslopeFog >= fogPeak
             ? 'upslope'
             : 'radiation';
+    const depthM = seaFog === fogPeak ? 320 * depthScale : steamFog === fogPeak ? 35 : 25 + 0.75 * col.coldPoolDepthM;
     fog = {
-      depthM: fogCause === 'advection-sea' ? 320 * depthScale : fogCause === 'steam' ? 35 : 25 + 0.75 * col.coldPoolDepthM,
+      depthM,
       extinctionPerKm: lerpValue(30, 8, iceShare) * fogPeak,
       cause: fogCause,
+      // source: reduced gravity in planet-clouds-4 fog.rs, evaluated for this gas and surface.
+      flow: Math.max(nightFog, seaFog) === fogPeak ? {
+        reducedGravityMS2: world.gravityMS2 * Math.max(col.nightChillK, -col.seaAirDiffK) / col.surfaceTemperatureK,
+        seaDepthM: seaFog === fogPeak ? depthM : 0,
+      } : undefined,
       intensity: fogPeak,
       iceShare,
     };
   }
 
-  const earthLike = world.vapour.name === 'water' && world.meanTemperatureK > 275 && world.meanTemperatureK < 310;
-  const upper: UpperClouds = earthLike
-    ? {
-      nacreousStrength: smoothRange(52, 66, col.absLatDeg) * smoothRange(0.55, 0.95, -col.seasonSummer) * smoothRange(300, 900, col.ridgeWaveAmpM),
-      noctilucentStrength: smoothRange(0.62, 0.95, col.seasonSummer) * smoothRange(48, 58, col.absLatDeg) * smoothRange(-5.5, -7.5, col.solarElevationDeg) * smoothRange(-17, -14, col.solarElevationDeg),
-    }
-    : { nacreousStrength: 0, noctilucentStrength: 0 };
+  const upper: UpperClouds = {
+    nacreousStrength: 1 - sheets.reduce((clear, sheet) => sheet.cause === 'upper-atmosphere' && sheet.grains ? clear * (1 - sheet.cover) : clear, 1),
+    noctilucentStrength: world.vapour.frost?.mesosphericIce && world.meanTemperatureK > 275 && world.meanTemperatureK < 310
+      ? smoothRange(0.62, 0.95, col.seasonSummer) * smoothRange(48, 58, col.absLatDeg) * smoothRange(-5.5, -7.5, col.solarElevationDeg) * smoothRange(-17, -14, col.solarElevationDeg)
+      : 0,
+  };
 
   const rhoSfc = col.pressurePa[0]! / (specificGasConstant(world) * Math.max(col.temperatureK[0]!, 30));
   // source: Kok (2010) saltation threshold wind scaling with air density and gravity
@@ -213,7 +225,7 @@ export function finishSkyDiagnosis(
 
   // source: Koschmieder visibility law V = 3.912 / extinction (km)
   const sfcRh = Math.min(col.relativeHumidity[0]!, 0.97);
-  const extSurfaceKm = 0.045 * (1 - sfcRh) ** -0.6 + 0.02 + 6 * dustOpticalDepth + fog.extinctionPerKm + 0.12 * groundRateMmH;
+  const extSurfaceKm = 0.045 * (1 - sfcRh) ** -0.6 + 0.02 + 6 * dustOpticalDepth + fog.extinctionPerKm + rainExtinctionPerKm(groundRateMmH);
   const visibilityM = clampValue((3912 / Math.max(extSurfaceKm, 0.015)), 40, 260000);
 
   let clearLow = (1 - heaps.cover) * (1 - 0.85 * storm.intensity);
@@ -257,7 +269,6 @@ export function finishSkyDiagnosis(
     if (storm.rollCloud > 0.5) activePhenomena.push('Volutus');
   }
   if (fog.intensity > 0.15) activePhenomena.push(`Fog: ${fog.cause}`);
-  if (upper.nacreousStrength > 0.4) activePhenomena.push('Nacreous');
   if (upper.noctilucentStrength > 0.4) activePhenomena.push('Noctilucent');
   if (dust.stormActive) activePhenomena.push('Dust storm');
   if (dust.haboobWall > 0.4) activePhenomena.push('Dust wall');

@@ -1,10 +1,10 @@
 import { recording } from '../recording';
 import { simulateFrames } from '../frames';
-import { recovery } from '../../../../../../src/app/recovery';
+import { recovery } from '../../../../../../src/app/storage/recovery';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import { GpuContext, Lease, devicePlan } from '../../../../../../src/engine/render/gpu/context.gpu';
 import { MemoryPressure, viewport } from '../../../../../../src/engine/render/gpu/recovery/state';
-import {sanitiseSplats} from '../../../../../../src/engine/render/gpu/finite';
+import {sanitisePoints} from '../../../../../../src/engine/render/gpu/finite';
 import {scenarioState} from '../../../run/config/scenario-state';
 
 function deferred<T>() {
@@ -104,6 +104,8 @@ it('selects compatible features and limits and caps canvas allocations', () => {
   const all = recording<GPUAdapter>({ ...a, features: new Set(['timestamp-query', 'float32-blendable']) }), none = recording<GPUAdapter>({ ...a, features: new Set() });
   expect([0, 1, 2].map(t => plan(all, t).descriptor.requiredFeatures)).toEqual([['timestamp-query', 'float32-blendable'], ['timestamp-query'], ['timestamp-query']]);
   expect(plan(none, 1).descriptor.requiredFeatures).toEqual([]);
+  const large = recording<GPUAdapter>({ ...a, limits: { ...adapter.limits, maxStorageBufferBindingSize: 2 ** 32, maxBufferSize: 2 ** 32 } as never });
+  expect([0, 1].map(tier => plan(large, tier).descriptor.requiredLimits.maxStorageBufferBindingSize)).toEqual([512 << 20, 128 << 20]);
   Object.assign(adapter, {isFallbackAdapter:true});
   expect(plan(a, 0).tier).toBe(0);
   Object.assign(adapter.limits,{maxStorageBufferBindingSize: 48 << 20});
@@ -155,7 +157,7 @@ it.each(['heap','oom'] as const)('reduces quality after %s pressure, on the same
   expect(adapters).toHaveLength(1);
   expect(adapters[0]!.device.destroy).not.toHaveBeenCalled();
   expect(console.warn).toHaveBeenCalledWith('[Almagest GPU]', expect.stringContaining('level 1'));
-  expect(notice).toHaveBeenCalledWith(expect.stringContaining('reduced splat budget'));
+  expect(notice).toHaveBeenCalledWith(expect.stringContaining('reduced point budget, tile cache and resolution'));
 });
 
 it('asks once and takes a device that comes late, while boot goes on after 15 s', async () => {
@@ -223,15 +225,15 @@ it('selects a smaller sort variant and SDR after pipeline faults', async () => {
   expect(owner.phase).toBe('ready');
 });
 
-it('preserves packed integer fields when suppressing a non-finite splat', () => {
+it('preserves packed integer fields when suppressing a non-finite point', () => {
   const record = new Float32Array(16);
   const words = new Uint32Array(record.buffer);
   for (const i of [3,13,14,15]) words[i] = 0xffffffff;
   const notice = vi.fn();
-  sanitiseSplats(record, 1, notice);
+  sanitisePoints(record, 1, notice);
   expect(notice).not.toHaveBeenCalled();
   record[0] = Infinity;
-  sanitiseSplats(record, 1, notice);
+  sanitisePoints(record, 1, notice);
   expect(notice).toHaveBeenCalledOnce();
   expect(record[0]).toBe(0);
   expect(words[15]).toBe(0xffffffff);

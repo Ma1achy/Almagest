@@ -4,6 +4,7 @@ import { LEAF_OXYGEN, oxygenHistory } from '../../../../universe/systems/air/oxy
 import { leafFor } from '../../../land/terrain/patterns/biomes';
 import { sat, smooth } from '../../../land/terrain/noise';
 import type { Dir3 } from './barriers';
+import type { LandName } from '../../alien/vegetation/needs';
 import type { LifeStage } from '../record';
 
 export interface LifeChange {
@@ -28,7 +29,9 @@ export interface LifeWorld {
   readonly tidallyLocked: boolean;
   readonly ageGyr: number;
   readonly oxygenShare?: number;
+  readonly oxygenAgeGyr?: number;
   readonly imagined: number;
+  readonly imaginedLand?: LandName;
   readonly earthLike?: boolean;
   readonly changes?: readonly LifeChange[];
 }
@@ -62,7 +65,9 @@ export function dayPhaseAt(moment: Moment, dayS: number, dir: Dir3, tidallyLocke
   return 0.5 + 0.5 * Math.sin(2 * Math.PI * turn);
 }
 
-function eraTimeline(world: LifeWorld): EraTimeline {
+type LifeClock = Pick<LifeWorld, 'worldSeed' | 'ageGyr' | 'oxygenShare' | 'oxygenAgeGyr' | 'liquidSea' | 'imagined' | 'pressurePa' | 'meanWarmthK'>;
+
+function eraTimeline(world: Pick<LifeClock, 'worldSeed'>): EraTimeline {
   const u = (key: string) => draw(world.worldSeed, `life.era.${key}`);
   // source: Earth fossil milestones (~0.6 Gyr microbial, ~1.8 Gyr complex seas, ~3.8 Gyr land forests, ~4.1 Gyr complex webs)
   const pace = 0.78 + 0.44 * u('pace');
@@ -73,12 +78,12 @@ function eraTimeline(world: LifeWorld): EraTimeline {
   return { genesisGyr, reefGyr, forestGyr, complexGyr };
 }
 
-export function oxygenAtAge(world: LifeWorld, ageGyr: number): number {
-  if (world.oxygenShare !== undefined && Math.abs(ageGyr - world.ageGyr) < 1e-4) return world.oxygenShare;
+export function oxygenAtAge(world: Pick<LifeClock, 'worldSeed' | 'ageGyr' | 'oxygenShare' | 'oxygenAgeGyr' | 'liquidSea'>, ageGyr: number): number {
+  if (world.oxygenShare !== undefined && Math.abs(ageGyr - (world.oxygenAgeGyr ?? world.ageGyr)) < 1e-4) return world.oxygenShare;
   return world.liquidSea ? oxygenHistory(world.worldSeed, ageGyr).o2 : 0;
 }
 
-export function lifeStageAt(world: LifeWorld, ageGyr: number): { stage: LifeStage; timeline: EraTimeline; oxygenShare: number; why: string } {
+export function lifeStageAt(world: LifeClock, ageGyr: number): { stage: LifeStage; timeline: EraTimeline; oxygenShare: number; why: string } {
   const timeline = eraTimeline(world), oxygenShare = oxygenAtAge(world, ageGyr), imagined = world.imagined > 0;
   const at = (stage: LifeStage, why: string) => ({ stage, timeline, oxygenShare, why });
   const breathes = (least: number) => imagined || !world.liquidSea || oxygenShare >= least;
@@ -89,6 +94,20 @@ export function lifeStageAt(world: LifeWorld, ageGyr: number): { stage: LifeStag
   if (ageGyr < timeline.forestGyr || !breathes(LEAF_OXYGEN)) return at('reef', `Life in the sea and on shores, oxygen ${(oxygenShare * 100).toFixed(1)} %`);
   if (ageGyr < timeline.complexGyr) return at('forest', `Forests spread over land at ${ageGyr.toFixed(2)} Gyr`);
   return at('complex', `Life of sea and land at ${ageGyr.toFixed(2)} Gyr`);
+}
+
+export function complexLifeAgeGyr(world: LifeClock, ageGyr: number): number | null {
+  const now = lifeStageAt(world, ageGyr);
+  if (now.stage !== 'complex') return null;
+  const earliest = now.timeline.complexGyr;
+  if (lifeStageAt(world, earliest).stage === 'complex') return earliest;
+  let beforeYr = Math.floor(earliest * 1e9), afterYr = Math.ceil(ageGyr * 1e9);
+  while (afterYr - beforeYr > 1) {
+    const betweenYr = Math.floor((beforeYr + afterYr) / 2);
+    if (lifeStageAt(world, betweenYr / 1e9).stage === 'complex') afterYr = betweenYr;
+    else beforeYr = betweenYr;
+  }
+  return Math.min(ageGyr, afterYr / 1e9);
 }
 
 export function earthLikeness(world: LifeWorld): number {

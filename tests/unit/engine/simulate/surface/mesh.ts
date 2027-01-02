@@ -1,8 +1,12 @@
+import type { Tree } from '../../../../../src/engine/simulate/life/tree/record';
+import { limbSurface, spraySurface } from '../../../../../src/engine/simulate/life/tree/drawn';
+import { SPRAY_STEPS, spraySizes } from '../../../../../src/engine/simulate/life/tree/sprays';
+import { strokesReachM } from '../../../../../tools/measure/herbs/reach';
 import { expect } from 'vitest';
 import type { Entry } from '../../../../../src/engine/run/things/items';
+import { spray, STANDS } from '../../../../../src/engine/simulate/life/tree/form';
 import type { Made } from '../../../../../src/makers/shared/records/things';
 import { CORNER, HEAD_WORDS } from '../../../../../src/makers/life/flora/pack';
-import { ballCorner } from '../../../../../src/engine/simulate/surface/ball';
 import { cross, dot, unit, type Vector3 } from '../../../../../src/ui/flight/travel';
 
 function axis(word: number): Vector3 {
@@ -121,11 +125,10 @@ function checkFarWood({ words, index }: Made, entries: Entry[], pixelM: (e: Entr
       const count = Math.max(24, i + 1);
       const thin = 1 - .29 * Math.min(1.3, Math.max(0, Math.log2(200 / count) / 2.32));
       const sideM = Math.sqrt(thin * f[at + 4]! / count);
-      const variant = (words[o + 5]! >>> 16) & 3, width = .62 + .12 * variant;
+      const variant = (words[o + 5]! >>> 16) & 3;
       const corner = (a: number, b: number, c: number) =>
         x.map((v, k) => sideM * (a * v + b * y[k]! + c * z[k]!)) as Vector3;
-      return [corner(0, 0, -.5 / width), corner(0, 0, .5 / width),
-        corner(.12, width, -(.12 - .08 * variant) / width), corner(.12, -width, -(.02 + .06 * variant) / width)];
+      return Array.from({ length: 6 }, (_, at) => corner(...spray(at, variant) as [number, number, number]));
     });
   });
   for (const e of entries) {
@@ -174,7 +177,20 @@ export function checkMesh(name: string, made: Made, entries: Entry[], pixelM: (e
     for (const e of entries) expect(faces.radiusM * e.item.size!, e.key).toBeLessThanOrEqual(e.reachM);
     return faces.ratio;
   }
-  const mesh = name.startsWith('leaves') ? 1 : name.startsWith('crown') ? 2 : 0;
+  if (name === 'strokes') {
+    const radiusM = Math.max(...strokesReachM(made));
+    expect(radiusM).toBeGreaterThan(0);
+    for (const e of entries) for (const p of e.item.pieces!)
+      expect(Math.hypot(...p.at) + radiusM * p.size * (p.wide ?? 1), e.key + ' its strokes').toBeLessThanOrEqual(e.reachM);
+    return 1;
+  }
+  if (name === 'boughs' || name === 'sprays') {
+    const { form, crown } = first.item.data as Tree, sizes = spraySizes(form.species, form.as?.age ?? STANDS[form.stand]!.age), far = ({ p }: { p: Float32Array }) => { let most = 0; for (let i = 0; i < p.length; i += 3) most = Math.max(most, Math.hypot(p[i]!, p[i + 1]!, p[i + 2]!)); return most; };
+    const reachM = Math.max(far(limbSurface(made)), ...SPRAY_STEPS.map((n, i) => form.log ? 0 : far(spraySurface(made, crown, n).held(Math.max(...sizes[i]!)))));
+    for (const e of entries) expect(reachM * e.item.size!, e.key + ' its sprays').toBeLessThanOrEqual(e.reachM);
+    return 1;
+  }
+  const mesh = name.startsWith('leaves') ? 1 : 0;
   const { ratio, radiiM } = bunchBounds(made, first, mesh);
   if (!mesh) for (const e of entries) {
     let reachM = 0, piece = 0;
@@ -204,16 +220,18 @@ export function checkCoarse(entry: Entry, pixelM: number) {
     // source: tree.wgsl level zero.
     const [r, base, top] = data.crown, half = (top - base) / 2;
     radiusM = Math.hypot(1.2 * data.thickM, .75 * top);
-    for (let i = 0; i < 240; i++) {
-      const [x, y, z] = ballCorner(i, 2);
-      radiusM = Math.max(radiusM, Math.hypot(.85 * r * x, .85 * r * y, base + half * (1 + .95 * z)));
+    // source: flora.wgsl flora_crown and flora_spray, a spray at the crown's edge with its longest corner outward.
+    const sprayM = Math.sqrt(4 * Math.PI / 96) * r * 1.2;
+    for (let i = 0; i <= 90; i++) {
+      const a = i / 90 * Math.PI;
+      radiusM = Math.max(radiusM, Math.hypot(.85 * r * Math.sin(a), base + half * (1 + .85 * Math.cos(a))) + sprayM);
     }
     radiusM *= item.size!;
   } else {
-    const row = kind.fixed(data) as { across: number; high: number };
+    const row = kind.fixed(data) as { tip: number; high: number };
     for (const p of item.pieces!) {
-      // source: herb.wgsl and far-wood/wood.wgsl level zero, maximum blade or octahedron extent.
-      const extentM = kind.id === 'herb' ? p.size * Math.hypot(.5 * row.across, .98 * row.high) : Math.max(1.0275 * p.tallM, Math.hypot(.7525 * p.tallM, .46 * pixelM));
+      // source: herb/draw.wgsl herb_clump, the head of its longest blade; far-wood/wood.wgsl level zero, its trunk, its crown and a spray of the least count.
+      const extentM = kind.id === 'herb' ? p.size * Math.hypot((p.wide ?? 1) * row.tip, row.high) : Math.hypot(.7525 * p.tallM, .46 * pixelM);
       radiusM = Math.max(radiusM, Math.hypot(...p.at) + extentM);
     }
   }
