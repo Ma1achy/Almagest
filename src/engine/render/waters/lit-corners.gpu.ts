@@ -21,6 +21,10 @@ export class LitCorners {
   constructor(private readonly device: GPUDevice) {}
 
   get drawn() { return this.held; }
+  get corners() {
+    const words = this.standing?.words ?? new Uint32Array(0);
+    return { floats: new Float32Array(words.buffer, words.byteOffset, words.length), frames: words, stride: POINT_WORDS, count: words.length / POINT_WORDS };
+  }
   get stands() { return !!this.standing?.words.length; }
   get bytes() { return this.held?.size ?? 0; }
 

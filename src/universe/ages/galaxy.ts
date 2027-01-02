@@ -5,10 +5,12 @@ import { FURTHEST_GYR } from '../time/limit';
 import { defaultCosmology } from '../../core/physics/cosmology';
 import { arrivals, type Arrival, type Path } from '../census/galaxy';
 import type { Moment } from '../time/clock';
-import { cosmologyIn, NONE, type Common } from '../common';
+import { NONE, type Common } from '../common';
+import { cosmologyIn } from '../cosmology';
 import type { Address, GalaxyRecord } from '../interface';
 import { memberAt, momentAt, T_NOW } from '../catalogue/members';
-import { cosmicGyrAt, nowAt, type TimeLimitFault } from '../time/now';
+import { cosmicGyrAt, nowAt } from '../time/now';
+import type { TimeLimitFault } from '../time/limit-words';
 
 const cosmos = defaultCosmology();
 

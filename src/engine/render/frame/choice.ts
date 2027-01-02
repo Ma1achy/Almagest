@@ -1,6 +1,6 @@
 import type { Result } from '../../../core/result';
 import type { Place, RecordFault } from '../../../universe/interface';
-import type { DarkTime } from '../../../universe/time/now';
+import type { DarkTime } from '../../../universe/time/limit-words';
 import type { Moment } from '../../../universe/time/clock';
 import type { StarSystem } from '../../../universe/systems/record';
 import type { WebDraw } from '../level/web';
@@ -75,6 +75,8 @@ export interface BareRequest {
   frameMs?: number;
   othersBytes?: number;
   freeRowsBytes?: number;
+  // source: memory/scatter.gpu.ts, what the chip takes in without holding up the picture, by its own clock
+  takesBytes?: number;
   afresh?: boolean;
   camera: CameraState;
     room?: number;
@@ -148,5 +150,7 @@ export interface WebOpening {
   frames: FlightFrames;
 }
 export type BareMessage = BareAnswer | { structurePiece: StructurePiece } | { refused: string } | { opened: Opening } | { webOpened: WebOpening } | { openingFault: string } | { inquiryId: number; told: unknown } | { aside: number; told: unknown } | { wake: true; news?: unknown; behind?: boolean };
-export interface BareParts { pictures?: import('./guests').PictureParts; worker(): Worker; learn(news: unknown): void;
+export interface BareParts {
+  skyWriter?: import('../picture/sky-work.gpu').OpenSkyWriter;
+  pictures?: import('./guests').PictureParts; worker(): Worker; learn(news: unknown): void;
     buffers?(): Record<string, unknown> }

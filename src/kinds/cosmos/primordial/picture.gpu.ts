@@ -2,7 +2,7 @@ import { catalogueOf } from '../../../universe/catalogue/shared';
 import { len, type Vector3 } from '../../../core/math/vec';
 import { attempt, failed, succeeded, type Result } from '../../../core/result';
 import { sayFault, type Answer, type Take } from '../../../universe/address/faces';
-import { cosmologyIn } from '../../../universe/common';
+import { cosmologyIn } from '../../../universe/cosmology';
 import { cameraFocalPx } from '../../../engine/render/camera/flight/state';
 import type { FlatFrame, Host } from '../../../engine/render/frame/hosts';
 import type { Lease } from '../../../engine/render/gpu/context.gpu';

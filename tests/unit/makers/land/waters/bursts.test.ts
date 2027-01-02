@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { seaCore } from '../../../../../src/makers/land/sea/core';
 import { burstsOf } from '../../../../../src/makers/land/waters/shore/bursts';
-import { SHORE_NODES, shoreFrame, shoreLevel, shoreNodes } from '../../../../../src/makers/land/waters/shore/frame';
+import { SHORE_NODES, shoreFrame, shoreLevel, shoreLine, shoreNodes } from '../../../../../src/makers/land/waters/shore/frame';
 import { solveShore } from '../../../../../src/makers/land/waters/shore/solve';
 import { cross, dot, unit, type Vector3 } from '../../../../../src/core/math/vec';
 import { eastNorthAt } from '../../../../../src/makers/land/waters/compass';
@@ -14,8 +14,8 @@ async function shore(wallM: number) {
   const middle = shoreFrame(tile, RADIUS_M, () => 0).middle, [east] = eastNorthAt(middle);
   const bed = (way: Vector3) => { const x = dot(way, east) * RADIUS_M; return x < -40 ? wallM : -6; };
   const frame = shoreFrame(tile, RADIUS_M, bed), bedM = Float32Array.from([...shoreNodes(frame, RADIUS_M)], bed);
-  const hard = bedM.map(z => Number(z > 0)), sea = { heightM: HIGH_M, periodS: PERIOD_S, directionRad: Math.PI, windMS: 0, windRad: 0 };
-  return { frame, east, map: solveShore(frame, RADIUS_M, sea, bedM, hard, 0, 9.8) };
+  const line = shoreLine(frame, RADIUS_M), hard = bedM.map(z => Number(z > 0)), sea = { heightM: HIGH_M, periodS: PERIOD_S, directionRad: Math.PI, windMS: 0, windRad: 0 };
+  return { frame, east, map: solveShore(frame, RADIUS_M, sea, bedM, hard, line, Float32Array.from(line.ways, bed), 0, 9.8) };
 }
 
 it('looks out to sea from a cliff and brings its waves in', async () => {

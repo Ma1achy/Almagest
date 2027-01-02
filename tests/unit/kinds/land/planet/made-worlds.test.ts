@@ -28,6 +28,7 @@ const old = JSON.parse(readFileSync(new URL('../../../../fixtures/land-makers/wo
 // One place of Mars (level 18, face 2) lies on a terrace of a crater and is recorded anew with it: terraces passed into one another with a jump, and fell by up to 60 degrees.
 // Two places of Mars (level 14, face 5, and level 18, face 5) lie on the rings of basins and stand 1,107 m higher and 734 m lower since 851e2abb2e and cc7c2af6a3: the ring of a basin stands in blocks with gaps between them, on every world (craters-stamp.ts). With that term at nought both have the heights of the old program.
 // The place at level 18, face 2, sank 197 m more in ec023e0f1f: what slid down a crater's wall lies over the lowest of its terraces, on every world too.
+// The places and skies of 'moon' are recorded anew once more with the hills of LOLA's slopes: its highland had half the steepness measured, and folds in its crust; and with eruptions one by one, each of one age, level and kind of lava.
 // source: worlds.json, two heights, their colours and the open sky on broken ice are recorded anew from planet-surfaces/height.ts: in the old program rounding noise chose the tilt of each plate, and put walls there.
 const first = JSON.parse(readFileSync(new URL('../../../../fixtures/land-makers/worlds-first.json', import.meta.url), 'utf8')) as typeof old.places;
 // source: land-makers/worlds*.json recorded cube addresses with world Y negated.

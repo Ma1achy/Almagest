@@ -70,8 +70,8 @@ fn airStrongest(base: u32, zM: f32, up: vec3f) -> f32 {
   for (var i = 0u; i < count; i++) {
     let sun = sunBase + i * AIR_SUN_WORDS;
     let above = airV4(sun + 4u);
-    // The air gives no lamp more than it sends, so one that sends less than the strongest gives here is not asked
-    if (airBmax(above) <= most) { continue; }
+    // source: lamps.ts, the strongest lamp lies first. The air gives no lamp more than it sends, so none behind one that sends less than the strongest gives here is asked
+    if (airBmax(above) <= most) { break; }
     most = max(most, airBmax(airLit(base, zM, dot(up, airV3(sun))) * above));
   }
   return most;
@@ -156,18 +156,31 @@ fn airNodeSca(node: AirNode, c: u32) -> vec4f {
   return node.sca5;
 }
 
-fn airScaleKm(base: u32, hKm: f32) -> f32 {
-  let topKm = airHead(base, AIR_H_TOP_KM);
-  if (airHeadU32(base, AIR_H_HAS_SOLVED) == 0u || topKm <= 0.0) {
-    return 1.0;
-  }
-  let airOff = base + airHeadU32(base, AIR_H_OFF_AIR);
-  let nodesOff = base + airU32(airOff + 14u);
-  let u = sqrt(min(max(hKm, 0.0) / topKm, 1.0)) * f32(AIR_NN - 1u);
-  let i = min(u32(u), AIR_NN - 2u);
-  return airWord(nodesOff + AIR_NN * 4u + i);
+// Where the tables of an air by height lie, the same for a whole ray
+struct AirHeights {
+  topKm: f32,
+  solved: bool,
+  count: u32,
+  scatterers: u32,
+  ext: u32,
+  much: u32,
+  scale: u32,
 }
 
+fn airHeights(base: u32) -> AirHeights {
+  let air = base + airHeadU32(base, AIR_H_OFF_AIR);
+  return AirHeights(airHead(base, AIR_H_TOP_KM), airHeadU32(base, AIR_H_HAS_SOLVED) != 0u, airHeadU32(base, AIR_H_NZ), airHeadU32(base, AIR_H_SCAT_COUNT),
+    base + airU32(air + 9u), base + airU32(air + 11u), base + airU32(air + 14u) + AIR_NN * 4u);
+}
+
+fn airScaleKm(at: AirHeights, hKm: f32) -> f32 {
+  if (!at.solved || at.topKm <= 0.0) { return 1.0; }
+  let u = sqrt(min(max(hKm, 0.0) / at.topKm, 1.0)) * f32(AIR_NN - 1u);
+  return airWord(at.scale + min(u32(u), AIR_NN - 2u));
+}
+
+// source: f32, a tenth of a metre in the 50 m between the lowest two heights
+const AIR_OWN_HEIGHT: f32 = 2e-3;
 struct SkyHarmonics {
   offsets: vec4u,
   weights: vec4f,
@@ -180,8 +193,11 @@ fn airHarmonics(base: u32, zM: f32, ms: f32) -> SkyHarmonics {
   let axLen = airHeadU32(base, AIR_H_AX_LEN);
   let brZ = airFindBracket(base + airU32(airOff + 0u), znLen, zM);
   let brM = airFindBracket(base + airU32(airOff + 1u), axLen, ms);
-  let iz = u32(brZ.x);
-  let fz = brZ.y;
+  // A place at a height of the table's own is read there alone
+  let near = round(brZ.y);
+  let own = abs(brZ.y - near) < AIR_OWN_HEIGHT;
+  let iz = u32(brZ.x) + select(0u, u32(near), own);
+  let fz = select(brZ.y, 0.0, own);
   let jm = u32(brM.x);
   let gm = brM.y;
 
@@ -201,7 +217,9 @@ fn airHarmonics(base: u32, zM: f32, ms: f32) -> SkyHarmonics {
 fn airHarmonic(grid: SkyHarmonics, index: u32) -> vec4f {
   let o = grid.offsets + vec4u(index * 4u);
   let w = grid.weights;
-  return w.x * airV4(o.x) + w.y * airV4(o.y) + w.z * airV4(o.z) + w.w * airV4(o.w);
+  var moment = w.x * airV4(o.x) + w.y * airV4(o.y);
+  if (w.z + w.w > 0.0) { moment += w.z * airV4(o.z) + w.w * airV4(o.w); }
+  return moment;
 }
 
 // The light that has been scattered before, in moments about the upright and the star, as a ray meets it
@@ -257,21 +275,35 @@ struct AirMix {
   much: array<f32, 6>,
 }
 
-fn airMixAt(base: u32, hKm: f32) -> AirMix {
+fn airMixAt(at: AirHeights, hKm: f32) -> AirMix {
   var air: AirMix;
-  let airOff = base + airHeadU32(base, AIR_H_OFF_AIR);
-  let scatCount = airHeadU32(base, AIR_H_SCAT_COUNT);
-  let nz = airHeadU32(base, AIR_H_NZ);
-  let u = sqrt(min(max(hKm, 0.0) / airHead(base, AIR_H_TOP_KM), 1.0)) * f32(nz - 1u);
-  let i = min(u32(u), nz - 2u);
+  let u = sqrt(min(max(hKm, 0.0) / at.topKm, 1.0)) * f32(at.count - 1u);
+  let i = min(u32(u), at.count - 2u);
   let f = u - f32(i);
-  let extOff = base + airU32(airOff + 9u);
-  air.ext = mix(airV4(extOff + i * 4u), airV4(extOff + (i + 1u) * 4u), f) * 1e3;
-  let muchOff = base + airU32(airOff + 11u);
-  for (var c = 0u; c < scatCount; c++) {
-    air.much[c] = mix(airWord(muchOff + i * scatCount + c), airWord(muchOff + (i + 1u) * scatCount + c), f);
+  air.ext = mix(airV4(at.ext + i * 4u), airV4(at.ext + (i + 1u) * 4u), f) * 1e3;
+  for (var c = 0u; c < at.scatterers; c++) {
+    air.much[c] = mix(airWord(at.much + i * at.scatterers + c), airWord(at.much + (i + 1u) * at.scatterers + c), f);
   }
   return air;
+}
+
+// How thick the air is to the eye, in the band where it is thickest
+fn airThickAt(at: AirHeights, hKm: f32) -> f32 {
+  let u = sqrt(min(max(hKm, 0.0) / at.topKm, 1.0)) * f32(at.count - 1u);
+  let i = min(u32(u), at.count - 2u);
+  return airBmax(mix(airV4(at.ext + i * 4u), airV4(at.ext + (i + 1u) * 4u), u - f32(i))) * 1e3;
+}
+
+// How far a ray goes from a height to that height of the table which lies nearest to another, or nought where it does not come there
+fn airToOwnHeight(base: u32, fromKm: f32, up: f32, towardKm: f32, radiusKm: f32) -> f32 {
+  let heights = base + airU32(base + airHeadU32(base, AIR_H_OFF_AIR));
+  let at = airFindBracket(heights, airHeadU32(base, AIR_H_ZN_LEN), towardKm * 1e3);
+  let climb = airWord(heights + u32(at.x) + u32(round(at.y))) * 1e-3 - fromKm;
+  let half = up * (radiusKm + fromKm);
+  let rest = climb * (2.0 * (radiusKm + fromKm) + climb);
+  let root = half * half + rest;
+  if (root <= 0.0 || climb * up <= 0.0) { return 0.0; }
+  return rest / (half + sign(half) * sqrt(root));
 }
 
 fn airPhaseAtOff(pOff: u32, c: f32) -> vec4f {

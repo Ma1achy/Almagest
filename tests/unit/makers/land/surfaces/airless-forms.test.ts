@@ -4,8 +4,8 @@ import { add, cross, len, scale, unit, type Vector3 } from '../../../../../src/c
 import { oldWorld } from '../../../../../src/makers/land/planet-sites/made';
 import { gather, exposure, type Crater, type Ground, stamp, strewnCraters, wideCraters } from '../../../../../src/makers/land/surfaces/relief/craters';
 import { THROWN_M, fallenBlocks, thrownBlocks, track, tracksAt } from '../../../../../src/makers/land/surfaces/relief/tracks';
-import { bared, haloSteps, raysAt, titaniumAt } from '../../../../../src/makers/land/surfaces/relief/mare';
-import { Rand } from '../../../../../src/makers/land/surfaces/core';
+import { bared, haloSteps, raysAt } from '../../../../../src/makers/land/surfaces/relief/mare';
+import { eruptionSteps } from '../../../../../src/makers/land/surfaces/relief/lavas';
 import { ventRelief, ventsNear, ventsOf } from '../../../../../src/makers/land/surfaces/relief/vents';
 import { youngSpot } from '../../../../../src/makers/land/surfaces/colour';
 import { prepare } from '../../../../../src/makers/land/surfaces/worlds';
@@ -173,7 +173,7 @@ it('gives the same secondaries to a page whoever asks, and none of a parent olde
 });
 
 it('gives the seas as much titanium on average as was measured from orbit', () => {
-  let sum = 0; const N = 20_000, r = new Rand(5); for (let i = 0; i < N; i++) sum += titaniumAt(scale(r.dir(), moon.R), moon.seed);
+  let sum = 0, N = 0; for (let seed = 1; seed < 9; seed++) for (const { rich } of atOnce(eruptionSteps({ ...moon, seed }))) { sum += rich; N++; }
   // source: Sato et al. 2017, 3.9 percent of titanium oxide in the 17 great seas; the soils of Apollo 12 and 11 hold 2.81 and 7.56
   expect(2.81 + (7.56 - 2.81) * sum / N).toBeGreaterThan(3.5); expect(2.81 + (7.56 - 2.81) * sum / N).toBeLessThan(4.3);
 });

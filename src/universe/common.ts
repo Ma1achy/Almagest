@@ -1,5 +1,4 @@
-import { BoundedMap } from '../core/memory/cache';
-import { cosmologyOf, defaultCosmology, today, type CosmicNumbers } from '../core/physics/cosmology';
+import { today, type CosmicNumbers } from '../core/physics/cosmology/numbers';
 import { broken } from '../core/result';
 import { enrich } from './elements';
 import { byName, draw } from '../core/random/chain';
@@ -61,8 +60,6 @@ export function cosmicKeyById(id: number): CosmicKey | undefined {
   return key && COSMIC_SET.has(key) ? key as CosmicKey : undefined;
 }
 const cosmicByKey = new Map<string, Law>(COSMIC_KEYS.map(key => [cosmicSystemKey(key), COSMIC_LAWS[key]]));
-export type Cosmology = ReturnType<typeof cosmologyOf>;
-const cosmologies = new BoundedMap<string, Cosmology>(8);
 export interface OrderedLaw extends Law { readonly order: number }
 export interface UniverseSettings { readonly system: string; readonly laws: Readonly<Partial<Record<LawKey, OrderedLaw>>> }
 export const universeSettings: readonly UniverseSettings[] = Object.values(
@@ -150,12 +147,6 @@ export function cosmicNumbersOf(how: Common): CosmicNumbers {
     changed = true;
   }
   return changed ? Object.freeze(numbers) : today;
-}
-export function cosmologyIn(how: Common): Cosmology {
-  const numbers = cosmicNumbersOf(how);
-  if (numbers === today) return defaultCosmology();
-  const key = COSMIC_KEYS.map(k => numbers[k]).join(',');
-  return cosmologies.getOrMake(key, () => cosmologyOf(numbers));
 }
 export const barren = (how: Common): string[] => LAW_KEYS.flatMap(k => { const t = (LAWS[k] as Law).none(how[k] ?? LAWS[k].usual); return t ? [t] : []; });
 export const oldestStar = (how: Common) => how.began === undefined ? Infinity : how.began - FIRST_STARS_GYR;

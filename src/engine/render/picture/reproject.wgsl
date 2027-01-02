@@ -8,7 +8,7 @@ struct ReprojectParams {
   prevRightFromCurr: vec3f, useSurfaceMotion: u32,
   prevDownFromCurr: vec4f,
   prevBackFromCurr: vec4f,
-  deltaEyePrevCamM: vec4f,
+  deltaEyePrevCamM: vec3f, outshinesWm2Sr: f32,
   rowStart: u32, rowCount: u32, renewCount: u32, behindM: f32,
   renewPx: array<vec4u, 8>,
 }
@@ -21,7 +21,7 @@ struct ReprojectParams {
 const REPROJ_MAX_PRIO: u32 = 65535u;
 
 fn reproj_eye() -> EarlierEye {
-  return EarlierEye(vec4f(reproj_cfg.prevRightFromCurr, 0.0), reproj_cfg.prevDownFromCurr, reproj_cfg.prevBackFromCurr, reproj_cfg.deltaEyePrevCamM,
+  return EarlierEye(vec4f(reproj_cfg.prevRightFromCurr, 0.0), reproj_cfg.prevDownFromCurr, reproj_cfg.prevBackFromCurr, vec4f(reproj_cfg.deltaEyePrevCamM, 0.0),
     0.5 * vec2f(f32(reproj_cfg.width), f32(reproj_cfg.height)), reproj_cfg.focalPx, reproj_cfg.prevFocalPx);
 }
 fn reproj_way(px: u32, py: u32) -> vec3f { return earlier_way(reproj_eye(), px, py); }
@@ -188,6 +188,8 @@ fn renewPicture(@builtin(global_invocation_id) gid: vec3u) {
     changed = changed || (px >= rect.x && py >= rect.y && px < rect.z && py < rect.w);
   }
   var shown = prev_rad[idx];
+  // source: screen.gpu.ts, a tile of the kept sky that has come changes no pixel that is a thousand times as bright as the brightest galaxy
+  changed = changed && !(reproj_cfg.outshinesWm2Sr > 0.0 && history_real(shown.flags) && all(shown.radiance >= vec3f(reproj_cfg.outshinesWm2Sr)));
   let layer = pic_layer(idx, reproj_cfg.hasSurfaceHits);
   let otherLayer = (shown.flags & LAYER_MASK) != layer;
   if (reproj_cfg.hasSurfaceHits != 0u) {

@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { outshinesEveryGalaxyWm2Sr } from '../../../../../src/engine/render/level/day-sky';
+import { SkyKeeper } from '../../../../../src/engine/render/volume/kept-sky/keeper.gpu';
+import { SkyPassage } from '../../../../../src/engine/render/volume/kept-sky/passage';
+import { SKY_FROM_M } from '../../../../../src/engine/render/volume/kept-sky/volume';
 import type { Vector3 } from '../../../../../src/core/math/vec';
 import { succeeded } from '../../../../../src/core/result';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
@@ -14,7 +18,7 @@ import { LIGHT_COMPUTE_PIPELINES } from '../../../../../src/engine/render/pictur
 import type { LuminousSpace } from '../../../../../src/engine/render/volume/scene/radiance';
 import { visibleBands } from '../../../../../src/core/physics/matter/substances/paint';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
-import { LightScene, type LightGiver } from '../../../../../src/engine/render/picture/contract';
+import { createSurfaceHitGrid, LightScene, type LightGiver } from '../../../../../src/engine/render/picture/contract';
 import { HISTORY_PIXEL_BYTES } from '../../../../../src/engine/render/picture/pack';
 import { reprojectCode } from '../../../../../src/engine/render/picture/shader-code';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
@@ -453,4 +457,109 @@ describe('a world whose first ground stands', () => {
     expect(host.lightStats!.lightOwedMs).toBeLessThan(5000);
     host.destroy();
   }, 120_000);
+});
+
+it('begins no round anew and throws no ray away for tiles of the kept sky, and asks again only past what is near', async () => {
+  let sky: SkyKeeper | undefined;
+  vi.spyOn(SkyPassage.prototype, 'next').mockReturnValue('sky');
+  vi.spyOn(SkyKeeper.prototype, 'plan').mockImplementation(function (this: SkyKeeper) { sky = this; });
+  const { host, show } = await standing();
+  let nowMs = 1e6;
+  vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+  slow(90);
+  const renewed = vi.spyOn(packing, 'reprojectUniformWords'), asked: (typeof renewed.mock.calls)[number][] = [], { lightRestarts, lightRaysThrown } = host.lightStats!;
+  for (let frame = 0; frame < 400 && !host.lightStats!.lightRounds; frame++) {
+    nowMs += 16;
+    if (frame % 15 === 14) sky!.turn++;
+    renewed.mockClear();
+    show();
+    asked.push(...renewed.mock.calls.filter(call => call[14]?.length));
+  }
+  expect(host.lightStats!.lightRounds, 'a whole round comes while the sky grows').toBeGreaterThan(0);
+  const rounds = host.lightStats!.lightRounds!;
+  for (let frame = 0; frame < 500; frame++) { nowMs += 16; if (frame % 15 === 14) sky!.turn++; show(); }
+  expect(host.lightStats!.lightRounds).toBeGreaterThan(rounds);
+  expect(host.lightStats!.lightRestarts! - lightRestarts!).toBeLessThanOrEqual(1);
+  expect(host.lightStats!.lightRaysThrown).toBe(lightRaysThrown);
+  expect(asked.length).toBeGreaterThan(0);
+  for (const call of asked) expect([call[15], call[17]! > 0]).toEqual([SKY_FROM_M, true]);
+  host.destroy();
+}, 60_000);
+
+it('keeps the rays that ended on a world or passed an air that outshines every galaxy when a tile of the sky comes', () => {
+  const words = 12, wide = 8, count = wide * wide, hits = new Float32Array(20 * count), rays = new Float32Array(words * count), flags = new Uint32Array(rays.buffer), before = new Float32Array(HISTORY_PIXEL_BYTES / 4 * count), was = new Uint32Array(before.buffer);
+  const TRACED = 2, HISTORY = 4, OPAQUE = 16, WORLD_M = 1e7, limit = outshinesEveryGalaxyWm2Sr(valueOf(channelsOf(visibleBands))), still = [0, 0, 0] as const;
+  // a dark world, a bright air, a dusk as dark as the night, and the night
+  for (let i = 0; i < count; i++) {
+    const x = i % wide, world = x < 2, light = x >= 2 && x < 4 ? 2 * limit : 1e-9, depthM = world ? WORLD_M : 1e38;
+    if (world) hits.set([WORLD_M], 20 * i);
+    rays.set([light, light, light, depthM, 1, 1, 1], words * i);
+    flags[words * i + 11] = TRACED | HISTORY;
+    before.set([light, light, light, depthM], HISTORY_PIXEL_BYTES / 4 * i);
+    was[HISTORY_PIXEL_BYTES / 4 * i + 7] = HISTORY | (world ? OPAQUE : 0);
+  }
+  new WgslExec(new WgslParser().parse(reprojectCode())).dispatchWorkgroups('renewPicture', [1, 1, 1], {
+    0: { 0: { uniform: packing.reprojectUniformWords(wide, wide, false, false, 10, 10, 0, true, still, still, still, still, 0, wide, [[0, 0, wide, wide]], SKY_FROM_M, true, limit) }, 1: before, 2: hits, 3: new Float32Array(words * count), 4: rays },
+  });
+  expect(Array.from({ length: wide }, (_, x) => (flags[words * x + 11]! & TRACED) !== 0)).toEqual([true, true, true, true, false, false, false, false]);
+});
+
+describe('a tile of the kept sky that comes with other news', () => {
+  const place: PixelRect = [100, 60, 300, 200];
+  const picture = async (news: { readonly ground?: true; readonly matter?: true; readonly places?: true; readonly turns?: true }, tile: boolean) => {
+    let sky: SkyKeeper | undefined, nowMs = 1e6;
+    vi.spyOn(SkyPassage.prototype, 'next').mockReturnValue('sky');
+    vi.spyOn(SkyKeeper.prototype, 'plan').mockImplementation(function (this: SkyKeeper) { sky = this; });
+    const { sim, host, show, comes, solid, camera } = await standing();
+    vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+    const since = vi.spyOn(RenewedPlaces.prototype, 'since'), composed = vi.spyOn(packing, 'composeUniformWords'), renewed = vi.spyOn(packing, 'reprojectUniformWords');
+    for (let i = 0; i < 400 && !host.lightStats?.lightRounds; i++) { nowMs += 16; show(); }
+    slow(90);
+    for (let i = 0; i < 5; i++) { nowMs += 16; show(); }
+    const next = () => {
+      nowMs += 16;
+      composed.mockClear(); renewed.mockClear(); sim.dispatches.length = 0;
+      show();
+      const passes = sim.dispatches.map(({ label }) => label);
+      return { binned: passes.filter(label => label === 'Project light primitives').length, rays: composed.mock.calls.map(([, first, count, , , live, , , , spread, area]) => [first, count, live, spread, area]), sky: renewed.mock.calls.filter(call => call[17]).length, renews: renewed.mock.calls.filter(call => call[14]).length, restarts: host.lightStats!.lightRestarts };
+    };
+    if (news.ground) solid.surfaceRevision = 'new';
+    if (news.matter || news.places) comes(7);
+    if (news.turns) Object.assign(camera, { flyPos: [0, 0, 1] });
+    if (news.ground || news.matter) since.mockReturnValueOnce('goes on'); else if (news.places) since.mockReturnValueOnce([place]);
+    if (tile) sky!.turn++;
+    const [now, after] = [next(), next()];
+    host.destroy();
+    vi.restoreAllMocks();
+    return { now, after };
+  };
+  it.each([['new ground', { ground: true }], ['new matter', { matter: true }], ['new ground and new matter', { ground: true, matter: true }], ['matter with a place of its own', { places: true }], ['an eye that moves', { turns: true }], ['nothing', {}]] as const)(
+    'leaves out nothing that the picture does without it, beside %s', async (_, news) => {
+      const plain = await picture(news, false), tiled = await picture(news, true), does = ({ binned, rays, restarts }: Awaited<ReturnType<typeof picture>>['now']) => ({ binned, rays, restarts });
+      if (!('turns' in news) && !('ground' in news || 'matter' in news || 'places' in news)) expect(tiled.now.binned).toBe(0);
+      else {
+        expect(plain.now.binned, 'points are sorted for what has come').toBeGreaterThan(0);
+        expect(does(tiled.now)).toEqual(does(plain.now));
+      }
+      expect(tiled.now.renews).toBeGreaterThanOrEqual(plain.now.renews);
+      expect([plain.now.sky, plain.after.sky]).toEqual([0, 0]);
+      const told = [tiled.now.sky > 0, tiled.after.sky > 0];
+      expect(told, 'the picture that asks for the pixels of the sky').toEqual('turns' in news ? [false, false] : 'places' in news ? [false, true] : [true, false]);
+    }, 120_000);
+});
+
+it('leaves the rays that end on a world seen from space when the dust between the planets joins the picture', () => {
+  // source: universe/systems/laid/solar.ts, the main belt at 2.7 au is laid six times as far out; session/flight/shots.json sol-earth-space
+  const AU_M = 1.496e11, EARTH_M = 6.371e6, limbM = Math.sqrt((EARTH_M + 1.21049e7) ** 2 - EARTH_M ** 2), half = 6 * 2.7 * AU_M;
+  const view = { width: 960, height: 600, focalPx: 600 }, channels = valueOf(channelsOf(visibleBands)), places = new RenewedPlaces(new Set([1]));
+  const picture = (joins: boolean) => {
+    const one = new LightScene(view, visibleBands, channels);
+    one.surfaceHits = createSurfaceHitGrid(8, 8);
+    if (joins) one.add({ kind: 'custom-volume', address: 'dust', frame: 0, unitM: 1, hookId: 8, least: [-half, -half, -half], edge: 2 * half, params: [0, 0, 0, 0], blocks: [] });
+    return places.since(one, undefined, () => 'yes');
+  };
+  picture(false);
+  expect(picture(false)).toBe('goes on');
+  expect(picture(true), 'the sky round the world is asked for again').toEqual([[0, 0, 960, 600]]);
+  expect(places.behindM, 'and nothing of the world').toBeGreaterThan(limbM);
 });

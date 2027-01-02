@@ -1,10 +1,8 @@
 import type { TimeMode, Eye } from '../ages/seen';
 import { failed, succeeded, unhandled, type Result } from '../../core/result';
-import { cosmicInstantAt } from '../ages/cosmic-time';
 import type { Common } from '../common';
-import type { Clock, Place } from '../interface';
+import type { Place } from '../interface';
 import { read, written, type Moment } from './clock';
-import type { TimeLimitFault } from './now';
 
 export type Sight =
   | { readonly mode: Exclude<TimeMode, 'light-stopped'> }
@@ -43,8 +41,4 @@ export function standOf(sight: Sight, moment: Moment, place: Place): { readonly 
     case 'light-stopped': return sight.stoppedAt;
     default: return unhandled(sight);
   }
-}
-export function clockOf(sight: Sight, moment: Moment, place: Place, how: Common): Result<Clock, TimeLimitFault> {
-  const stand = standOf(sight, moment, place), now = cosmicInstantAt(stand.moment, how);
-  return now.ok ? succeeded({ etaNow: now.value.etaMpc, s: sight.mode === 'everywhere' ? 0 : 1, origin: stand.place }) : now;
 }

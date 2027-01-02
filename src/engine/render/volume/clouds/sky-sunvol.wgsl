@@ -15,11 +15,11 @@ struct SunFill {
   fromRect: vec4u,
 }
 
-@group(0) @binding(14) var<uniform> sunFill: SunFill;
-@group(0) @binding(15) var<storage, read_write> sunOut: array<u32>;
+@group(0) @binding(2) var<uniform> sunFill: SunFill;
+@group(0) @binding(3) var<storage, read_write> toward: array<u32>;
 
 fn sun_fill_depth(i: u32) -> f32 {
-  return unpack2x16float(sunOut[i >> 1u])[i & 1u];
+  return unpack2x16float(toward[i >> 1u])[i & 1u];
 }
 
 fn sun_fill_z(k: u32) -> f32 {
@@ -83,13 +83,3 @@ fn sun_fill_at(base: u32, id: vec2u, n: u32, k: u32) -> f32 {
   return far + sum * l / f32(ns);
 }
 
-@compute @workgroup_size(4, 8)
-fn fillSunVol(@builtin(global_invocation_id) g: vec3u) {
-  let id = vec2u(2u * g.x, g.y) + sunFill.fromRect.xy;
-  let n = sunFill.at.y;
-  if (2u * g.x >= sunFill.fromRect.z || g.y >= sunFill.fromRect.z || id.x >= n || id.y >= n) { return; }
-  let k = sunFill.at.w;
-  let base = sunFill.fromRect.w;
-  let me = sunFill.at.x + (k * n + id.y) * n + id.x;
-  sunOut[me >> 1u] = pack2x16float(min(vec2f(sun_fill_at(base, id, n, k), sun_fill_at(base, id + vec2u(1u, 0u), n, k)), vec2f(6e4)));
-}

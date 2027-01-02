@@ -8,6 +8,7 @@ const MODES: Readonly<Record<string, LightMode>> = {
   'interstellar/light': 'light',
   ...Object.fromEntries(['cracks', 'light-seams', 'shaded-by', 'ground-faults', 'ground-sun', 'ground-sky', 'ground-back', 'ground-colour', 'hill-shadow', 'thing-shadow'].map(id => [id, 'light'] as const)),
   'light-picture/exact': 'light',
+  'light-picture/marched': 'light',
   'light-picture/plain': 'light',
   'light-picture/signature': 'light',
   'light-picture/eye': 'light',
@@ -31,6 +32,8 @@ const SEEN_THROUGH: Readonly<Record<string, string>> = {
 
 export const pictureInstrument = (view: string | undefined, chosen?: string): string | undefined =>
   view !== undefined && Object.hasOwn(SEEN_THROUGH, view) ? SEEN_THROUGH[view] : chosen;
+
+export const pictureMarched = (view?: string): boolean => view === 'light-picture/marched';
 
 export function pictureExact(view?: string): boolean {
   return view === 'light-picture/exact';

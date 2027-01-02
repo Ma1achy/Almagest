@@ -6,7 +6,8 @@ import { keyOf, openCatalogue } from '../../../../src/universe/catalogue';
 import { shortOf } from '../../../../src/universe/catalogue/hosts';
 import { TILE, type Vec3 } from '../../../../src/universe/interface';
 import { catalogueCauses } from '../../../../src/session/web/recipe';
-import { cosmologyIn, NONE } from '../../../../src/universe/common';
+import { NONE } from '../../../../src/universe/common';
+import { cosmologyIn } from '../../../../src/universe/cosmology';
 import { valueOf } from '../../names/value';
 
 it('uses the recipe expansion for catalogue dates, light and tile work', async () => {

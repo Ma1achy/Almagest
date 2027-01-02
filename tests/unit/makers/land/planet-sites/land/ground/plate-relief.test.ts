@@ -54,7 +54,7 @@ it('finds more than thirty shaped features by following generated tectonic and i
   }
   expect(found.size).toBeGreaterThan(30);
   const kinds = new Set([...found.keys()].map(key => key.split('/')[1]));
-  expect(kinds).toEqual(new Set(['uplift swell', 'shield volcano', 'rift valley', 'impact crater']));
+  expect(kinds).toEqual(new Set(['uplift swell', 'shield volcano', 'rift valley', 'impact crater', 'lava tongue']));
   console.log('Generated features', found.size, 'across', kinds.size, 'kinds');
 });
 

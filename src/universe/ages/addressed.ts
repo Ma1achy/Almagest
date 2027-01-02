@@ -6,7 +6,7 @@ import { catalogueAddress } from '../catalogue/address';
 import type { Common } from '../common';
 import type { Address } from '../interface';
 import type { Spec } from '../systems/record';
-import { timeLimitWords } from '../time/now';
+import { timeLimitWords } from '../time/limit-words';
 import { stateAt, type AgeFault, type AgeState } from './face';
 import { universeAgeAt } from './universe';
 

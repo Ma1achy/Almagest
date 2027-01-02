@@ -19,6 +19,7 @@ const cloudedAir = air
       region = cloudRegion(segment.bound, oKm, d, max(region.endKm, dist + t));
       if (left || region.present) { airHeld.nextT = -1.0; }
     }
+    cloudTopKm = select(0.0, cl_top(region.cfg), region.present);
     let coverage = cloudCoverage(region, dist + t, foot);
     needCoarse = coverage.x < 1.0 || cloudCoverage(region, dist + t + coverage.y, foot).x < 1.0;
     bd.y = min(region.endKm - dist - t, coverage.y);`)

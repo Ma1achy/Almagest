@@ -30,10 +30,10 @@ const MS_A_BYTE = 3 / (1 << 20), OF_LATE = 1 / 5;
 
 const rowFactor = (frameMs = FRAME_MS) => frameMs > FRAME_MS ? DOWN : frameMs < QUICK * FRAME_MS ? UP : 1;
 // source: MEASURED, low Earth on the built page (2 January 2027, 1cbbf2d8a8), pictures of .8 s let 2.9 pages in each, and 1,310 that were made waited up to 116 s: what a picture may send goes by the time it stands
-export const lateRoomBytes = (stoodMs = 0) => Math.min(MOST_A_PICTURE_BYTES, Math.max(ROWS_A_FRAME_BYTES, stoodMs > FRAME_MS ? OF_LATE * stoodMs / MS_A_BYTE : 0));
+export const lateRoomBytes = (stoodMs = 0, mostBytes = MOST_A_PICTURE_BYTES) => Math.min(mostBytes, Math.max(ROWS_A_FRAME_BYTES, stoodMs > FRAME_MS ? OF_LATE * stoodMs / MS_A_BYTE : 0));
 
 // source: OURS, rows and all others share one bound; rows keep half of what the picture's time can send, so that ground still comes while others send much
-const besideOthers = (boundBytes: number, othersBytes: number, stoodMs: number) => Math.max(lateRoomBytes(stoodMs) / 2, boundBytes - othersBytes);
+const besideOthers = (boundBytes: number, othersBytes: number, lateBytes: number) => Math.max(lateBytes / 2, boundBytes - othersBytes);
 
 export interface HeldRows {
   count: number;
@@ -74,12 +74,12 @@ export class FreeRows {
 export class RowRoom {
   constructor(public leftBytes = Infinity, readonly wholeBytes = ROWS_A_FRAME_BYTES, private readonly roomBytes = PAGES_SHARE * wholeBytes) {}
   // source: MEASURED, Mars on the chip (1 January 2027), pictures that stood 1.2 to 2 s let in 1.6 pages each, for the page's own 25 to 41 ms were taken for the whole of them; what a picture can send goes by how long it stands
-  next(frameMs?: number, othersBytes = 0, freeBytes = 0, pictureMs = frameMs) {
+  next(frameMs?: number, othersBytes = 0, freeBytes = 0, pictureMs = frameMs, mostBytes?: number) {
     const used = this.roomBytes - this.leftBytes > this.wholeBytes / 3;
     const timing = rowFactor(frameMs), factor = timing === UP && !used ? 1 : timing;
     const stoodMs = Math.max(frameMs ?? 0, pictureMs ?? 0);
-    const whole = Math.max(lateRoomBytes(stoodMs), Math.min(MOST_ROWS_BYTES, factor * this.wholeBytes));
-    const room = PAGES_SHARE * Math.max(besideOthers(whole, othersBytes, stoodMs), freeBytes) + Math.min(0, this.leftBytes);
+    const late = lateRoomBytes(stoodMs, mostBytes), whole = Math.max(late, Math.min(MOST_ROWS_BYTES, factor * this.wholeBytes));
+    const room = PAGES_SHARE * Math.max(besideOthers(whole, othersBytes, late), freeBytes) + Math.min(0, this.leftBytes);
     return new RowRoom(room, whole, room);
   }
   // source: OURS, what has to come in this frame is owed by the next ones
@@ -99,13 +99,19 @@ interface Place<K> { readonly key: K; readonly place: number; readonly owner: st
 export class FreePlaces<K> {
   private readonly all = new Map<K, Place<K>>();
   private free: number[] = [];
+  // source: OURS, a page that is laid anew keeps its place, so that only what changed in it is sent
+  private readonly owned = new Map<string, number>();
   private now = 0;
   most = Infinity;
   mostResting = Infinity;
   end = 0;
 
   get resting() { let count = 0; for (const { wanted } of this.all.values()) count += Number(wanted < this.now); return count; }
-  begin() { this.now++; }
+  begin() {
+    this.now++;
+    for (const place of this.owned.values()) this.free.push(place);
+    this.owned.clear();
+  }
 
   keep(key: K) {
     const held = this.all.get(key);
@@ -114,9 +120,12 @@ export class FreePlaces<K> {
   }
 
   release(owners: ReadonlySet<string>, coming: number) {
-    for (const one of this.all.values()) if (one.wanted < this.now && owners.has(one.owner)) this.letGo(one);
+    for (const one of this.all.values()) if (one.wanted < this.now && owners.has(one.owner)) {
+      if (this.owned.has(one.owner)) this.letGo(one);
+      else { this.all.delete(one.key); this.owned.set(one.owner, one.place); }
+    }
     const resting = [...this.all.values()].filter(({ wanted }) => wanted < this.now);
-    const short = Math.max(coming - this.free.length - Math.max(0, this.most - this.end), resting.length - this.mostResting);
+    const short = Math.max(coming - this.owned.size - this.free.length - Math.max(0, this.most - this.end), resting.length - this.mostResting);
     if (short > 0) {
       const gone = giveUp(resting, short);
       for (const one of gone.ok ? gone.value : resting) this.letGo(one);
@@ -126,7 +135,8 @@ export class FreePlaces<K> {
   }
 
   take(key: K, owner: string) {
-    const place = this.free.pop() ?? this.end++;
+    const own = this.owned.get(owner), place = own ?? this.free.pop() ?? this.end++;
+    this.owned.delete(owner);
     this.all.set(key, { key, place, owner, bytes: 1, wanted: this.now });
     return place;
   }

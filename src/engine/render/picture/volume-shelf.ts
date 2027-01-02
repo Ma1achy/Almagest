@@ -23,6 +23,12 @@ export class VolumeShelf {
 
   get wanted(): string[] { return [...this.held.values()].flatMap(block => block instanceof StoredTable && block.isWanted ? [block.key] : []); }
 
+  askFor(atMs: number): string[] {
+    const wanted = this.wanted;
+    for (const key of wanted) (this.held.get(key) as StoredTable).askedMs ??= atMs;
+    return wanted;
+  }
+
   // source: OURS, a table that has been asked for so long is told as missing, with how long
   late(nowMs: number): { readonly part: 'tables'; readonly says: string }[] {
     return [...this.held.values()].flatMap(block => block instanceof StoredTable && nowMs - (block.askedMs ?? nowMs) >= LATE_MS

@@ -4,7 +4,9 @@ import type { SurfaceHitEncodeStep } from '../picture/screen.gpu';
 import { LitCorners, type LaidCorners } from './lit-corners.gpu';
 import type { LitBody } from '../picture/lit-bodies';
 import { LACE_KEY, seaWords, waterFrames, waterOf, waterPart, waterVolumes, wavesKey } from './part';
-import { SURF_KEY } from './shores';
+import { sight } from '../picture/projection';
+import { evenLooks, openLooks, surfLooks, wetCells } from './surface/pieces';
+import { shoresKey, SURF_KEY } from './shores';
 import { WaterFinder, type StandingWaters } from './surface/find.gpu';
 import tileRows from './surface/tiles/rows.wgsl?raw';
 import type { Answer } from '../../../universe/address/faces';
@@ -30,6 +32,7 @@ import { renderPipeline, type PipelineFault } from '../gpu/pipelines.gpu';
 import { NEAR_M } from '../debug-picture/view';
 import { wet } from '../../../makers/land/planet-sites/wet';
 import { laterHost } from '../frame/later';
+import { SURFACE_HITS } from '../frame/order';
 import type { Seconds, UnitInterval } from '../../../core/units';
 import { passes } from '../../run/level/passing';
 import { RowTable } from '../debug-picture/rows/upload.gpu';
@@ -76,7 +79,7 @@ async function prepareWater(device: GPUDevice, crossing = false): Promise<Ready>
 const bringsWater = ({ planet }: Awaited) => !!planet && wet(planet);
 const wetAhead = ({ bodies }: FlatFrame) => !!bodies?.some(bringsWater);
 export const waterLater = ({ device }: Lease): Host<FlatFrame> => laterHost({
-  name: 'water', needs: ['scene', 'surface', 'views', 'pass'], laysHits: true, asks: ({ scene }) => scene.water.count > 0, volumeShaderParts: () => [waterPart], expects: bringsWater,
+  name: 'water', needs: ['scene', 'surface', 'views', 'pass', SURFACE_HITS], laysHits: true, marksHits: true, asks: ({ scene }) => scene.water.count > 0, volumeShaderParts: () => [waterPart], expects: bringsWater,
   async open() {
     const [drawn, crossing, hits, finder] = await Promise.all([prepareWater(device), prepareWater(device, true), ThingHits.open(device), WaterFinder.open(device)]);
     return new WaterHost(device, drawn, crossing, hits, finder);
@@ -88,6 +91,7 @@ const saysNone = (chosen: number, laid: LaidCorners | undefined) => laid ? `the 
 
 class WaterHost implements Host<FlatFrame> {
   readonly name = 'water';
+  readonly marksHits = true;
   readonly reusable = true;
   readonly chipMs = null;
   private readonly rows: RowTable;
@@ -140,7 +144,7 @@ class WaterHost implements Host<FlatFrame> {
     const given = waterVolumes(scene, picture, { corners: corners.revision, modes: modes.revision, given: ++this.told.given }, points?.view), searched = given.ok ? given.value : new Set<number>();
     this.given = { laced: !!scene.volumes.get(LACE_KEY), waters: scene.spaces.flatMap((_, frame) => {
       const tiles = scene.volumes.get(wavesKey(frame));
-      return tiles ? [{ frame, revision: tiles.revision, isSearched: searched.has(frame) }] : [];
+      return tiles ? [{ frame, revision: tiles.revision, isSearched: searched.has(frame), shored: !!scene.volumes.get(shoresKey(frame)) }] : [];
     }) };
     return given.ok ? succeeded(undefined) : given;
   }
@@ -183,7 +187,11 @@ class WaterHost implements Host<FlatFrame> {
     const waters = this.standing.waters.filter(({ isSearched }) => isSearched).flatMap(water => { const view = this.lit.viewOf(water.frame, scene.spaces); return view === undefined ? [] : [{ ...water, view }]; });
     const seen = this.standing.waters.map(({ frame }) => `${frame} through view ${this.lit.viewOf(frame, scene.spaces) ?? 'none'}`);
     this.hitsSay = `${count / 3} triangles drawn through views ${through.join()}${lost ? `, ${lost} of them without a width for ${bodies.join(', ')}, which the newest scene does not have` : ''}; waves of ${seen.join(', ') || 'no water'}`;
-    const found = this.finder.encode(step, { views, triangles: count / 3, laced: this.standing.laced, waters, rise: this.rise });
+    const { width, height } = step.target, wetOf = (frame: number) => {
+      const view = this.lit.viewOf(frame, scene.spaces)!, looks = !this.finder.finds ? evenLooks : waters.find(water => water.frame === frame)?.shored ? surfLooks : openLooks;
+      return wetCells(this.lit.corners, frame, sight(points.view, view), { width, height, focalPx: points.view.rows.floats[view * points.view.rows.stride + 11]! }, looks);
+    };
+    const found = this.finder.encode(step, { views, triangles: count / 3, laced: this.standing.laced, waters, rise: this.rise, wetOf });
     if (!found.ok) return found;
     return succeeded(this.standing.waters.length ? [] : ['its waves']);
   }
@@ -206,7 +214,7 @@ class WaterHost implements Host<FlatFrame> {
 
   state(): HostState { return { laid: [], coming: [], refused: [], shaders: {}, counts: {} }; }
 
-  get needs() { return this.ready.ok ? ['scene', 'surface', 'views', 'pass'] as const : []; }
+  get needs() { return this.ready.ok ? ['scene', 'surface', 'views', 'pass', SURFACE_HITS] as const : []; }
   get drawnMarks() { return this.hits.drawn; }
   get bytes() { return this.hits.bytes + this.lit.bytes + this.finder.bytes + this.rows.bytes + this.modes.bytes + (this.tiles?.buffer.size ?? 0) + (this.exposure?.size ?? 0); }
 

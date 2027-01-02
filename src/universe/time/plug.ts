@@ -6,7 +6,7 @@ export default {
   name: 'Ways of seeing time',
   ticket: 'one-cosmos-in-time',
   async doctor({ moment, how }) {
-    const [{ wallOf }, { timeLimitWords }] = await Promise.all([import('./wall'), import('./now')]);
+    const [{ wallOf }, { timeLimitWords }] = await Promise.all([import('./wall'), import('./limit-words')]);
     const wall = wallOf({ mode: 'light-running' }, moment, { cell: [0, 0, 0], offset: [0, 0, 0] }, how);
     if (!wall.ok) return { of: 'first light', state: 'late', says: timeLimitWords(wall.error), next: 'sight' };
     return wall.value

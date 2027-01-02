@@ -133,6 +133,48 @@ pub fn march(
         }
     }
 }
+#[derive(Clone, Copy)]
+struct Soak {
+    share: f64,
+    left: f32,
+}
+// source: OURS, a run that is to hold only what comes in must throw nothing back, or the sides of the square, which know of no wave that runs back, cut it into a pattern along an even shore. So a strip before every shore takes the wave in, as wide as the wave walks in so many periods; what it takes is known, f/2 a second of its way, and is given back afterwards
+// source: MEASURED on even beaches of .03, .1 and .2, waves of 5, 9 and 14 s at 0 to 40 degrees: the height along the shore swung by up to 46 % before, by 13 % at most with this strip
+const SOAK_PERIODS: f64 = 1.6;
+fn soaked(n: usize, dx: f64, w: f64, wet: &[bool], kk: &[[f64; 2]], t: &[f64]) -> Vec<Soak> {
+    let slow = |o: usize| if wet[o] { kk[o][0] / w } else { f64::INFINITY };
+    let mut away = vec![f64::INFINITY; n * n];
+    for o in 0..n * n {
+        if wet[o] && near(n, o).into_iter().flatten().any(|q| !wet[q]) {
+            away[o] = 0.5 * dx * slow(o);
+        }
+    }
+    march(n, dx, &slow, &mut away, None);
+    let period = std::f64::consts::TAU / w;
+    let mut all: Vec<Soak> = away.iter().map(|a| Soak { share: smooth(1.0, 0.0, (a / (SOAK_PERIODS * period)) as f32) as f64, left: 1.0 }).collect();
+    let mut order: Vec<usize> = (0..n * n).filter(|o| wet[*o] && t[*o].is_finite()).collect();
+    order.sort_by(|a, b| t[*a].total_cmp(&t[*b]).then(a.cmp(b)));
+    let mut took = vec![0f64; n * n];
+    for o in order {
+        let nb = near(n, o);
+        let (mut sum, mut c) = (0.0, 0.0);
+        for (a, b) in [(nb[0], nb[1]), (nb[2], nb[3])] {
+            let first = [a, b].into_iter().flatten().filter(|q| t[*q] < t[o]).min_by(|a, b| t[*a].total_cmp(&t[*b]));
+            if let Some(q) = first {
+                sum += (t[o] - t[q]) * took[q];
+                c += t[o] - t[q];
+            }
+        }
+        let rate = 0.25 * w * all[o].share / kk[o][1];
+        // source: OURS, a crest takes no less than the walk over a cell to cross one; where the sides or the sea tell the times, two places beside each other may be told almost the same
+        if c > 0.0 {
+            let walk = slow(o) * dx;
+            took[o] = sum / c + walk * walk * rate / c.max(walk);
+        }
+        all[o].left = det::exp(-took[o]) as f32;
+    }
+    all
+}
 struct Run<'a> {
     n: usize,
     dx: f64,
@@ -216,14 +258,18 @@ impl Run<'_> {
     }
 }
 fn even<const C: usize>(v: &mut Vec<[f32; C]>, wet: &[bool], n: usize, times: usize) {
+    even_each(v, wet, n, &vec![times; n * n]);
+}
+fn even_each<const C: usize>(v: &mut Vec<[f32; C]>, wet: &[bool], n: usize, times: &[usize]) {
     let mut b = v.clone();
-    for _ in 0..times {
+    for round in 0..times.iter().copied().max().unwrap_or(0) {
         {
             let v = &*v;
             par(&mut b, n * 16, |c, r| {
                 for (q, o) in r.iter_mut().enumerate() {
                     let z = c * n * 16 + q;
-                    if !wet[z] {
+                    if !wet[z] || times[z] <= round {
+                        *o = v[z];
                         continue;
                     }
                     let mut s = v[z];
@@ -245,6 +291,37 @@ fn even<const C: usize>(v: &mut Vec<[f32; C]>, wet: &[bool], n: usize, times: us
         std::mem::swap(v, &mut b);
     }
 }
+// source: the length of a wave grows with its own height as well as with the depth, so its number is that over the bed and four tenths of the wave
+fn over(depth_m: f64, hs: f64, w: f64, g: f64) -> [f64; 2] {
+    let e = (depth_m + 0.4 * hs.min(0.78 * depth_m + 0.12)).max(0.08);
+    let k = det::number(w, e, g);
+    [k, det::group(k, e)]
+}
+
+// source: OURS, a sea that reaches the outer edge of a square of coast: its height and the way it runs there, and the seconds that its crests took to it
+pub struct Arrival { pub hs: f32, pub way: f32, pub seconds: f64 }
+// source: Snell, over a bed that sinks straight out what runs along the shore stays as it was in deep water, so a slanting wave is followed by the rest of its number; Longuet-Higgins and Stewart 1964, the flow of energy between two rays stays the same
+// source: OURS, ESTIMATE, land and banks on the way are passed as if they lay two metres deep
+pub fn arrives(deep_sea: &Swell, depths_m: &[f64], steps_m: &[f64], edge_m: f64, g: f64) -> Arrival {
+    let (hs, w) = (deep_sea.hs as f64, std::f64::consts::TAU / deep_sea.period as f64);
+    let (sn, co) = det::sin_cos(deep_sea.dir as f64);
+    let k0 = w * w / g;
+    let ky = k0 * sn;
+    let out = |d: f64| {
+        let k = over(d.max(2.0), hs, w, g)[0];
+        (k * k - ky * ky).max(0.0).sqrt()
+    };
+    let mut seconds = 0.0;
+    for (pair, step) in depths_m.windows(2).zip(steps_m) {
+        seconds += step * 0.5 * (out(pair[0]) + out(pair[1])) / w;
+    }
+    let k = det::number(w, edge_m, g);
+    let slant = ky / k;
+    let straight = (1.0 - slant * slant).max(0.05).sqrt();
+    let grown = (0.5 * w / k0 * co.abs() / (det::group(k, edge_m) * w / k * straight)).sqrt();
+    Arrival { hs: (hs * grown) as f32, way: det::atan2(slant, -straight) as f32, seconds }
+}
+
 impl Map {
     pub fn solve(s: &Input) -> Map {
         use at::*;
@@ -281,10 +358,7 @@ impl Map {
             let mut v = vec![[0f64; 2]; n * n];
             par(&mut v, n, |j, r| {
                 for (i, o) in r.iter_mut().enumerate() {
-                    let d = (-soft[j * n + i][0] as f64).max(0.0);
-                    let e = d + 0.4 * hs.min(0.78 * d + 0.12);
-                    let k = det::number(w, e.max(0.08), g);
-                    *o = [k, det::group(k, e.max(0.08))];
+                    *o = over((-soft[j * n + i][0] as f64).max(0.0), hs, w, g);
                 }
             });
             v
@@ -356,6 +430,8 @@ impl Map {
                 [((1.0 - m / band).powi(2)) as f32 * 0.5, (h * b) as f32, (h * a) as f32]
             })
             .collect();
+        let soak = soaked(n, dx, w, &wet, &kk, &t);
+        let rim_soaked: Vec<[f32; 3]> = rim.iter().zip(&soak).map(|(r, s)| [r[0], r[1] * s.left, r[2] * s.left]).collect();
         let cell = |loss: bool, wall: bool| -> Vec<[f32; 3]> {
             let mut v = vec![[0f32; 3]; n * n];
             par(&mut v, n, |j, r| {
@@ -379,10 +455,8 @@ impl Map {
                     }
                     {
                         let d = -soft[z][0];
-                        f += 0.5
-                            * w
-                            * smooth(0.45 * hs as f32 + 0.1, 0.0, d) as f64
-                            * if wall { 1.0 - bed[z][1] as f64 } else { 1.0 };
+                        let strand = smooth(0.45 * hs as f32 + 0.1, 0.0, d) as f64;
+                        f += 0.5 * w * if wall { strand * (1.0 - bed[z][1] as f64) } else { strand.max(soak[z].share) };
                     }
                     if loss {
                         let d = (-soft[z][0] as f64).max(0.05);
@@ -405,10 +479,17 @@ impl Map {
         let far = t.iter().filter(|v| v.is_finite()).fold(0.0, |a: f64, b| a.max(*b))
             - inflow.iter().fold(f64::MAX, |a, b| a.min(*b));
         let steps = ((1.5 * far / per_s).ceil() as usize + 6).min(60) * per;
-        let run = |c: Vec<[f32; 3]>| Run { n, dx, w, per, steps, cell: &c, wet: &wet, rim: &rim }.go();
-        let free = run(cell(false, false));
-        let worn = run(cell(true, false));
-        let full = run(cell(true, true));
+        let run = |c: Vec<[f32; 3]>, rim: &[[f32; 3]]| Run { n, dx, w, per, steps, cell: &c, wet: &wet, rim }.go();
+        let given_back = |mut f: Vec<[f32; 2]>| {
+            for (v, s) in f.iter_mut().zip(&soak) {
+                v[0] /= s.left;
+                v[1] /= s.left;
+            }
+            f
+        };
+        let free = given_back(run(cell(false, false), &rim_soaked));
+        let worn = given_back(run(cell(true, false), &rim_soaked));
+        let full = run(cell(true, true), &rim);
         let back = |f: &[[f32; 2]]| -> Vec<[f32; 2]> {
             let mut v: Vec<[f32; 2]> = vec![[0.0; 2]; n * n];
             par(&mut v, n, |j, r| {
@@ -423,12 +504,12 @@ impl Map {
             });
             v
         };
-        let len = std::f64::consts::TAU / det::number(w, (1.5 * hs).max(1.0), g) / dx;
-        let times = ((0.24 * len).powi(2) * 1.25).clamp(4.0, 900.0) as usize;
+        // source: OURS, MEASURED where two squares meet: what runs back from a shore and from the sides of a square stands as ripples half a wave long, so the height of the waves that come in is evened over a third of the wave of each place; over that of the surf alone it stood up to a third off in deeper water, and otherwise in each square
+        let times: Vec<usize> = kk.iter().map(|k| ((0.32 * std::f64::consts::TAU / k[0] / dx).powi(2) * 1.25).clamp(4.0, 900.0) as usize).collect();
         let mut gf = back(&free);
-        even(&mut gf, &wet, n, times);
+        even_each(&mut gf, &wet, n, &times);
         let mut gw = back(&worn);
-        even(&mut gw, &wet, n, times);
+        even_each(&mut gw, &wet, n, &times);
         let mut rest = vec![[0f32; 2]; n * n];
         par(&mut rest, n, |j, r| {
             for (i, o) in r.iter_mut().enumerate() {

@@ -20,8 +20,8 @@ export function ranges(size: number, hands: number): Range[] {
   return Array.from({ length: count }, (_, i) => ({ first: edge(i), end: edge(i + 1) }));
 }
 
-function* rows(core: Core, c: Vector3, { size, halfKm }: PagePlan, { first, end }: Range) {
-  madeRecord(core.begin_page(...c, halfKm, size), 'the bands of a cloud page');
+function* rows(core: Core, c: Vector3, { size, halfKm, cutKm = 0 }: PagePlan, { first, end }: Range) {
+  madeRecord(core.begin_page(...c, halfKm, size, cutKm), 'the bands of a cloud page');
   if (first) madeRecord(core.first_row(first), 'the first row of a band');
   const words = new Uint32Array((end - first) * size * PAGE_WORDS);
   for (let row = first; row < end; row += ROWS) {
@@ -46,6 +46,13 @@ export function* layRange(core: Core, c: Vector3, page: PagePlan, range: Range):
   const words = yield* rows(core, c, page, range);
   madeRecord(core.page_limits(), 'the bounds of a cloud band');
   return { ...range, words, limits: heights(core) };
+}
+
+// The joined page as the sky of this hand, so that what is read from it can be laid here
+export function takePage(core: Core, { c, halfKm, size }: CloudPageInput, bands: readonly SkyBand[]): void {
+  const start = core.room(size * size * PAGE_WORDS);
+  for (const { first, words } of bands) new Uint32Array(core.memory.buffer, start + 4 * first * size * PAGE_WORDS, words.length).set(words);
+  madeRecord(core.take_page(...c, halfKm, size), 'a page from other hands');
 }
 
 export function joinBands(core: Core, c: Vector3, { size, halfKm }: PagePlan, bands: readonly SkyBand[]): CloudPageInput {

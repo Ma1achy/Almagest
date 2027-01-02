@@ -5,7 +5,7 @@ import type { AddressedVerbAsk } from '../../../universe/address/verb';
 import type { Common } from '../../../universe/common';
 import { written, type Moment } from '../../../universe/time/clock';
 import { firstLightAt } from '../../../universe/time/afterglow';
-import { timeLimitWords } from '../../../universe/time/now';
+import { timeLimitWords } from '../../../universe/time/limit-words';
 import { deepFieldFromCatalogue, loadDeepFieldBackground, SPACE_TELESCOPE_10MIN, warmDeepFieldSlices } from './background/deep-field';
 import { earlySoon } from './core';
 import { solveGasVolume } from './gas/march';

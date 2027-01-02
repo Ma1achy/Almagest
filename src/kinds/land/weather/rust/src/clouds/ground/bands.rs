@@ -13,10 +13,10 @@ pub struct Bands {
 }
 
 impl Bands {
-    pub fn new(c: V, radius_km: f64, half_km: f64, size: usize) -> Self {
+    pub fn new(c: V, radius_km: f64, half_km: f64, size: usize, cut_km: f64) -> Self {
         Self {
             page: Page::new(c, radius_km, half_km, size),
-            footprint: Footprint::new(c, radius_km, half_km, size),
+            footprint: Footprint::new(c, radius_km, half_km, size).cut_at(cut_km),
             origin: 0,
             first: 0,
             carry: Vec::new(),

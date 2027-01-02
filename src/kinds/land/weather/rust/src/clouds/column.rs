@@ -8,7 +8,7 @@ fn one_sheet(veil: f32, lid: f32, over: f32) -> (f32, f32) {
     (mix(veil, lid, mix(over, smooth(0.4, 0.6, over), apart)), keep)
 }
 
-// source: ESTIMATE, the most of its vapour that a column holds as cloud: storms of the tropics hold some 5 of 50 kg/m2 and more under their heaviest rain, the ice belt of Mars 1 to 3 of some 15 g/m2 (Smith 2004, from MEMORY)
+// source: ESTIMATE, the most of its vapour that a column holds as cloud. In crystals of 40 um it gives Mars a depth of .1; its ice belt has .28 (Khayat and others 2023), in finer ones
 const MOST_CONDENSED: f32 = 0.2;
 const DROP_M: f32 = 8e-6;
 const ICE_M: f32 = 40e-6;
@@ -31,6 +31,25 @@ fn hold_water(c: &mut Col, vapour_kg_m2: f32, surface_k: f32) {
 }
 
 impl Sky {
+    pub(crate) fn wind_direction(e: V, n: V, u: f32, v: f32) -> V {
+        let speed = ((u * u + v * v) as f64).sqrt();
+        if speed < 1e-3 { e } else { add(sc(e, u as f64 / speed), n, v as f64 / speed) }
+    }
+
+    pub(crate) fn upwind(&self, d: V, along: V) -> [f32; 6] {
+        self.land.read(unit(add(d, along, -45.0 / self.r)))
+    }
+
+    pub(crate) fn storm_wind(&self, d: V, f: &[f32; C]) -> [f32; 2] {
+        let (east, north) = frame(d);
+        let w = self.model.wind(d, f[ch::UL], f[ch::UL + 1], 0.95);
+        [dot(w, east) as f32, dot(w, north) as f32]
+    }
+
+    pub(crate) fn cyclone_at(&self, d: V, tx: f64) -> Option<crate::cyclone::Core> {
+        self.model.storms.iter().find_map(|st| crate::cyclone::core(st, d, self.r, tx as f32, self.hours))
+    }
+
     pub fn column(&self, d: V, tx: f64, f: &[f32; C]) -> Col {
         if self.kind > 0 {
             return self.other(d, tx, f);
@@ -47,13 +66,7 @@ impl Sky {
         let mut lens = 0f32;
         let v3 = |k: usize| sc([f[k] as f64, f[k + 1] as f64, f[k + 2] as f64], r);
         let (e, n) = frame(d);
-        let dir = |u: f32, v: f32| {
-            let s = ((u * u + v * v) as f64).sqrt();
-            if s < 1e-3 {
-                return e;
-            }
-            add(sc(e, u as f64 / s), n, v as f64 / s)
-        };
+        let dir = |u, v| Self::wind_direction(e, n, u, v);
         let (ul, vl, uh, vh) = (f[ch::UL], f[ch::UL + 1], f[ch::UH], f[ch::UH + 1]);
         let (wl, wh) = (dir(ul, vl), dir(uh, vh));
         let spl = (ul * ul + vl * vl).sqrt();
@@ -113,18 +126,12 @@ impl Sky {
                 );
         let gm = 1.49 * hour(&|q, s| fbm(q, 60.0, 0.35, tx, 0.40, 13u32.wrapping_add(s)).0, ul, vl);
         let vm = 2.2 * fbm_rest(60.0, 0.35, tx, 0.40);
-        let mut hc: Option<crate::cyclone::Core> = None;
-        for st in &self.model.storms {
-            if let Some(c) = crate::cyclone::core(st, d, r, tx as f32, self.hours) {
-                hc = Some(c);
-                break;
-            }
-        }
-        let hc = hc.unwrap_or(crate::cyclone::Core { calm: 1.0, shallow: 1.0, ..Default::default() });
+        let hc = self.cyclone_at(d, tx)
+            .unwrap_or(crate::cyclone::Core { calm: 1.0, shallow: 1.0, ..Default::default() });
         let in_storm = hc.calm < 1.0;
         let wl = if in_storm {
-            let w = self.model.wind(d, ul, vl, 0.95);
-            dir(dot(w, e) as f32, dot(w, n) as f32)
+            let [u, v] = self.storm_wind(d, f);
+            dir(u, v)
         } else {
             wl
         };
@@ -769,9 +776,8 @@ impl Sky {
             c[3] = base0.max(0.5) + hgt;
             c[4] = c[3] + 0.3;
         }
-        let up = |k: f64| self.land.read(unit(add(d, wl, -k / r)));
         let lee = if tx < 6.0 && spl > 4.0 {
-            let q = up(45.0);
+            let q = self.upwind(d, wl);
             smooth(0.7, 2.2, (q[0] * 1e-3).max(0.0) - hgt + 0.5 * q[1].min(1.0)) * smooth(0.35, 0.7, rh1)
         } else {
             0.0

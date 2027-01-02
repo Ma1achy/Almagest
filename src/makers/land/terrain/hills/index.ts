@@ -16,12 +16,12 @@ interface Core extends Exports {
   fields(n: number): number;
   craters(n: number): number;
   indices(n: number): number;
-  hills(texelM: number, shortestM: number, fine: boolean, ...waves: Waves): void;
+  hills(texelM: number, fine: boolean, ...waves: Waves): void;
   stamp(texelM: number, lastN1: number, airless: boolean, heightAlone: boolean, after: boolean): number;
   broad(seed: number, ageGyr: number, x: number, y: number, z: number, width: number): number;
 }
 
-const kernel = wasmCore<Core>('hills', () => new URL('./hills.wasm', import.meta.url), '0297aaf0ac3d');
+const kernel = wasmCore<Core>('hills', () => new URL('./hills.wasm', import.meta.url), 'db1be8885faf');
 const loaded = new WeakSet<Core>();
 const packed = new WeakMap<Core, object>();
 const width = sampleFields.length;
@@ -66,7 +66,7 @@ export class HillPage {
     }
   }
 
-  block(points: Float64Array, craters: readonly Crater[], texelM: number, shortestM: number, hills: Waves, fine: Waves,
+  block(points: Float64Array, craters: readonly Crater[], texelM: number, hills: Waves, fine: Waves,
     lastN1: number, heightAlone: boolean, flood: (samples: Float64Array) => boolean) {
     kernel.ask(core => {
       prepare(core);
@@ -80,8 +80,8 @@ export class HillPage {
       for (let i = 0; i < craters.length; i++) ids[i] = this.positions.get(craters[i]!) ?? broken('Pack all impacts before focusing a block');
       const samples = () => new Float64Array(core.memory.buffer, start, points.length);
       samples().set(points);
-      core.hills(texelM, shortestM, false, ...hills);
-      core.hills(texelM, shortestM, true, ...fine);
+      core.hills(texelM, false, ...hills);
+      core.hills(texelM, true, ...fine);
       const stamp = (after: boolean) => madeRecord(core.stamp(texelM, lastN1, true, heightAlone, after), 'impact block');
       stamp(false);
       if (flood(samples())) stamp(true);

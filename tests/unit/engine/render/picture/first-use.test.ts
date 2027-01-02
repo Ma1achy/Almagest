@@ -4,6 +4,7 @@ import { FramesNow } from '../../../../../src/engine/render/camera/flight/frames
 import { bodiesOnTheWay } from '../../../../../src/engine/render/level/bodies-in-sight';
 import { LightScreen, openScreen } from '../../../../../src/engine/render/picture/screen.gpu';
 import { airPart } from '../../../../../src/engine/render/volume/air/part';
+import { GALAXY_HOOK } from '../../../../../src/engine/render/volume/galaxies/part';
 import type { BodyScene } from '../../../../../src/engine/simulate/worlds/scene';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { valueOf } from '../../../names/value';
@@ -31,12 +32,45 @@ it('uses the large pipelines once before the light picture opens, and waits for 
   waits.shift()!();
   let woken = 0;
   (await opening).syncBodies([airPart.steamy], [{ hookId: airPart.hookId, frame: 1 }], [], () => { woken++; });
-  await vi.waitFor(() => expect(waits).toHaveLength(1), 60_000);
-  expect(uses().at(-1)).toBe('Compose body space');
+  await vi.waitFor(() => expect(waits).toHaveLength(2), 60_000);
+  expect(uses().slice(3).sort()).toEqual(['Compose body space', 'Compose light tiles']);
   expect(woken).toBe(0);
-  waits.shift()!();
+  for (const go of waits.splice(0)) go();
   await vi.waitFor(() => expect(woken).toBe(1));
   screen!.destroy();
+}, 120_000);
+
+// source: MEASURED, the first visit of a build to Mars on the chip (2 January 2027): 4.3 s for the program of the galaxies, and no light before it
+it('opens the light picture while the programs of the galaxies are still being made, and says what is lacking', async () => {
+  const { sim } = await opened('swiftshader'), make = sim.device.createComputePipelineAsync, asked: string[] = [];
+  let go = () => {};
+  const held = new Promise<void>(done => { go = done; });
+  sim.device.createComputePipelineAsync = async d => {
+    const { label } = d.compute.module;
+    asked.push(label);
+    if (label === 'Compose light tiles with galaxies' || label === 'Measure volumes') await held;
+    return make.call(sim.device, d);
+  };
+  const screen = valueOf(await openScreen(sim.device, 'bgra8unorm')), state = screen as unknown as { galaxies?: object };
+  await vi.waitFor(() => expect(asked).toContain('Compose light tiles with galaxies'));
+  expect(state.galaxies).toBeUndefined();
+  go();
+  await vi.waitFor(() => expect(state.galaxies).toBeDefined());
+  screen.destroy();
+}, 120_000);
+
+it('says so when the device refuses the programs that measure the galaxies, which are drawn all the same', async () => {
+  const { sim } = await opened('swiftshader'), make = sim.device.createComputePipelineAsync;
+  sim.device.createComputePipelineAsync = async d => {
+    if (d.compute.module.label === 'Measure volumes') throw Error('too long');
+    return make.call(sim.device, d);
+  };
+  const screen = valueOf(await openScreen(sim.device, 'bgra8unorm')), state = screen as unknown as { galaxies?: object; packed?: object };
+  state.packed = { customVolumes: [{ hookId: GALAXY_HOOK, address: '10/1' }] };
+  expect(screen.undrawn).toEqual(['10/1: galaxies: their program is being made']);
+  await vi.waitFor(() => expect(screen.undrawn).toEqual(['10/1: galaxies: drawn with the escape of their light unmeasured, the device refused the programs that measure it']));
+  expect(state.galaxies).not.toBe('refused');
+  screen.destroy();
 }, 120_000);
 
 it('uses nothing before its time where a processor draws', async () => {

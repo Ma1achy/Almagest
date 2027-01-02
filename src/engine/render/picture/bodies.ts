@@ -19,6 +19,15 @@ export function bodiesHeld(offered: readonly BodyShaderPart[], held: readonly { 
   return [...frames].slice(0, MAX_BODY_SPACES).map(([frame, hooks]) => ({ frame, parts: offered.filter(({ hookId }) => hooks.has(hookId)) }));
 }
 
+// source: OURS, what the rays of a picture cost is known by the matter that stands in it and the programs that march it, and not by whose it is: a far galaxy that changes its table makes no other kind. An air with the tables of its clouds is another matter than one without
+export function matterKind(stands: readonly { readonly hookId: number; readonly keys: readonly string[] }[], deep: readonly { readonly id: string; readonly hookId: number }[], drawn: readonly { readonly program: { readonly parts: readonly { readonly id: string; readonly hookId: number }[] } }[]): string {
+  const parts = [...deep, ...drawn.flatMap(({ program }) => program.parts)], said = stands.flatMap(({ hookId, keys }) => {
+    const names = [...new Set(parts.filter(part => part.hookId === hookId).map(({ id }) => id))].sort();
+    return names.length ? [names.join(' and ') + (keys.some(key => key.startsWith('clouds/')) ? ' over cloud tables' : '')] : [];
+  });
+  return [...new Set(said)].sort().join(', ') || 'empty sky';
+}
+
 const AT_ONCE = 2;
 const lengthOf = ({ modules }: BodyShaderPart) => modules.reduce((sum, text) => sum + text.length, 0);
 const count = (parts: readonly BodyShaderPart[], among: readonly BodyShaderPart[], of: 'id' | 'hookId') => parts.reduce((sum, part) => sum + Number(among.some(one => one[of] === part[of])), 0);

@@ -16,6 +16,8 @@ const cell = new Table('CLOUD_CELL', {
   joined: ['faces', 'turn', 'pad2', 'pad3'],
 } as const);
 
+export const CLOUD_CELL_WORDS = cell.rows * 4;
+
 // source: region.wgsl, a ray reads the sky that comes or the one that goes, and every other cloud
 const TURNS = { comes: 1, goes: 2 } as const;
 
@@ -40,11 +42,11 @@ export const steamModules = [box, cell.wgsl(), steamGiverCode(region), ...steamI
 export function cloudBlock(space: FlatSpace, address: string, revision: number): Answer<{ block: VolumeBlock; count: number; steam: boolean; live?: readonly Pick<VolumeBoundRecord, 'up' | 'surfaceM' | 'dense'>[] } | undefined> {
   const records = (space as Partial<VolumeSpace>).volumes?.filter(v => v.flags & VOLUME_FLAG_PORTED_SKY);
   if (!records?.length) return succeeded(undefined);
-  const count = records.length, near = new Map<Float32Array, number>(), stored = new Set<StoredTable>();
-  let billows: Float32Array | StoredTable | undefined, words = count * cell.rows * 4;
+  const count = records.length, near = new Map<Float32Array, number>(), stored = new Set<VolumeBlock>(), ranges = new Map<string, VolumeBlock>();
+  let billows: Float32Array | StoredTable | undefined, words = count * CLOUD_CELL_WORDS;
   const named: (readonly (Float32Array | StoredTable)[])[] = [];
   for (const record of records) {
-    if (!record.offsets || record.extras?.length !== 5)
+    if (!record.offsets || record.extras?.length !== (record.resident ? 1 : 5))
       return failed({ kind: 'part-not-in-yet', what: 'Cloud data at ' + address });
     const own = record.extras.map((data, i) => record.sharedBillows && i === 2 ? billows ??= data : data);
     for (const table of own) {
@@ -68,9 +70,17 @@ export function cloudBlock(space: FlatSpace, address: string, revision: number):
     if (placed.has(config)) continue;
     placed.add(config);
     for (const { word, buffer, wordsPerUnit } of record.offsets!) {
+      if (record.resident) {
+        const range = record.resident[buffer];
+        if (!range) return failed({ kind: 'part-not-in-yet', what: 'Sky range at ' + address });
+        const key = 'sky/' + range.id + '/' + range.firstWord;
+        ranges.set(key, { key, revision: 0, data: new Float32Array(), room: range.words / 4, source: range });
+        pointers.push({ word: head + word, base: heads[head + word]!, wordsPerUnit, table: key, at: -range.firstWord });
+        continue;
+      }
       const table = own[buffer]!, where = table instanceof StoredTable ? { table: table.key, at: 0 } : { at: near.get(table)! };
       pointers.push({ word: head + word, base: heads[head + word]!, wordsPerUnit, ...where });
     }
   }
-  return succeeded({ count, steam: records.every(record => record.dense), ...records.some(record => record.live) && { live: records }, block: { key: 'clouds/' + address, revision, data, pointers, sky: true, tables: [...stored] } });
+  return succeeded({ count, steam: records.every(record => record.dense), ...records.some(record => record.live) && { live: records }, block: { key: 'clouds/' + address, revision, data, pointers, sky: true, tables: [...stored, ...ranges.values()] } });
 }

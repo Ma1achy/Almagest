@@ -1055,6 +1055,7 @@ export function reprojectUniformWords(
   renew: readonly PixelRect[] = [],
   behindM = 0,
   useSurfaceMotion = true,
+  outshinesWm2Sr = 0,
 ): Uint32Array<ArrayBuffer> {
   const words = new Uint32Array(28 + 4 * RENEW_RECTS);
   const floats = new Float32Array(words.buffer);
@@ -1079,6 +1080,7 @@ export function reprojectUniformWords(
   floats[20] = deltaEyePrevCamM[0];
   floats[21] = deltaEyePrevCamM[1];
   floats[22] = deltaEyePrevCamM[2];
+  floats[23] = outshinesWm2Sr;
   words[24] = rowStart >>> 0;
   words[25] = rowCount >>> 0;
   words[26] = renew.length;
@@ -1117,8 +1119,10 @@ export function resolveUniformWords(
   white = 0,
   sea?: PlainSeaPlace,
   rim?: RimPlace,
+  pullAt = 0,
 ): Uint32Array<ArrayBuffer> {
   const words = new Uint32Array(40);
+  words[13] = pullAt;
   words[10] = tailAt;
   words[0] = width;
   words[1] = height;

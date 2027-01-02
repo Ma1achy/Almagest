@@ -42,3 +42,38 @@ it('begins work that has a hand of its own while every hand of the crew is held,
   expect(crew).toEqual(['long', 'long']);
   jobs.stop();
 });
+
+it('transfers weather fields once and returns page identities, cancellation and release without a readback', async () => {
+  const { port1, port2 } = new MessageChannel(), chip = new Chip(port2);
+  const stop = new AbortController(), pages: number[][] = [];
+  let release!: (id: number) => void;
+  const released = new Promise<number>(done => { release = done; });
+  const hand: ChipHand = {
+    async open() {},
+    async make() { return { texels: new ArrayBuffer(0) }; },
+    async sky(_id, request, signal, page) {
+      expect([...(request as { fields: Float32Array }).fields]).toEqual([1, 2, 3]);
+      page(1);
+      await new Promise<void>(done => signal.addEventListener('abort', () => done(), { once: true }));
+      return failed({ kind: 'chip', why: 'Sky withdrawn' });
+    },
+    releaseSky: release,
+  };
+  serveChip(port1, () => hand);
+  try {
+    const fields = Float32Array.of(1, 2, 3);
+    const answer = chip.laySky({ fields }, [fields.buffer], stop.signal, (id, index) => {
+      pages.push([id, index]);
+      stop.abort();
+    });
+    expect(fields.byteLength).toBe(0);
+    const { id, result } = await answer;
+    expect(pages).toEqual([[id, 1]]);
+    expect(result).toEqual(failed({ kind: 'chip', why: 'Sky withdrawn' }));
+    chip.releaseSky(id);
+    expect(await released).toBe(id);
+  } finally {
+    port1.close();
+    port2.close();
+  }
+});

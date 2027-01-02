@@ -2,7 +2,9 @@
 fn nearerThing(prior: PictureHit, shape: vec4u, light: vec4u, scale: vec3f) -> PictureHit {
   let distanceM = bitcast<f32>(shape.w);
   if (distanceM < 0.0) {
-    if ((bitcast<u32>(prior.normalFlags.w) & 4u) != 0u) { return prior; }
+    // source: waters/pass.wgsl crossingHit, how far the water lies. Land that stands before it is no water (waters/column.wgsl waterSpan, the same law for a ray): marked as such it was shown as the plain sea until a ray came, black where the corners under it are dry
+    let priorM = prior.depthMotionEmitter.x;
+    if ((bitcast<u32>(prior.normalFlags.w) & 4u) != 0u || (priorM > 0.0 && priorM <= bitcast<f32>(shape.z))) { return prior; }
     var layered = prior;
     layered.emitted.w = bitcast<f32>(shape.x);
     layered.reflected.w = bitcast<f32>(shape.y);

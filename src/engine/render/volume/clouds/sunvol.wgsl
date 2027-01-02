@@ -5,6 +5,7 @@
 // #import ./walk.wgsl
 // source: cloud/planet-clouds-4 sunvol.rs, clouds.rs (Sky::cloud, Sky::ext), render.rs (depth, star, star_soft); km
 
+// #part cloudOnly
 fn cloud_only(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
   var res = page_cloud_at(base, p, foot);
   let nv = cl_counts(base).y;
@@ -24,6 +25,8 @@ fn cloud_only(base: u32, p: vec3f, foot: f32) -> VolumeSkySample {
   }
   return res;
 }
+
+// #end cloudOnly
 
 fn cloud_ext(base: u32, p: vec3f, foot: f32, includeFog: bool) -> VolumeSkySample {
   var res = cloud_only(base, p, foot);

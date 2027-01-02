@@ -43,8 +43,8 @@ const CHANGES_KEPT = 32;
 // source: OURS, tables that follow the clock come with every few frames; where none has changed for so long the clock stands
 const CLOCK_STANDS_MS = 250;
 interface Place { readonly rect: PixelRect | undefined; readonly numbers: readonly number[]; readonly wideM: number; readonly tables?: string }
-// source: OURS, of matter so many times wider than the way to a body, what lies before the body adds less than a millionth of its light
-const BEHIND = 1e-6;
+// source: OURS, of matter so many times wider than the way to a body, what lies before the body adds less than a hundred-thousandth of its light: beside the white of the film less than a thousandth, though the matter itself were a hundred times as bright. The dust between the planets, 32 au wide, so leaves the rays that end on the Earth seen from space
+const BEHIND = 1e-5;
 
 function boxPx({ camera, eye }: Sight, least: Vector3, edgeM: number, { width, height, focalPx }: LightScene['view']): PixelRect | undefined {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, behind = 0;
@@ -125,7 +125,7 @@ export class RenewedPlaces {
     const { bodies, far, near: closer } = this, sightOf = frameSight(view), name = ({ address, hookId }: CustomVolumeGiver) => address + '|' + hookId;
     this.bodies = plain ? undefined : JSON.stringify([scene.view, struck]);
     // source: Rybicki & Lightman 1.4, a galaxy far behind a world gives light to the rays that cross it and to no others
-    this.far = plain ? undefined : new Map(scene.customVolumes.filter(({ hookId }) => this.alone.has(hookId)).flatMap(volume => {
+    this.far = plain ? undefined : new Map(scene.customVolumes.filter(({ hookId, frame }) => this.alone.has(hookId) && drawnBy(hookId, frame) !== undefined).flatMap(volume => {
       const sight = sightOf(volume.frame);
       const { least, edge, unitM } = volume, place = (at: Vector3, wide: number): Place => ({ rect: boxPx(sight, at, wide, scene.view), numbers: [], wideM: wide * unitM });
       return [[name(volume), place(least, edge)] as const,
@@ -149,7 +149,7 @@ export class RenewedPlaces {
     const places = new Map<string, Place>();
     if (scene.far.length) set('far ' + scene.far.map(({ address }) => address).join('|'), [0, 0, width, height], Infinity, scene.far.flatMap(({ radianceWm2Sr }) => radianceWm2Sr));
     for (const volume of scene.customVolumes) {
-      const alone = this.alone.has(volume.hookId), by = alone ? '' : drawnBy(volume.hookId, volume.frame);
+      const alone = this.alone.has(volume.hookId), drawn = drawnBy(volume.hookId, volume.frame), by = alone ? drawn && '' : drawn;
       if (by === undefined) continue;
       const { least, edge, frame, address, unitM } = volume, sight = sightOf(frame), box = (at: Vector3, wide: number) => boxPx(sight, at, wide, scene.view);
       set(volumeKey(volume, filled) + (alone ? '' : by + '|' + (volume.bySurface ? '' : tablesOf(volume))), box(least, edge), edge * unitM, volume.bySurface ? [] : [...volume.params, ...volume.more ?? []]);

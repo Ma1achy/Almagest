@@ -27,6 +27,7 @@ export interface SoilBatch {
 }
 interface Block { page: GroundSamples; first: number; count: number }
 type Slots = Map<number, Map<number, number>>;
+const wordsOf = ({ buffer, byteOffset, length }: Float32Array) => new Uint32Array(buffer, byteOffset, length);
 
 function neighbour(slots: Slots, tile: TileAt, x: number, y: number) {
   let { face, level } = tile;
@@ -241,10 +242,10 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
       if (refresh) fresh.add(slot);
       const above = tile.level ? slots.get((tile.level - 1) * 6 + tile.face)?.get((tile.i >> 1) + (tile.j >> 1) * 2 ** (tile.level - 1)) : undefined;
       if (refresh) {
-        soil.words.set(header, at);
-        soil.words.set(page.rows!, at + HEADER);
+        soil.renew(at, header);
+        soil.renew(at + HEADER, page.rows!);
         soil.floats[at + SHELL_AT + 3] = page.radiusM;
-        soil.dirty(at);
+        soil.dirty(at + SHELL_AT + 3, at + SHELL_AT + 4);
       } else if (header.some((word, i) => soil.words[at + i] !== word)) {
         soil.words.set(header, at);
         soil.dirty(at, at + HEADER);
@@ -258,11 +259,8 @@ export function gatherSoil(reading: FrameReading, scene: FlatScene) {
         const kept = reliefPlaces.keep(page.relief), place = kept ?? reliefPlaces.take(page.relief, tileKey(batch.address, tile)), start = place * relief.stride;
         const envelope = bounds.get(index)!;
         relief.upTo(reliefPlaces.end);
-        if (kept === undefined) {
-          relief.floats.set(page.relief, start);
-          relief.floats.set(envelope, start);
-          relief.dirty(start);
-        } else if (envelope.some((value, i) => relief.floats[start + i] !== value)) {
+        if (kept === undefined) relief.renew(start, wordsOf(page.relief), BOUNDS_WORDS);
+        if (envelope.some((value, i) => relief.floats[start + i] !== value)) {
           relief.floats.set(envelope, start);
           relief.dirty(start, start + BOUNDS_WORDS);
         }

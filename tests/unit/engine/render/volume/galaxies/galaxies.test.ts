@@ -108,7 +108,7 @@ describe('a galaxy marched through the tree', () => {
   }, 240000);
 
   it.runIf(able)('knows the share of its light that leaves through its dust, all ways round, within three in a hundred', async () => {
-    const open = await seedOne(), told = escapeOf(open), side = 160, fov = 1.9, turns = 8, seen = [0, 0, 0];
+    const open = await seedOne(), told = escapeOf(open), side = 224, fov = 1.9, turns = 8, seen = [0, 0, 0];
     const pixel = 2 * Math.tan(fov * Math.PI / 360) / side;
     for (let i = 0; i < turns; i++) {
       const up = (i + 0.5) / turns, { mean } = draw(open, { eye: [0, -500 * Math.sqrt(1 - up * up), 500 * up], at: [0, 0, 0], fov }, side, side);

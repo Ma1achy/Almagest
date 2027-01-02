@@ -286,16 +286,25 @@ impl Sky {
         let mut p = Page::new(c, self.r, half, size);
         p.d = d;
         p.prepare(self, 0, 0..p.d.len());
-        let mut bounds = empty_bounds(size);
-        include_rows(&mut bounds, size, 0, &p.d);
-        p.span = Page::bound(size, bounds);
+        self.hold(p);
+    }
+
+    fn hold(&mut self, mut p: Page) {
+        let mut bounds = empty_bounds(p.size);
+        include_rows(&mut bounds, p.size, 0, &p.d);
+        p.span = Page::bound(p.size, bounds);
         self.pages.push(p);
         self.pages.sort_by(|a, b| a.texel.total_cmp(&b.texel));
     }
 
-    pub fn add_page(&mut self, c: V, half: f64, size: usize) {
+    // A page that other hands have laid and packed
+    pub fn take_page(&mut self, c: V, half: f64, size: usize, columns: Vec<f32>) {
+        self.hold(Page { d: columns, ..Page::new(c, self.r, half, size) });
+    }
+
+    pub fn add_page(&mut self, c: V, half: f64, size: usize, cut_km: f64) {
         let mut columns = vec![0f32; size * size * K];
-        Footprint::new(c, self.r, half, size).lay(self, 0, &mut columns);
+        Footprint::new(c, self.r, half, size).cut_at(cut_km).lay(self, 0, &mut columns);
         self.load_page(c, half, size, columns);
     }
 

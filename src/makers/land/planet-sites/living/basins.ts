@@ -1,16 +1,18 @@
-import { NEIGHBOURS_PER_NODE, netOf, basinAt, nodeNear, readAt, type Net } from './net';
+import { NEIGHBOURS_PER_NODE, netOf, basinAt, isShutAt, readAt, type Net } from './net';
 import { smoothAt } from './crust';
 
 type Nodes = Pick<Net, 'same'> & { near(i: number): Iterable<number> };
 type PackedNodes = Pick<Net, 'same' | 'beside'>;
 export interface Basins {
   shut: Uint8Array;
-  at: Uint16Array; readonly lift: Float32Array;
+  at: Uint16Array; readonly drains: Uint8Array; readonly lift: Float32Array;
   level: number[]; salt: boolean[];
   low: number[][];
   full: boolean[];
 }
 // source: oceanic crust thickness limit (12 km) and inland sea share threshold (OLD-port-rock/basins.ts)
+// source: OURS, no lake stands over the pass that it runs out by; one whose pass lies at the sea's own level stands a hand over it, for a level under nought means no water
+const LEAST_LEVEL_M = 0.5;
 const THIN = 12, SEA_SHARE = .003, SALT_FLAT = 6;
 
 function pools(h: Float32Array, { same, beside }: PackedNodes, isIn: (i: number) => boolean): Uint32Array[] {
@@ -97,18 +99,26 @@ export function raised(h: Float32Array, low: readonly number[][], fill: Float32A
   return lift;
 }
 
-export function basinsOf(h: Float32Array, shutAt: Uint8Array, n: number, lift: Float32Array | undefined, net: Net): Basins {
+export function basinsOf(h: Float32Array, { shut: shutAt, h: crustM }: { readonly shut: Uint8Array; readonly h: Float32Array }, n: number, lift: Float32Array | undefined, net: Net): Basins {
   const { same } = net, shut = new Uint8Array(h.length), own = new Float32Array(h.length);
-  for (let i = 0; i < h.length; i++) shut[i] = Number(h[i]! <= 0 && !!shutAt[nodeNear(n, net.dir(i))]);
+  const open: number[] = [], waits = new Uint8Array(h.length);
+  for (let i = 0; i < h.length; i++) if (same[i] === i && h[i]! <= 0) {
+    const isShut = isShutAt(shutAt, crustM, n, net.dir(i));
+    waits[i] = Number(isShut === undefined);
+    shut[i] = Number(isShut !== false);
+    if (isShut === false) open.push(i);
+  }
+  // source: OURS, low ground that the crust says nothing of belongs to the sea that it touches
+  for (const i of open) for (const j of net.near(i)) if (waits[j]) { waits[j] = shut[j] = 0; open.push(j); }
   if (lift) for (let i = 0; i < h.length; i++) own[i] = same[i] === i ? Math.max(0, smoothAt(lift, n, net.dir(i), readAt)) : 0;
   for (let i = 0; i < h.length; i++) { shut[i] = shut[same[i]!]!; own[i] = own[same[i]!]!; }
-  return { shut, at: new Uint16Array(h.length), lift: own, level: [-1], salt: [false], full: [false], low: pools(h, net, i => !!shut[i]).map(pool => Array.from(pool)) };
+  return { shut, at: new Uint16Array(h.length), drains: new Uint8Array(h.length), lift: own, level: [-1], salt: [false], full: [false], low: pools(h, net, i => !!shut[i]).map(pool => Array.from(pool)) };
 }
 
-export function settledLift(lift: Float32Array, h: Float32Array, n: number, { at, full, level }: Basins, { side }: Net): Float32Array {
+export function settledLift(lift: Float32Array, h: Float32Array, n: number, { at, drains, full, level }: Basins, { side }: Net): Float32Array {
   const net = netOf(n);
   return lift.map((x, i) => {
-    const id = x && basinAt(at, side, net.dir(i));
+    const id = x && basinAt({ at, drains }, side, net.dir(i));
     return id && full[id] && h[i]! < level[id]! ? 0 : x;
   });
 }
@@ -121,7 +131,7 @@ export function balance(b: Basins, { same, near }: Nodes, w: Ways): Uint8Array {
     const id = b.level.length, D = [...low], inD = new Set(D); for (let k = 0; k < D.length; k++) for (const j of near(D[k]!)) if (!inD.has(j) && !w.sea(j) && !owner[j] && h[j]! < S) { inD.add(j); D.push(j); }
     const way: number[] = [first]; while (inD.has(way[way.length - 1]!) && way.length < n) { const j = to[way[way.length - 1]!]!; if (j < 0) break; way.push(j); }
     const rim = way[way.length - 1]!, comes = flow[way[Math.max(way.length - 2, 0)]!]!, takes = D.reduce((a, i) => a + w.needs(i), 0), over = takes <= comes && !inD.has(rim); let level = -1; for (const i of D) owner[i] = id;
-    if (over) { level = Math.max(Math.min(S, 12 + .1 * S), 10); for (const i of D) if (h[i]! < level) wet[i] = 1; }
+    if (over) { level = Math.max(Math.min(S, 12 + .1 * S), LEAST_LEVEL_M); for (const i of D) if (h[i]! < level) wet[i] = 1; }
     else {
       const bedM = (i: number) => h[i]! + b.lift[i]!;
       const down = [...D].sort((a, b) => bedM(a) - bedM(b));
@@ -147,6 +157,7 @@ export function balance(b: Basins, { same, near }: Nodes, w: Ways): Uint8Array {
     const waits = new Int32Array(n), ready: number[] = []; for (const i of w.order) { if (to[i]! >= 0) waits[to[i]!]!++; } for (const i of w.order) if (!waits[i]) ready.push(i);
     while (ready.length) { const i = ready.pop()!, j = to[i]!; flow[i]! += w.runs[i]!; if (j < 0) continue; flow[j]! += flow[i]! * w.keeps[i]!; if (!--waits[j]! && !w.sea(j)) ready.push(j); }
   }
-  for (let i = 0; i < n; i++) { const s = same[i]!; b.at[i] = b.at[s]!; }
+  for (let i = 0; i < n; i++) { const id = b.at[i]!; if (id) for (const j of near(i)) if (!b.at[j] && (w.sea(j) || h[j]! < b.level[id]!)) b.drains[j] = 1; }
+  for (let i = 0; i < n; i++) { const s = same[i]!; b.at[i] = b.at[s]!; b.drains[i] = b.drains[s]!; }
   return wet;
 }

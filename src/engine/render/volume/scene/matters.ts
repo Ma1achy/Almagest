@@ -15,6 +15,7 @@ import type { Eye } from '../../level/world';
 import type { StarHome } from '../../star-life/level';
 import type { UnitInterval } from '../../../../core/units';
 import { Arrival } from '../../../run/level/gives-way';
+import { pictureErrorPx } from '../../../run/level/picture-error';
 import type { Passing } from '../../../run/level/passing';
 import { TreeOnChip } from '../tree/chip';
 import { galaxyRoots } from '../tree/content';
@@ -32,6 +33,8 @@ interface Kept {
   parts: readonly GalaxyMatter[];
   fresh: boolean;
   radiusPx: number;
+  share: UnitInterval;
+  hidden?: boolean;
   roots?: ReturnType<typeof galaxyRoots>;
   asked?: { readonly side: number; readonly stop: AbortController };
   fault?: AnswerFault;
@@ -109,6 +112,13 @@ export class GalaxyMatters {
     return shown;
   }
 
+  hides(address: string, hidden: boolean): void {
+    const kept = this.kept.peek(address);
+    if (!kept) return;
+    kept.hidden = hidden;
+    if (hidden && kept.parts.length && kept.asked) { kept.asked.stop.abort(); kept.asked = undefined; }
+  }
+
   letGo(address: string): void {
     this.kept.peek(address)?.asked?.stop.abort();
     this.kept.delete(address);
@@ -127,7 +137,7 @@ export class GalaxyMatters {
     const { seed, how } = this.universe;
     const wish: GalaxyMatterAsk = { seed, how, address, ticks: written(kept.moment), revision: kept.revision, side };
     heard(attemptAsync(
-      () => this.make(queue, wish, first ? 'frame' : 'finer', stop.signal, () => first ? kept.radiusPx : 2 * kept.radiusPx / kept.parts[0]!.side),
+      () => this.make(queue, wish, first ? 'frame' : 'finer', stop.signal, () => pictureErrorPx(first ? kept.radiusPx : 2 * kept.radiusPx / kept.parts[0]!.side, kept.share)),
       (why): AnswerFault => ({ kind: 'not-loaded', face: 'galaxy', why: String(why) }),
     ).then(made => {
       if (stop.signal.aborted) return;
@@ -162,16 +172,16 @@ export class GalaxyMatters {
     return whole(older);
   }
 
-  prepare(address: string, moment: Moment, radiusPx?: number) {
+  prepare(address: string, moment: Moment, radiusPx?: number, share: UnitInterval = 1) {
     const revision = this.revisionOf(address);
     if (radiusPx !== undefined) this.seen.add(address);
     let kept = this.kept.get(address);
     if (!kept || kept.revision !== revision || moment - kept.moment > LASTS || kept.moment - moment > LASTS) {
       kept?.asked?.stop.abort();
-      kept = { opened: ++openings, revision, moment, radiusPx: 0, parts: kept?.parts ?? [], fresh: false, older: kept?.older, arrival: kept?.arrival ?? new Arrival(0), opening: kept?.opening ?? new Arrival(0) };
+      kept = { opened: ++openings, revision, moment, radiusPx: 0, share, parts: kept?.parts ?? [], fresh: false, older: kept?.older, arrival: kept?.arrival ?? new Arrival(0), opening: kept?.opening ?? new Arrival(0) };
       this.kept.set(address, kept);
     }
-    if (radiusPx !== undefined) { kept.radiusPx = radiusPx; kept.seenIn = this.picture; }
+    if (radiusPx !== undefined) { kept.radiusPx = radiusPx; kept.share = share; kept.seenIn = this.picture; }
     if (!kept.fault && !kept.asked && !kept.parts.length) this.ask(address, kept, FIRST_SIDE, true);
     return kept;
   }
@@ -186,7 +196,7 @@ export class GalaxyMatters {
     const kept = this.prepare(address, eye.time);
     const { radiusPx } = kept, has = kept.parts[0], finer = sideFor(radiusPx), wanted = has ? Math.max(finer, Math.min(has.side, sideFor(radiusPx / STEPS_BACK))) : finer;
     if (kept.fault) tell(kept.fault);
-    else if (!kept.asked && has && (!kept.fresh || has.side !== wanted)) this.ask(address, kept, wanted, false);
+    else if (!kept.asked && !kept.hidden && has && (!kept.fresh || has.side !== wanted)) this.ask(address, kept, wanted, false);
     if (!kept.parts.length) return [];
     if (full) {
       kept.roots = undefined;

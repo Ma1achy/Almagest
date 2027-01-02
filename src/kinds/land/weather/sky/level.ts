@@ -29,9 +29,12 @@ function snapped(eyeM: Vector3, radiusM: number, heightM: number): Vector3 {
   return direction(face, snap(u), snap(v));
 }
 
-function bearing(eye: Eye, own: Frame, up: Vector3): Vector3 {
+function looking(eye: Eye, own: Frame): Vector3 {
   const rows = cameraRowsFromQuaternion(cameraQuaternion(eye.camera));
-  const ahead = convertVector([-rows[6]!, -rows[7]!, -rows[8]!], galaxyOf(own), own) as Vector3;
+  return convertVector([-rows[6]!, -rows[7]!, -rows[8]!], galaxyOf(own), own) as Vector3;
+}
+
+function bearing(ahead: Vector3, up: Vector3): Vector3 {
   const east = unit(Math.hypot(up[0], up[1]) > 1e-6 ? [-up[1], up[0], 0] : [0, 1, 0]);
   const north: Vector3 = [up[1] * east[2] - up[2] * east[1], up[2] * east[0] - up[0] * east[2], up[0] * east[1] - up[1] * east[0]];
   const turn = 2 * Math.PI / BEARINGS, angle = turn * Math.round(Math.atan2(dot(ahead, east), dot(ahead, north)) / turn);
@@ -49,8 +52,14 @@ export function skyLevel(skies: ReturnType<typeof skiesAhead>, drawn: Map<string
     children: () => [],
     flat({ address, place, own, radiusM, toBall }, eye, out, radiusPx) {
       const eyeM = alongAxes([...convert(eye.at, own).offset], toBall), heightM = Math.max(0, len(eyeM) - radiusM), set = setAt(heightM / 1000);
-      const up = snapped(eyeM, radiusM, heightM), ahead = looksAhead(set) ? bearing(eye, own, up) : up;
-      const world = placeKey(place), sky = skies.need(world, eye.time, { up, ahead, set, ...volumeBytes >= ROOMY_BYTES && { roomy: true } }, radiusPx, { radiusKm: radiusM / 1000, pixelKm: heightM / 1000 / eye.focalPx });
+      const forward = (looksAhead(set) || skies.chipColumns) && eye.camera ? looking(eye, own) : undefined;
+      const view = forward && skies.chipColumns ? {
+        eyeKm: scale(eyeM, 1 / 1000), ahead: unit(alongAxes(forward, toBall)),
+        halfAngleCos: eye.focalPx / Math.hypot(eye.focalPx, eye.camera.width / 2, eye.camera.height / 2),
+      } : undefined;
+      const up = snapped(eyeM, radiusM, heightM), ahead = forward && looksAhead(set) ? bearing(forward, up) : up;
+      const world = placeKey(place), waiting = turns.waiting(address, skies.held.get(world)?.stands?.value);
+      const sky = skies.need(world, eye.time, { up, ahead, set, ...volumeBytes >= ROOMY_BYTES && { roomy: true } }, radiusPx, { radiusKm: radiusM / 1000, pixelKm: heightM / 1000 / eye.focalPx, view, waiting });
       const fault = skies.fault(world);
       if (fault && fault.kind !== 'nothing-there') tell(sayFault(fault));
       if (!sky?.ok || !sky.value) return;

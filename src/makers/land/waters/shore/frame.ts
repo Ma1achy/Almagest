@@ -44,6 +44,15 @@ export function shoreFrame(tile: TileAt, radiusM: number, heightAt: (way: Vector
   return { middle, out, along, atM: [dot(away, flat), dot(away, cross(region, flat))] };
 }
 
+// source: OURS, a sea comes to all squares of a region from one line far out, past the corners of the region, and its bed is read at the same places for every square of a row, so that their waves keep one time
+const FROM_M = 14000, LINE_STEP_M = 40;
+export interface ShoreLine { readonly ways: readonly Vector3[]; readonly fromM: number; readonly stepM: number; readonly lastM: number }
+export function shoreLine({ middle, out, along, atM }: ShoreFrame, radiusM: number): ShoreLine {
+  const texelM = 2 * SHORE_HALF_M / SHORE_NODES, edgeM = SHORE_HALF_M - texelM / 2, steps = Math.floor((FROM_M - atM[0] - edgeM) / LINE_STEP_M), away = (toM: number) => scale(out, toM / radiusM), aside = scale(along, texelM / 2 / radiusM);
+  const at = (n: number) => FROM_M - n * LINE_STEP_M - atM[0];
+  return { ways: Array.from({ length: steps + 1 }, (_, n) => unit(add(middle, add(away(at(n)), aside)))), fromM: FROM_M, stepM: LINE_STEP_M, lastM: at(steps) - edgeM };
+}
+
 export function* shoreNodes({ middle, out, along }: ShoreFrame, radiusM: number, nodes = SHORE_NODES): Generator<Vector3> {
   for (let y = 0; y < nodes; y++) for (let x = 0; x < nodes; x++) {
     const at = (n: number) => ((n + 0.5) / nodes * 2 - 1) * SHORE_HALF_M / radiusM;

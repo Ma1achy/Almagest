@@ -19,8 +19,18 @@ export function readAt(t: Float32Array | Uint8Array, n: number, d: Vector3): num
   return (t[o]! * (1 - p) + t[o + 1]! * p) * (1 - q) + (t[o + w]! * (1 - p) + t[o + w + 1]! * p) * q;
 }
 
-// source: categorical bilinear interpolation, a basin receives the weights of its corners and unassigned corners have no vote.
-export function basinAt(at: Uint16Array, n: number, d: Vector3): number {
+// source: OURS, what lies under nought at a place is part of the water that the largest share of its low corners belongs to; among high corners alone no water tells of it
+export function isShutAt(shut: Uint8Array, h: Float32Array, n: number, d: Vector3): boolean | undefined {
+  const { o, w, p, q } = corners(n, d);
+  let isShut: boolean | undefined, most = -1;
+  for (const [i, share] of [[o, (1 - p) * (1 - q)], [o + 1, p * (1 - q)], [o + w, (1 - p) * q], [o + w + 1, p * q]] as const) if (h[i]! <= 0 && share > most) { most = share; isShut = !!shut[i]; }
+  return isShut;
+}
+
+// source: OURS, `at` names the basin of each node, and `drains` marks those that stand outside every basin and under the level of one beside them: their water goes another way
+export interface BasinNodes { readonly at: Uint16Array; readonly drains: Uint8Array }
+// source: categorical bilinear interpolation, a basin receives the weights of its corners and unassigned corners have no vote. OURS, none reaches a place whose own node drains another way
+export function basinAt({ at, drains }: BasinNodes, n: number, d: Vector3): number {
   const { o, w, p, q } = corners(n, d);
   const a = at[o]!, b = at[o + 1]!, c = at[o + w]!, e = at[o + w + 1]!;
   if (a === b && a === c && a === e) return a;
@@ -32,7 +42,7 @@ export function basinAt(at: Uint16Array, n: number, d: Vector3): number {
     const weight = (1 - q) * top + q * bottom;
     if (weight > best || weight === best && id < basin) { basin = id; best = weight; }
   }
-  return basin;
+  return basin && drains[o + Math.round(p) + w * Math.round(q)] ? 0 : basin;
 }
 
 const known = new WeakMap<Float32Array, { held: Float32Array; weight: Float32Array }>();

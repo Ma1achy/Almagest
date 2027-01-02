@@ -105,37 +105,46 @@ struct AirAsked {
   later: array<vec4f, 6>,
 }
 
-fn airAskedAt(base: u32, atKm: f32, p: vec3f, q: vec3f, d: vec3f, lvlK: f32) -> AirAsked {
+// How each scatterer sends each moment of the light round it, the same along a whole ray
+var<private> airSends: array<vec4f, 36>;
+fn airSendsOf(base: u32) {
+  let rows = airHeadU32(base, AIR_H_SCAT_COUNT) * (airHeadU32(base, AIR_H_ORDER) + 1u);
+  let first = base + airU32(base + airHeadU32(base, AIR_H_OFF_AIR) + 8u);
+  for (var k = 0u; k < min(rows, 36u); k++) { airSends[k] = airV4(first + k * 4u); }
+}
+
+fn airAskedAt(base: u32, heights: AirHeights, atKm: f32, p: vec3f, q: vec3f, d: vec3f, lvlK: f32) -> AirAsked {
   var asked: AirAsked;
   asked.atKm = atKm;
   let h = max(q.z, 0.0);
   let u = airUp(p, airHead(base, AIR_H_RADIUS_KM));
   let up = dot(u, d);
   let order = airHeadU32(base, AIR_H_ORDER);
-  let chiOff = base + airU32(base + airHeadU32(base, AIR_H_OFF_AIR) + 8u);
   let sunCount = airHeadU32(base, AIR_H_SUN_COUNT);
-  let scatCount = airHeadU32(base, AIR_H_SCAT_COUNT);
+  let scatCount = heights.scatterers;
   let sunBase = base + airHeadU32(base, AIR_H_OFF_SUNS);
   let phaseBase = base + airHeadU32(base, AIR_H_OFF_PHASES);
-  let mistCol = airV4(base + AIR_H_MIST);
   let fbar = airV4(base + AIR_H_FBAR);
-  let fDrop = airV4(phaseBase + scatCount * AIR_PHASE_WORDS + 4u).y;
-  let fIce = airV4(phaseBase + (scatCount + 1u) * AIR_PHASE_WORDS + 4u).y;
-  let fMist = airV4(phaseBase + (scatCount + 2u) * AIR_PHASE_WORDS + 4u);
-  let fRain = airV4(phaseBase + (scatCount + 3u) * AIR_PHASE_WORDS + 4u).y;
-  let most = airStrongest(base, h * 1e3, u);
-  asked.thick = airBmax(airMixAt(base, h).ext);
+  // The strongest lamp lies first, and what it gives here says which of the others count
+  var most = 0.0;
+  asked.thick = airThickAt(heights, h);
   for (var i = 0u; i < sunCount; i++) {
     let sunOff = sunBase + i * AIR_SUN_WORDS;
-    let sunD = airV3(sunOff);
     let sunE = airV4(sunOff + 4u);
-    if (!airLampCounts(sunE, most)) { continue; }
+    if (!airLampCounts(sunE, most)) { break; }
+    let sunD = airV3(sunOff);
     let ms = dot(u, sunD);
     let c = dot(d, sunD);
     let e = airSunAt(base, p, sunD);
+    most = max(most, airBmax(e * sunE));
     if (airBmax(e) > 0.0) {
       var sh = vec4f(1.0);
       if (lvlK > 0.0) {
+        let mistCol = airV4(base + AIR_H_MIST);
+        let fDrop = airV4(phaseBase + scatCount * AIR_PHASE_WORDS + 4u).y;
+        let fIce = airV4(phaseBase + (scatCount + 1u) * AIR_PHASE_WORDS + 4u).y;
+        let fMist = airV4(phaseBase + (scatCount + 2u) * AIR_PHASE_WORDS + 4u);
+        let fRain = airV4(phaseBase + (scatCount + 3u) * AIR_PHASE_WORDS + 4u).y;
         let t = airLevelDepth(base, q, true, i);
         let v = select(airEx(-t.x * (1.0 - fDrop) - t.y * (1.0 - fIce) - t.w * (1.0 - fRain)), 0.0, t.x > 85.0);
         sh -= lvlK * (vec4f(1.0) - v * airEx4(-t.z * mistCol * (vec4f(1.0) - fMist)));
@@ -155,7 +164,7 @@ fn airAskedAt(base: u32, atKm: f32, p: vec3f, q: vec3f, d: vec3f, lvlK: f32) -> 
       let den = sqrt(max((1.0 - ms * ms) * (1.0 - up * up), 1e-12));
       var per = airLater(base, h * 1e3, up, ms, clamp((c - ms * up) / den, -1.0, 1.0));
       for (var z = 0u; z < scatCount; z++) {
-        for (var l = 0u; l <= order; l++) { asked.later[z] += airV4(chiOff + (z * (order + 1u) + l) * 4u) * per[l] * 1e3 * sunE; }
+        for (var l = 0u; l <= order; l++) { asked.later[z] += airSends[z * (order + 1u) + l] * per[l] * 1e3 * sunE; }
       }
     }
   }

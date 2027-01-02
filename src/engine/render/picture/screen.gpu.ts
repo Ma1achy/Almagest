@@ -33,6 +33,12 @@ import type { HitKind } from './within-pixel/hit-code';
 import { PixelMeans } from './within-pixel/pass.gpu';
 import { readPixelLight } from './pixel-light.gpu';
 import { VolumeFills, type PartFill } from './volume-fills.gpu';
+import { outshinesEveryGalaxyWm2Sr } from '../level/day-sky';
+import { finerRooms, NO_FINER, SKY_FROM_M, skySlots } from '../volume/kept-sky/volume';
+import { GALAXY_HOOK } from '../volume/galaxies/part';
+import { SkyPassage, type SkyWay } from '../volume/kept-sky/passage';
+import { SkyKeeper, type SkyFrame } from '../volume/kept-sky/keeper.gpu';
+import { keptSkyPart } from '../volume/kept-sky/part';
 import { VolumeMeasures, type PartMeasure } from './volume-measures.gpu';
 import { NebulaMaps } from '../volume/nebulae/maps.gpu';
 import { seenNebulae } from './galaxy';
@@ -61,8 +67,8 @@ import { TileLists } from './tile-lists.gpu';
 import { WallTime, type Mark } from './wall-time.gpu';
 import type { FlightFrames } from '../../../core/physics/frames/flight';
 import type { ShownWatch } from './shown/watch.gpu';
-import { EyeJumps, reprojectTransform, snapshotCamera, type CameraSnap } from './reproject';
-import { BodyPrograms, bodiesHeld, type Body, type DrawnBody } from './bodies';
+import { EyeJumps, EyeLeaps, reprojectTransform, snapshotCamera, type CameraSnap } from './reproject';
+import { BodyPrograms, bodiesHeld, matterKind, type Body, type DrawnBody } from './bodies';
 import { CORNERS_KEY, plainSea } from '../waters/plain';
 import { binCode, composeCode, exposeCode, exposeUniformWords, reprojectCode, resolveCode, newHitsCode, screenCode, screenColourMatrix, oneCodeWm2Sr } from './shader-code';
 import {
@@ -75,6 +81,7 @@ import {
   raysPerTile,
   PLACE,
   tileSpread,
+  batchLabel,
   TileBatch,
   finenessOf,
   tilesUnder,
@@ -87,6 +94,10 @@ import {
   MEAN_RAYS_AT,
   raysLeftAt,
   TAIL_WORDS,
+  PULL_LEVELS,
+  pullPieces,
+  pullSizes,
+  pullWords,
   coverSweeps,
   FrameFill,
   lightLost,
@@ -110,10 +121,11 @@ export { MAX_TILES_PER_SLICE };
 
 const OWN_PARTS: readonly VolumeShaderPart[] = [galaxyPart];
 
+const DEEP: ReadonlySet<number> = new Set(OWN_PARTS.filter(({ space }) => space === 'deep').map(({ hookId }) => hookId));
 const MEASURES: readonly PartMeasure[] = OWN_PARTS.flatMap(part => part.measure ? [{ hookId: part.hookId, ...part.measure }] : []);
 const FILLS: readonly PartFill[] = OWN_PARTS.flatMap(part => part.fill ? [{ hookId: part.hookId, ...part.fill }] : []);
 const entriesOf = ({ piece, sum, blend }: PartMeasure) => [piece, sum, blend];
-export const LIGHT_COMPUTE_PIPELINES = 19 + MEAN_PIPELINES + MEASURES.flatMap(entriesOf).length;
+export const LIGHT_COMPUTE_PIPELINES = 23 + MEAN_PIPELINES + MEASURES.flatMap(entriesOf).length;
 
 // source: OURS, what was new when the rays of the whole frame began again, the first of these that had changed
 const RESTART_COUNTS = { eye: 'lightRestartsByEye', program: 'lightRestartsByProgram', matter: 'lightRestartsByMatter', ground: 'lightRestartsByGround', choice: 'lightRestartsByChoice', rest: 'lightRestartsByRest' } as const;
@@ -250,7 +262,9 @@ export interface CapturedPass { readonly name: string; readonly entry: string; r
 
 interface ScreenPipelines {
   readonly layouts: Readonly<Record<'bin' | 'reproject' | 'compose' | 'resolve' | 'newHits' | 'expose' | 'present' | 'measure', GPUBindGroupLayout>>;
-  readonly measures: readonly GPUComputePipeline[];
+  // source: MEASURED, the first visit of a build to Mars on the chip (2 January 2027, b52520b13e): the program of the galaxies took 4.2 s of the browser and that which measures them 3.6, and no light was shown before both stood. What lights ground, bodies and stars is a fifth of it and stands first
+  readonly galaxies: () => Promise<GPUComputePipeline | undefined>;
+  readonly measures: () => Promise<readonly GPUComputePipeline[] | undefined>;
   readonly binClearMeta: GPUComputePipeline;
   readonly binClearSlots: GPUComputePipeline;
   readonly binProject: GPUComputePipeline;
@@ -265,6 +279,9 @@ interface ScreenPipelines {
   readonly renew: GPUComputePipeline;
   readonly compose: GPUComputePipeline;
   readonly resolve: GPUComputePipeline;
+  readonly pullTiles: GPUComputePipeline;
+  readonly pullUp: GPUComputePipeline;
+  readonly pushDown: GPUComputePipeline;
   readonly newHits: GPUComputePipeline;
   readonly meterClear: GPUComputePipeline;
   readonly meterBins: GPUComputePipeline;
@@ -274,6 +291,23 @@ interface ScreenPipelines {
   readonly present: GPURenderPipeline;
 }
 
+const GALAXIES = 'Compose light tiles with galaxies';
+async function galaxiesOn(device: GPUDevice, { group, pipeline: layout }: ReturnType<typeof layoutOf>): Promise<GPUComputePipeline | undefined> {
+  const module = device.createShaderModule({ label: GALAXIES, code: composeCode(OWN_PARTS, 'deep') });
+  const built = await computePipeline(device, GALAXIES, { label: 'Compose light tiles', layout, compute: { module, entryPoint: 'composeTile' } });
+  if (!built.ok) return undefined;
+  await useOnce(device, [{ label: GALAXIES, pipeline: built.value, layout: group, uses: USES.compose, uniformBytes: UNIFORM_ALIGN_BYTES }]);
+  mark('program ready: galaxies');
+  return built.value;
+}
+async function measuresOn(device: GPUDevice, layout: GPUPipelineLayout): Promise<readonly GPUComputePipeline[] | undefined> {
+  const built = await compiled(MEASURES.flatMap(measure => {
+    const module = device.createShaderModule({ label: 'Measure volumes', code: measure.modules.join('\n') });
+    return entriesOf(measure).map(entryPoint => computePipeline(device, 'Measure volumes ' + entryPoint, { label: 'Measure volumes', layout, compute: { module, entryPoint } }));
+  }));
+  return built.ok ? built.value : undefined;
+}
+
 export async function openScreen(
   device: GPUDevice,
   format: GPUTextureFormat,
@@ -281,12 +315,11 @@ export async function openScreen(
   const modules = attempt(() => ({
     bin: device.createShaderModule({ label: 'Bin light tiles', code: binCode() }),
     reproject: device.createShaderModule({ label: 'Reproject light radiance', code: reprojectCode() }),
-    compose: device.createShaderModule({ label: 'Compose light tiles', code: composeCode(OWN_PARTS, 'deep') }),
+    compose: device.createShaderModule({ label: 'Compose light tiles', code: composeCode([], 'deep') }),
     resolve: device.createShaderModule({ label: 'Resolve light radiance', code: resolveCode(plainSea) }),
     newHits: device.createShaderModule({ label: 'Show new hits', code: newHitsCode(plainSea) }),
     expose: device.createShaderModule({ label: 'Expose light radiance', code: exposeCode() }),
     present: device.createShaderModule({ label: 'Read radiance', code: screenCode() }),
-    measures: MEASURES.map(({ modules }) => device.createShaderModule({ label: 'Measure volumes', code: modules.join('\n') })),
     measureLayout: layoutOf(device, 'Measure volumes', GPUShaderStage.COMPUTE, ['uniform', 'write']),
     binLayout: layoutOf(device, 'Bin light tiles', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'read', 'read', 'write', 'write', 'write', 'write']),
     reprojectLayout: layoutOf(device, 'Reproject light radiance', GPUShaderStage.COMPUTE, ['dynamic-uniform', 'read', 'read', 'read', 'write']),
@@ -315,6 +348,9 @@ export async function openScreen(
     computePipeline(device, 'Renew light radiance', { label: 'Renew light radiance', layout: m.reprojectLayout.pipeline, compute: { module: m.reproject, entryPoint: 'renewPicture' } }),
     computePipeline(device, 'Compose light tiles', { label: 'Compose light tiles', layout: m.composeLayout.pipeline, compute: { module: m.compose, entryPoint: 'composeTile' } }),
     computePipeline(device, 'Resolve light radiance', { label: 'Resolve light radiance', layout: m.resolveLayout.pipeline, compute: { module: m.resolve, entryPoint: 'resolvePicture' } }),
+    computePipeline(device, 'Take light in squares', { label: 'Take light in squares', layout: m.resolveLayout.pipeline, compute: { module: m.resolve, entryPoint: 'pullTiles' } }),
+    computePipeline(device, 'Widen squares of light', { label: 'Widen squares of light', layout: m.resolveLayout.pipeline, compute: { module: m.resolve, entryPoint: 'pullUp' } }),
+    computePipeline(device, 'Lay light from wide squares', { label: 'Lay light from wide squares', layout: m.resolveLayout.pipeline, compute: { module: m.resolve, entryPoint: 'pushDown' } }),
     computePipeline(device, 'Show new hits', { label: 'Show new hits', layout: m.newHitsLayout.pipeline, compute: { module: m.newHits, entryPoint: 'showNewHits' } }),
     computePipeline(device, 'Clear light meter', { label: 'Clear light meter', layout: m.exposeLayout.pipeline, compute: { module: m.expose, entryPoint: 'meterClear' } }),
     computePipeline(device, 'Meter light bins', { label: 'Meter light bins', layout: m.exposeLayout.pipeline, compute: { module: m.expose, entryPoint: 'meterBins' } }),
@@ -327,16 +363,14 @@ export async function openScreen(
       depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'always' },
     }),
     ...m.means.pipes,
-    ...MEASURES.flatMap((measure, i) => entriesOf(measure).map(entryPoint =>
-      computePipeline(device, 'Measure volumes ' + entryPoint, { label: 'Measure volumes', layout: m.measureLayout.pipeline, compute: { module: m.measures[i]!, entryPoint } }))),
   ] as const);
   if (!pipes.ok) return failed(fault(pipes.error.message));
   mark('light programs ready');
   const [
     binClearMeta, binClearSlots, binProject, binCountWide, binAllocTiles,
     binAllocPixels, binScatterDirect, binScatterWide, binAccumSlices, binFinalizePixels,
-    reproject, renew, compose, resolve, newHits,
-    meterClear, meterBins, meterSolve, developScreen, present, take, show, carry, ...measures
+    reproject, renew, compose, resolve, pullTiles, pullUp, pushDown, newHits,
+    meterClear, meterBins, meterSolve, developScreen, present, take, keep, show, carry,
   ] = pipes.value;
   const first = (label: keyof typeof USES, pipeline: GPUComputePipeline): FirstUse => ({ label, pipeline, layout: m[`${label}Layout`].group, uses: USES[label], uniformBytes: UNIFORM_ALIGN_BYTES });
   await useOnce(device, [first('compose', compose), first('resolve', resolve), first('newHits', newHits)]);
@@ -351,12 +385,13 @@ export async function openScreen(
       present: m.presentLayout.group,
       measure: m.measureLayout.group,
     },
-    measures,
+    galaxies: () => galaxiesOn(device, m.composeLayout),
+    measures: () => measuresOn(device, m.measureLayout.pipeline),
     binClearMeta, binClearSlots, binProject, binCountWide, binAllocTiles,
     binAllocPixels, binScatterDirect, binScatterWide, binAccumSlices, binFinalizePixels,
-    reproject, renew, compose, resolve, newHits,
+    reproject, renew, compose, resolve, pullTiles, pullUp, pushDown, newHits,
     meterClear, meterBins, meterSolve, developScreen, present,
-    means: { layouts: m.means.layouts, take, show, carry },
+    means: { layouts: m.means.layouts, take, keep, show, carry },
   }));
 }
 
@@ -388,7 +423,7 @@ interface PendingExact {
 
 type RayChunk = Pick<ComposeChunk, 'firstTile' | 'tileBatch'> & { readonly stride: number; readonly phase: number; readonly rays: LiveRays };
 export interface LightWatch { encode(encoder: GPUCommandEncoder, light: { readonly rays: GPUBuffer; readonly history: GPUBuffer; readonly finished: GPUBuffer; readonly hits?: GPUBuffer; readonly widthPx: number; readonly heightPx: number }): void }
-type Told = Pick<SentTiles, 'view' | 'tables' | 'first' | 'rays' | 'count' | 'perTile' | 'fineness' | 'passes' | 'full'>;
+type Told = Pick<SentTiles, 'view' | 'tables' | 'first' | 'rays' | 'count' | 'perTile' | 'fineness' | 'passes' | 'full' | 'why' | 'kind'>;
 
 interface ScheduledFrame {
   readonly geom: FrameGeometry;
@@ -425,6 +460,7 @@ interface ScheduledFrame {
   readonly settledAfter: boolean;
   readonly passes?: boolean;
   readonly behindM?: number;
+  readonly outshinesWm2Sr?: number;
   readonly sendings?: readonly { readonly chunks: number; readonly sent: Told }[];
 }
 
@@ -449,7 +485,9 @@ const COST_SHARE = 0.05;
 // source: collect.ts matterSignature, the number of the answer at its end
 const CHOICE = /\|H:(.*)$/;
 // source: collect.ts matterSignature, the count of the far web and the number of the choice it was drawn in, which ticks with every tile that comes
-const FAR_WEB = /\|W:\d+|(?<=\|H:)\d+/g;
+// source: OURS, room that other tables have given back is looked for now and then while the eye stays in a system
+const FINER_ASKED_MS = 5000;
+const FAR_WEB = /\|F:[\d+]+|\|W:\d+|(?<=\|H:)\d+/g;
 
 interface CatchUp { readonly id: number; readonly rect: PixelRect; readonly area: TileArea; readonly tiles: number; sweeps?: readonly RaySweep[]; phase: number; cursor: number }
 // source: OURS, places under more tiles than this are the picture; new matter in a finished picture is looked at so many times more
@@ -482,6 +520,17 @@ export class LightScreen {
   private readonly sheets: NebulaMaps;
   private readonly measures: VolumeMeasures;
   private readonly fills: VolumeFills;
+  readonly sky: SkyKeeper;
+  private skyFrame?: SkyFrame;
+  private skyShown = false;
+  private skyWay: SkyWay = 'live';
+  private finerAskedMs = -Infinity;
+  private readonly passage = new SkyPassage();
+  private readonly leaps = new EyeLeaps();
+  // source: OURS, a sky that has become finer asks for the rays of the whole frame again and throws no shown light away
+  private skySeen = '';
+  // source: OURS, the matter whose every pixel has had its first ray: a sky that grows finer or an eye that turns does not take the chip back from the tiles, a world that changes does
+  private skyAfter?: string;
   private readonly means: PixelMeans;
   private wakeNow = () => {};
   private takenMs = 0;
@@ -555,7 +604,7 @@ export class LightScreen {
   private readonly eyeJumps = new EyeJumps();
   watch?: LightWatch;
   get changes(): readonly Change[] { return this.renewed.recent(); }
-  private readonly renewed = new RenewedPlaces(new Set(OWN_PARTS.filter(({ space }) => space === 'deep').map(({ hookId }) => hookId)));
+  private readonly renewed = new RenewedPlaces(DEEP);
   private packed?: LightScene;
   private costly = '';
   private cost = '';
@@ -634,6 +683,16 @@ export class LightScreen {
     lightMaxPtSlots: 0,
     lightStride: 1,
     lightExact: 0,
+    lightSkyTiles: 0,
+    lightSkySeen: 0,
+    lightSkyMissing: 0,
+    lightSkyShown: 0,
+    lightSkyRays: 0,
+    lightSkyCoveredMs: 0,
+    lightSkyFinestMs: 0,
+    lightSkyLongestMs: 0,
+    lightSkyChipBytes: 0,
+    lightSkyPageBytes: 0,
     lightSettled: 0,
     lightRounds: 0,
     lightRestarts: 0,
@@ -686,9 +745,28 @@ export class LightScreen {
     this.sheets = new NebulaMaps(device, () => this.wakeNow());
     this.collector.sheets = this.sheets;
     this.fills = new VolumeFills(device, FILLS, () => this.wakeNow());
-    this.measures = new VolumeMeasures(device, { layout: pipes.layouts.measure, of: pipes.measures }, MEASURES, () => this.wakeNow());
+    this.collector.skySlots = skySlots(Math.min(device.limits.maxBufferSize, device.limits.maxStorageBufferBindingSize));
+    this.sky = new SkyKeeper(device, pipes.layouts.compose, () => this.wakeNow(), this.collector.skySlots);
+    this.measures = new VolumeMeasures(device, pipes.layouts.measure, MEASURES, () => this.wakeNow());
+    heard(pipes.galaxies().then(pipeline => {
+      if (this.destroyed) return;
+      this.galaxies = pipeline ?? 'refused';
+      this.anew();
+      this.wakeNow();
+    }), 'Could not make the light program of the galaxies');
+    heard(pipes.measures().then(made => { this.measures.opened(made ?? 'refused'); }), 'Could not make the programs that measure the galaxies');
   }
 
+  private galaxies?: GPUComputePipeline | 'refused';
+  private get deep(): GPUComputePipeline | undefined { return this.galaxies === 'refused' ? undefined : this.galaxies; }
+  private anew(): void {
+    this.liveSceneKey = '';
+    this.pendingExact = this.completedExact = undefined;
+    this.shownKey = undefined;
+  }
+
+  set marched(on: boolean) { this.collector.marched = on; }
+  set skyWork(work: MatterBuffers['skyWork']) { this.buffers.skyWork = work; }
   get exact(): boolean { return this.exactMode; }
   set exact(on: boolean) {
     if (this.exactMode === on) return;
@@ -750,11 +828,18 @@ export class LightScreen {
     this.shownKey = undefined;
   }
 
+  private get galaxiesLate(): readonly string[] {
+    const { missing } = this.measures;
+    if (this.deep && !missing) return [];
+    const says = this.deep ? 'drawn with the escape of their light unmeasured, ' + missing : this.galaxies ? 'the device refused their program' : 'their program is being made';
+    return (this.packed?.customVolumes ?? []).flatMap(({ hookId, address }) => DEEP.has(hookId) ? [`${address}: galaxies: ${says}`] : []);
+  }
+
   // source: OURS, matter that is in the scene and not in the picture, for its program is not made yet or was refused
   get undrawn(): readonly string[] {
     const { late, lights } = this.collector, laid = new Set(this.packed?.customVolumes.map(({ hookId, address }) => hookId + '|' + address));
     const unlaid = lights.filter(({ hookId, address }) => !laid.has(hookId + '|' + address) && !late.some(body => body.address === address));
-    return [...late.map(({ address, what }) => `${address}: ${what}`), ...unlaid.map(({ hookId, address }) => `${address}: ${this.offered.find(part => part.hookId === hookId)?.id ?? 'light'}: not laid in the picture yet`), ...this.bodies.late(this.held)];
+    return [...late.map(({ address, what }) => `${address}: ${what}`), ...unlaid.map(({ hookId, address }) => `${address}: ${this.offered.find(part => part.hookId === hookId)?.id ?? 'light'}: not laid in the picture yet`), ...this.bodies.late(this.held), ...this.galaxiesLate];
   }
 
   private async bodyProgram(parts: readonly GpuVolumeShaderPart[]): Promise<GPUComputePipeline | undefined> {
@@ -779,11 +864,7 @@ export class LightScreen {
       if (this.destroyed) return;
       const before = this.drawn;
       this.drawn = this.bodies.drawn(this.held);
-      if (this.drawn.length !== before.length || this.drawn.some(({ program }, i) => program !== before[i]!.program)) {
-        this.liveSceneKey = '';
-        this.pendingExact = this.completedExact = undefined;
-        this.shownKey = undefined;
-      }
+      if (this.drawn.length !== before.length || this.drawn.some(({ program }, i) => program !== before[i]!.program)) this.anew();
       wake();
     }, ahead);
   }
@@ -809,6 +890,8 @@ export class LightScreen {
     const row = (at: number) => [...views.subarray(water.frame! * stride + at, water.frame! * stride + at + 3)];
     return { corners: this.arenas.volumes.standing(CORNERS_KEY), right: row(8), down: row(12), back: row(16), wm2PerNmgy: water.params.slice(0, 3) };
   }
+
+  get batchesTold() { return this.batch.told20; }
 
   get tablesHeld(): readonly { readonly key: string; readonly megabytes: number }[] {
     const { volumes } = this.arenas, megabytes = (vec4s: number) => Math.round(vec4s / 6553.6) / 10;
@@ -855,7 +938,7 @@ export class LightScreen {
     const compose = ['composeUniform', 'views', 'tiles', 'prims', 'spaces', 'hits', 'rays', 'volumes'] as const;
     return { buffers, passes: [
       ...[...new Set(this.drawn.map(({ program }) => program))].map(({ parts }, i) => ({ name: 'body' + (i ? ' ' + (i + 1) : ''), entry: 'composeTile', code: composeCode(parts, 'body'), bindings: compose })),
-      { name: 'light', entry: 'composeTile', code: composeCode(OWN_PARTS, 'deep'), bindings: compose },
+      { name: 'light', entry: 'composeTile', code: composeCode(this.deep ? OWN_PARTS : [], 'deep'), bindings: compose },
       { name: 'expose', entry: 'developScreen', code: exposeCode(), bindings: ['exposeUniform', 'light', 'meter', 'screen'] },
     ] };
   }
@@ -966,23 +1049,28 @@ export class LightScreen {
       if (asked === this.uploadedMatterKey && this.uploadedMatter && (nowS === undefined || !this.buffers.due(nowS))) return succeeded(false);
       const gathered = profileMs(), collected = this.collector.collectMatter(frame, hosts, limit);
       if (!collected.ok) return failed(fault(JSON.stringify(collected.error)));
+      const skies = attempt(() => this.buffers.chooseSkies(this.arenas.volumes, collected.value.customVolumes), fault);
+      if (!skies.ok) return skies;
       const began = profileMs(), lacks = () => collected.value.customVolumes.map(({ blocks = [], kept = [], beside }) => this.arenas.volumes.lacks([...blocks, ...kept, ...beside ? [beside] : []])).some(Boolean);
       if (lacks()) return succeeded(false);
       const { prims, primIndex, surfaceHits } = this.tables[this.table = 1 - this.table]!;
       this.arenas = { ...this.arenas, prims, primIndex, surfaceHits };
       let packed = packLightMatter(collected.value, limit, this.arenas);
       const { points, volumes } = this.arenas;
-      const most = () => 16 * Math.max(volumes.vec4s, volumes.sky.vec4s);
-      if (packed.ok && most() > limit) {
-        volumes.clear();
+      const skyLimit = Math.min(limit, this.buffers.skyLimitBytes);
+      const exceeds = () => 16 * volumes.vec4s > limit || 16 * volumes.sky.vec4s > skyLimit;
+      if (packed.ok && exceeds()) {
+        if (16 * volumes.vec4s > limit) volumes.clear(); else volumes.sky.clear();
         if (lacks()) return succeeded(false);
         packed = packLightMatter(collected.value, limit, this.arenas);
       }
       this.packing = { gatherMs: began - gathered, packMs: profileMs() - began };
       if (!packed.ok) return failed(fault(packed.error.kind === 'outside-law' ? packed.error.says : JSON.stringify(packed.error)));
-      if (most() > limit) {
+      if (exceeds()) {
+        const sky = 16 * volumes.sky.vec4s > skyLimit;
+        const bytes = 16 * (sky ? volumes.sky : volumes).vec4s;
         const biggest = volumes.biggest(6).map(({ key, vec4s }) => `${key} ${(vec4s / 65_536).toFixed(1)} MB`).join(', ');
-        return failed(fault(`The volumes of the picture need ${Math.ceil(most() / 2 ** 20)} MB and the device gives ${Math.floor(limit / 2 ** 20)} MB at once. The biggest: ${biggest}`));
+        return failed(fault(`The ${sky ? 'skies' : 'volumes'} of the picture need ${Math.ceil(bytes / 2 ** 20)} MiB and can use ${Math.floor((sky ? skyLimit : limit) / 2 ** 20)} MiB at once. The biggest: ${biggest}`));
       }
       const { value: matter } = packed, begun = attempt(() => { this.buffers.begin(points, volumes, matter.primIndex, limit, nowS); }, fault);
       if (!begun.ok) return begun;
@@ -990,7 +1078,7 @@ export class LightScreen {
     }
     const { staging, buffers, arenas: { points, volumes } } = this;
     const sent = attempt(() => {
-      const all = buffers.send(points, volumes, staging.matter.primIndex, whole ? Infinity : lateRoomBytes(frame.copies?.stoodMs), frame.copies);
+      const all = buffers.send(points, volumes, staging.matter.primIndex, whole ? Infinity : lateRoomBytes(frame.copies?.stoodMs, frame.copies?.mostBytes), frame.copies);
       if (all) buffers.settle(points, volumes, nowS);
       return all;
     }, fault);
@@ -1029,7 +1117,7 @@ export class LightScreen {
     const pixels = binLayout.pixelCount;
     const { volumes } = this.arenas;
     const projBytes = binLayout.projFloats * 4;
-    const tileMetaBytes = 4 * (binLayout.metaWords + TAIL_WORDS);
+    const tileMetaBytes = 4 * (binLayout.metaWords + TAIL_WORDS + pullWords(geom.width, geom.height));
     const tileDataBytes = binLayout.tileDataWords * 4;
     const ptAccumBytes = binLayout.ptAccumWords * 4;
     const radBytes = pixels * RADIANCE_PIXEL_BYTES;
@@ -1053,7 +1141,7 @@ export class LightScreen {
       this.reprojectUniform = ru.buffer; reprojDirty ||= ru.changed;
       const cu = this.ensureBuffer(this.composeUniform, compUniformBytes, uniform, 'Compose uniform');
       this.composeUniform = cu.buffer; composeDirty ||= cu.changed;
-      const rsu = this.ensureBuffer(this.resolveUniform, rowUniformBytes, uniform, 'Resolve uniform');
+      const rsu = this.ensureBuffer(this.resolveUniform, rowUniformBytes + (PULL_LEVELS + pullPieces(geom.width, geom.height).length) * UNIFORM_ALIGN_BYTES, uniform, 'Resolve uniform');
       this.resolveUniform = rsu.buffer; resolveDirty ||= rsu.changed;
       const eu = this.ensureBuffer(this.exposeUniform, rowUniformBytes, uniform, 'Expose uniform');
       this.exposeUniform = eu.buffer; exposeDirty ||= eu.changed;
@@ -1188,6 +1276,16 @@ export class LightScreen {
     this.collector.dark = mode === 'dark-matter';
 
     this.wakeNow = wake;
+    if (this.shownReady) this.sky.open();
+    this.skyWay = this.passage.next({ inSystem: this.collector.inSystem(frame), leaps: this.leaps.see(snapshotCamera(frame.camera, frame.frames), frame.frames),
+      galaxyShown: this.shownReady && !!this.deep && !!this.uploadedMatter?.customBlocks.some(({ hookId }) => hookId === GALAXY_HOOK), program: !!this.sky.pipeline, whole: this.sky.complete });
+    this.collector.skyWay = this.skyWay;
+    // source: OURS, room for the finer tiles is asked for when the coarse sky stands, so never for a sky that the day outshines
+    if (!this.collector.inSystem(frame)) this.collector.skyFiner = NO_FINER;
+    else if (this.sky.complete && !this.staging && this.buffers.volumes && profileMs() >= this.finerAskedMs + FINER_ASKED_MS) {
+      this.finerAskedMs = profileMs();
+      this.collector.skyFiner = finerRooms(this.collector.skyFiner, this.buffers.volumes.size, 16 * this.arenas.volumes.vec4s, this.collector.skySlots);
+    }
     this.sheets.choose(seenNebulae(frame.scene.spaces, view, focalPx));
     this.collector.cloudsKey = this.collector.clouds.step(this.held.map(body => ({ id: body.id, whole: this.bodies.whole(body) })), frame.passing);
     const news = this.collector.matterSignature(frame, hosts);
@@ -1198,6 +1296,7 @@ export class LightScreen {
     const sight = [eye, rayReading(mode), light.revision].join('/'), sameSight = this.hitsEye === sight && !!this.uploadedMatter;
     this.hitsEye = sight;
     this.standing = standing;
+    if (this.liveRound > 0 || this.liveSettled) this.skyAfter = this.nearMatter;
     const nearer = news.replace(FAR_WEB, ''), sameNear = this.nearMatter === nearer;
     // source: OURS, far tiles that come while the first whole picture of a standing eye is drawn wait for its end; what is nearer waits until the last that came stands whole, and maps that are being made come together
     // source: OURS, a picture that new matter has cut short is not cut short a second time: the next matter waits until every pixel has had its ray
@@ -1217,7 +1316,10 @@ export class LightScreen {
     }
     this.owed ||= !!this.staging;
     const matterSig = this.uploadedMatterKey, uploadMatter = comes.value;
-    const sceneKey = holds && sameEye && !uploadMatter ? this.liveSceneKey : [matterSig, standing, this.measures.finished, this.fills.finished].join('/');
+    this.skyShown = this.skyWay === 'sky';
+    // source: OURS, a live picture does all that it would do without the kept sky, and a tile that has come adds its own request to that
+    const sky = this.skyShown ? 'sky ' + this.sky.turn : 'live', world = holds && sameEye && !uploadMatter ? this.liveSceneKey : [matterSig, standing, this.measures.finished, this.fills.finished].join('/');
+    const sceneKey = exact ? world + '/' + sky : world;
     const key = [sceneKey, mode, gain, mode === 'light' ? this.chain?.turn : 0].join('/');
 
     if (this.shownReady && (this.shownWidth !== width || this.shownHeight !== height)) {
@@ -1239,7 +1341,7 @@ export class LightScreen {
     if (!this.staging) this.arenas.volumes.refresh(frame.scene.volumes, this.collector.bodyBlocks);
 
     this.syncBodies(hosts.volumeShaderParts(), this.uploadedMatter.customBlocks, hosts.expectedBodies(frame.bodies), wake, frame.scene.spaces, hosts.expectedBodies(frame.ahead));
-    const spaces = this.drawn, spaceRuns = spaces.length, drawnKey = [...new Set(spaces.map(({ program }) => program.key))].join(' ');
+    const spaces = this.drawn, spaceRuns = spaces.length, drawnKey = [...this.deep ? ['galaxies'] : [], ...new Set(spaces.map(({ program }) => program.key))].join(' ');
 
     const matter = this.uploadedMatter, measuring = !this.staging && (this.fills.waiting(matter, this.arenas.volumes, this.buffers.volumes) || this.measures.waiting(matter, this.arenas.volumes));
     if (measuring) wake();
@@ -1267,6 +1369,9 @@ export class LightScreen {
       : defaultViewRows({ width, height, focalPx });
     this.sea = this.seaPlaced(viewFloats, viewRows.stride);
     this.rim = this.rimPlaced(frame.scene.spaces, view, focalPx);
+    this.skyFrame = this.buffers.volumes && this.buffers.prims ? { matter, views: viewFloats, focalPx, width, height, volumes: this.arenas.volumes, buffer: this.buffers.volumes, nowS: profileMs() / 1000,
+      light: [light.revision, this.fills.finished, this.measures.finished, ...this.collector.skyLight(frame)].join('/'), makes: !!this.deep && (!this.staging || !this.buffers.copiesVolumes), whole: this.skyAfter === this.nearMatter } : undefined;
+    if (this.skyFrame) this.sky.plan(this.skyFrame);
     const hasGpuSurfaceHits = hosts.hasSurfaceHitEncoders;
     const currSnap = snapshotCamera(frame.camera, frame.frames);
     const nowS = frame.passing?.nowS, rebuild = nowS !== undefined && this.bins.due(nowS);
@@ -1276,7 +1381,7 @@ export class LightScreen {
         this.pendingExact = undefined;
       }
       if (!this.pendingExact) {
-        if (key === this.shownKey && !uploadMatter && !rebuild && !measuring && !this.dueLook) {
+        if (key === this.shownKey && !uploadMatter && !rebuild && !measuring && !this.sky.working && !this.dueLook) {
           this.recordPageStats(startMs, gatherMs, packMs, 0, 0, matter.primitiveCount, binLayout.maxPtSlots, 1, true, true);
           return succeeded(frame.force);
         }
@@ -1378,8 +1483,8 @@ export class LightScreen {
     }
 
     const sameLiveScene = this.liveSceneKey === sceneKey && !uploadMatter && !rebuild;
-    if (sameLiveScene && this.liveSettled) {
-      if (key === this.shownKey && !this.dueLook) {
+    if (sameLiveScene && this.liveSettled && sky === this.skySeen) {
+      if (key === this.shownKey && !this.sky.working && !this.dueLook) {
         this.recordPageStats(startMs, gatherMs, packMs, 0, 0, matter.primitiveCount, binLayout.maxPtSlots, this.liveSweep.stride, false, true);
         return succeeded(frame.force);
       }
@@ -1432,12 +1537,16 @@ export class LightScreen {
     }
     this.stats.lightStoodMs = startMs - this.stood.atMs;
     this.stats.lightStoodRayMs = this.stats.lightRayMs - this.stood.rayMs;
-    const read = isNewScene ? this.renewed.since(this.packed!, matterView, colour => `${this.fills.done(colour)}/${this.measures.done(colour)}`, (hookId, space) => spaces.find(({ frame }) => frame === space)?.program.parts.find(part => part.hookId === hookId)?.id) : undefined, found = this.outOfStep ? undefined : read;
+    const read = isNewScene ? this.renewed.since(this.packed!, matterView, colour => `${this.fills.done(colour)}/${this.measures.done(colour)}`, (hookId, space) => (DEEP.has(hookId) ? this.deep && 'galaxies' : spaces.find(({ frame }) => frame === space)?.program.parts.find(part => part.hookId === hookId)?.id)) : undefined;
+    const found = this.outOfStep ? undefined : read;
     const torn = this.outOfStep;
     if (isNewScene) this.outOfStep = false;
     const goesOn = sameView && this.hasHistory && (found === 'goes on' || found?.length === 0), places = found === 'goes on' ? undefined : found && apart(found.map(rect => onTiles(rect, geom))), resetHistory = !goesOn && (blank || isNewScene && sameView && !places);
     const renew = goesOn ? [] : sameView && !blank ? places : undefined, stays = isNewScene && renew?.length === 0;
     const seen = { eye: [eyeKey, width, height].join(), program: drawnKey, choice: CHOICE.exec(matterSig)?.[1] ?? '', matter: matterSig.replace(CHOICE, ''), ground: String(hosts.surfaceRevision) };
+    // source: OURS, where places of matter are renewed in this picture the tile waits for the next one; where all rays begin anew they read it as it is
+    const skyNews = sky !== this.skySeen, skyWaits = skyNews && (isNewScene ? !!renew?.length : torn), skyAdds = skyNews && !skyWaits && sameView && this.hasHistory && (!isNewScene || stays);
+    if (skyWaits) wake(); else this.skySeen = sky;
     const cause = RESTARTS.find(cause => cause === 'rest' || seen[cause] !== this.lastSeen?.[cause])!;
     if (isNewScene) {
       this.lastSeen = seen;
@@ -1449,9 +1558,10 @@ export class LightScreen {
     }
     const cost = [this.costly, hosts.surfacesThere, geom.tileCount, drawnKey, spaceRuns, this.eyeJumps.see(currSnap, frame.frames)].join('/'), sweepsFor = (tiles: number) => raySweeps(Math.ceil(tiles), geom.tilePx, roundStride, perTile => this.batch.room(perTile, estimate));
     const worlds = this.held.length > 0;
+    const matterNow = matterKind(matter.customBlocks, this.skyShown && this.sky.pipeline ? [keptSkyPart] : this.deep ? OWN_PARTS : [], spaces), kind = worlds ? [matterNow, hosts.surfacesThere ? 'solids' : '', geom.tileCount].join('/') : cost;
     if (isNewScene && (this.renewed.recent().at(-1)?.atMs ?? -Infinity) >= startMs) this.batch.changes();
     this.batch.comes({ fineness: 0, tiles: geom.tileCount, stands: sameView });
-    if (this.cost !== cost) { this.cost = cost; this.costView++; }
+    if (this.cost !== cost) { this.cost = cost; this.costView++; if (worlds) this.batch.changes(); }
     if (found === 'goes on' && goesOn || stays && !sameEye) {
       this.liveSettled = false;
       this.liveRound = Math.min(this.liveRound, LIGHT_ROUNDS - CATCH_ROUNDS);
@@ -1483,7 +1593,7 @@ export class LightScreen {
       } else {
         this.catching = [];
         this.coverAgain = this.frameTurn = false;
-        this.batch.open(cost, matter.customCount > 0, worlds);
+        this.batch.open(kind, matter.customCount > 0, worlds, matterNow);
         this.liveSweeps = sweepsFor((renew ? sharePx(renew, width, height) : 1) * geom.tileCount);
         this.livePhase = 0;
         this.liveRound = 0;
@@ -1501,10 +1611,15 @@ export class LightScreen {
         this.sweptOnce &&= !!renew;
       }
     }
+    if (skyAdds) {
+      this.liveSettled = false;
+      this.liveRound = Math.min(this.liveRound, LIGHT_ROUNDS - CATCH_ROUNDS);
+      this.roundsToFill = 2;
+    }
 
     // source: OURS, a place of new matter gets its rays once the frame is whole at the coarsest lattice, and only between two sweeps of the frame: the picture is shown at the end of a sweep, and half a sweep would show the edges of its tiles
     const catching = this.mainCovered && !this.frameTurn && this.liveTileCursor === this.liveSweepStart ? this.catching[0] : undefined, area = catching?.area, tiles = catching?.tiles ?? geom.tileCount;
-    this.batch.open(catching ? cost + PLACE + catching.id : cost, matter.customCount > 0, worlds);
+    this.batch.open(catching ? kind + PLACE + catching.id : kind, matter.customCount > 0, worlds, matterNow);
     if (catching) catching.sweeps ??= sweepsFor(tiles);
     else if (!this.mainCovered && this.livePhase === 0) {
       // source: OURS, a first sweep that was planned finer while rays were cheap goes on with one ray a tile where they have become dear, so that no tile has a second before all have one
@@ -1631,8 +1746,9 @@ export class LightScreen {
       spaces,
       runBin: isNewScene,
       runReproject,
-      renew,
-      behindM: this.renewed.behindM,
+      renew: skyAdds ? [[0, 0, width, height]] : renew,
+      behindM: skyAdds ? SKY_FROM_M : this.renewed.behindM,
+      outshinesWm2Sr: skyAdds ? outshinesEveryGalaxyWm2Sr(channels) : 0,
       resetHistory,
       firstTile,
       tileBatch: composeChunks.length,
@@ -1687,6 +1803,8 @@ export class LightScreen {
     this.stats.lightMaxPtSlots = maxPtSlots;
     this.stats.lightStride = stride;
     this.stats.lightExact = exact ? 1 : 0;
+    const { tiles, seen, missing, rays, coveredMs, finestMs, longestMs } = this.sky.stats;
+    Object.assign(this.stats, { lightSkyTiles: tiles, lightSkySeen: seen, lightSkyMissing: missing, lightSkyShown: Number(this.skyShown), lightSkyRays: rays, lightSkyCoveredMs: coveredMs, lightSkyFinestMs: finestMs, lightSkyLongestMs: longestMs, lightSkyChipBytes: this.sky.chipBytes, lightSkyPageBytes: this.sky.pageBytes });
     this.stats.lightSettled = settled ? 1 : 0;
     this.stats.lightRounds = this.liveRound;
   }
@@ -1812,6 +1930,7 @@ export class LightScreen {
       const store = this.staging ? undefined : this.buffers.volumes;
       if (store && this.fills.waiting(matter, this.arenas.volumes, store)) this.fills.encode(encoder, matter, this.arenas.volumes, store, this.stoodMs);
       else if (store) this.measures.encode(encoder, matter, this.arenas.volumes, store);
+      if (this.skyFrame && this.deep && this.buffers.prims && this.buffers.skies) this.sky.encode(encoder, this.skyFrame, this.deep, this.buffers.prims, this.buffers.skies);
       if (slice.composeChunks && slice.tileAt) {
         const unsound = [...this.viewsWhole ? [] : ['the views'], ...wholeNumbers(matter.farRadianceWm2Sr) ? [] : ['the light beyond'], ...this.unsoundThings];
         this.asked.add(slice.composeChunks, slice.tileAt, { table: this.tablesSent, volumes: [this.volumeWrites, this.fills.steps, this.measures.steps].join('/'), unsound });
@@ -1863,7 +1982,7 @@ export class LightScreen {
 
       if (renew && (renew.length || hasSurfaceHits)) {
         const scratch = this.scratchFor(rowChunks.length), still = [0, 0, 0] as const;
-        rowChunks.forEach(({ rowStart, rowCount }, i) => scratch.set(reprojectUniformWords(geom.width, geom.height, false, false, currSnap.focalPx, currSnap.focalPx, 0, hasSurfaceHits, still, still, still, still, rowStart, rowCount, renew, slice.behindM, useSurfaceMotion), i * strideWords));
+        rowChunks.forEach(({ rowStart, rowCount }, i) => scratch.set(reprojectUniformWords(geom.width, geom.height, false, false, currSnap.focalPx, currSnap.focalPx, 0, hasSurfaceHits, still, still, still, still, rowStart, rowCount, renew, slice.behindM, useSurfaceMotion, slice.outshinesWm2Sr), i * strideWords));
         this.device.queue.writeBuffer(this.reprojectUniform!, 0, scratch);
         const pass = encoder.beginComputePass({ label: 'Renew light radiance' });
         pass.setPipeline(this.pipes.renew);
@@ -1911,8 +2030,8 @@ export class LightScreen {
           clock?.begin(slots);
           let whole: GPUComputePassEncoder | undefined;
           for (let k = 0; k < slots; k++) {
-            const slot = from + k, pass = clock ? encoder.beginComputePass({ label: 'Compose light tiles', timestampWrites: clock.forPass(k) }) : whole ??= encoder.beginComputePass({ label: 'Compose light tiles' });
-            pass.setPipeline(spaces[slot % passes]?.program.pipeline ?? this.pipes.compose);
+            const slot = from + k, pass = clock ? encoder.beginComputePass({ label: batchLabel('Compose light tiles', sent!, Math.floor(k / passes), spaces[slot % passes]?.program.parts.map(({ id }) => id).join(' + ') ?? 'what is no body'), timestampWrites: clock.forPass(k) }) : whole ??= encoder.beginComputePass({ label: 'Compose light tiles' });
+            pass.setPipeline(spaces[slot % passes]?.program.pipeline ?? (this.skyShown && this.sky.pipeline || this.deep || this.pipes.compose));
             pass.setBindGroup(0, this.composeGroup!, [slot * UNIFORM_ALIGN_BYTES]);
             const { tileBatch: batch, stride: step = stride } = chunks[Math.floor(slot / passes)]!, blocksPerSide = Math.max(1, Math.floor(geom.tilePx / step));
             pass.dispatchWorkgroups(Math.ceil(batch * blocksPerSide / WORKGROUP_2D), Math.ceil(blocksPerSide / WORKGROUP_2D), 1);
@@ -1938,12 +2057,16 @@ export class LightScreen {
 
       if (from) encoder.copyBufferToBuffer(from, 0, before!, 0, before!.size);
       const passes = [showsHits && 'newHits', runResolve && 'resolve'] as const;
+      const pulls = runResolve && !exact && hasSurfaceHits && (round === 0 || hitsNew || !!renew?.length);
       if (showsHits || runResolve) {
         const resolveStride = exact || fills === 1 ? 1 : Math.max(LEAST_REACH_PX, fills), leftAt = raysLeftAt(geom.tileCount);
-        const scratch = this.scratchFor(rowChunks.length);
+        const uniformOf = (rowStart: number, rowCount: number) => resolveUniformWords(geom.width, geom.height, resolveStride, hasSurfaceHits, rowStart, rowCount, leftAt, { pxInfoOffset: geom.binLayout.pxInfoOffset, ptSlotsOffset: geom.binLayout.ptSlotsOffset, focalPx: geom.focalPx }, geom.binLayout.metaWords, Number(hasSurfaceHits) + 2 * Number(hitsNew), this.stats.referenceWm2Sr / (NEUTRAL_FILM.grey * gain), this.sea, this.rim, pulls ? geom.binLayout.metaWords + TAIL_WORDS : 0);
+        const pieces = pullPieces(geom.width, geom.height), scratch = this.scratchFor(rowChunks.length + PULL_LEVELS + pieces.length);
+        for (let level = 0; level < PULL_LEVELS; level++) scratch.set(uniformOf(level, 1), (rowChunks.length + level) * strideWords);
+        pieces.forEach(({ rowStart, rowCount }, i) => scratch.set(uniformOf(rowStart, rowCount), (rowChunks.length + PULL_LEVELS + i) * strideWords));
         for (let i = 0; i < rowChunks.length; i++) {
           const chunk = rowChunks[i]!;
-          scratch.set(resolveUniformWords(geom.width, geom.height, resolveStride, hasSurfaceHits, chunk.rowStart, chunk.rowCount, leftAt, { pxInfoOffset: geom.binLayout.pxInfoOffset, ptSlotsOffset: geom.binLayout.ptSlotsOffset, focalPx: geom.focalPx }, geom.binLayout.metaWords, Number(hasSurfaceHits) + 2 * Number(hitsNew), this.stats.referenceWm2Sr / (NEUTRAL_FILM.grey * gain), this.sea, this.rim), i * strideWords);
+          scratch.set(uniformOf(chunk.rowStart, chunk.rowCount), i * strideWords);
         }
         this.device.queue.writeBuffer(this.resolveUniform!, 0, scratch);
         if (runResolve) {
@@ -1956,6 +2079,19 @@ export class LightScreen {
         if (name === 'newHits') this.newHitsGroup ??= groupOf(this.device, this.pipes.layouts.newHits, [
           this.resolveUniform!, this.sparseBuf!, this.surfaceHitsBuf!, this.historyBuf!, this.radianceBuf!, this.tileMetaBuf!, this.tileDataBuf!, this.beforeBuf!, this.buffers.volumes!,
         ], UNIFORM_ALIGN_BYTES);
+        if (name === 'resolve' && pulls) {
+          const sizes = pullSizes(geom.width, geom.height), from = encoder.beginComputePass({ label: 'Lay light from afar' });
+          const send = (pipe: 'pullTiles' | 'pullUp' | 'pushDown', slot: number, across: number, down: number) => {
+            from.setPipeline(this.pipes[pipe]);
+            from.setBindGroup(0, this.resolveGroup!, [(rowChunks.length + slot) * UNIFORM_ALIGN_BYTES]);
+            from.dispatchWorkgroups(Math.ceil(across / WORKGROUP_2D), Math.ceil(down / WORKGROUP_2D), 1);
+          };
+          const level = (pipe: 'pullUp' | 'pushDown', at: number) => send(pipe, at, sizes[at]![0]!, sizes[at]![1]!);
+          pullPieces(geom.width, geom.height).forEach(({ rowCount }, i) => send('pullTiles', PULL_LEVELS + i, sizes[0]![0]!, rowCount));
+          for (let at = 1; at < PULL_LEVELS; at++) level('pullUp', at);
+          for (let at = PULL_LEVELS - 1; at > 0; at--) level('pushDown', at);
+          from.end();
+        }
         const pass = encoder.beginComputePass({ label: name === 'resolve' ? 'Resolve light radiance' : 'Show new hits' });
         pass.setPipeline(this.pipes[name]);
         for (let i = 0; i < rowChunks.length; i++) {
@@ -2159,6 +2295,7 @@ export class LightScreen {
     this.measures.destroy();
     this.means.destroy();
     this.fills.destroy();
+    this.sky.destroy();
     this.sheets.destroy();
     this.pendingExact = this.scheduled = this.completedExact = undefined;
     this.shownReady = false;

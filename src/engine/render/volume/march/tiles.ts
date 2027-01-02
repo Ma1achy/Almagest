@@ -110,6 +110,7 @@ export function volumeTiles(
     const volumes = (space as Partial<VolumeSpace>).volumes;
     if (!volumes) continue;
     for (const volume of volumes) {
+      if (volume.resident) return failed({ kind: 'volume-room', says: 'These cloud pages are on the chip. Read them through the picture in light.' });
       const hasAir = volume.airData !== undefined;
       if (hasAir !== ((volume.flags & VOLUME_FLAG_AIR_COUPLED) !== 0)) {
         return failed({ kind: 'volume-room', says: 'Air data and the coupling flag disagree. Supply the solved table together with its flag.' });

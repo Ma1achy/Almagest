@@ -32,6 +32,8 @@ import {
   MAX_TILES_PER_WIDE_DISPATCH,
   MAX_WIDE_PER_DISPATCH,
   PASS_WORK_BOUNDS,
+  pullPieces,
+  pullSizes,
   planBinDispatches,
   planComposeDispatches,
   planRowDispatches,
@@ -386,7 +388,7 @@ it('proves Seed 1 view interstellar/light 640x360 has <= 8 slots/pixel, bounded 
 }, 120000);
 
 it('verifies dispatch chunk bounds across every pass up to 4K and 200k primitives, plus analytical disc area flux conservation', () => {
-  expect(PASS_WORK_BOUNDS.length).toBe(30);
+  expect(PASS_WORK_BOUNDS.length).toBe(34);
   const layout = valueOf(computeBinLayout(3840, 2160, 16, 200_000, 12_000, 512 << 20));
   const plan = planBinDispatches(layout);
   assertCoversExactRange(plan.clearMeta, layout.metaWideBase, MAX_META_WORDS_PER_DISPATCH, 'clearMeta');
@@ -457,3 +459,22 @@ it('counts and names every entry that finds no room, and never lets a crowd push
   tellLost(faults, { entries: 0, points: 0, cutRays: 0, fullRays: 0 });
   expect(faults).toEqual(['another']);
 }, 60000);
+
+it('tells the developer when a strip of 32 rows holds more pixels than its caller allows, and keeps quiet when it does not', () => {
+  const told = vi.spyOn(console, 'error').mockImplementation(() => {});
+  planRowDispatches(1920, 1080, { pixels: 65_536, of: 'a pass that fits' });
+  planRowDispatches(3840, 2160);
+  planRowDispatches(1920, 20, { pixels: 40_000, of: 'a low picture' });
+  expect(told).not.toHaveBeenCalled();
+  const strips = planRowDispatches(3840, 2160, { pixels: 65_536, of: 'a pass that does not' });
+  planRowDispatches(2560, 1440, { pixels: 65_536, of: 'a pass that does not' });
+  expect(strips[0]).toEqual({ rowStart: 0, rowCount: 32 });
+  expect(told.mock.calls).toEqual([['A pass of a pass that does not holds more pixels than its limit allows.\n122880 where 65536 are allowed, at 3840 x 2160']]);
+  told.mockRestore();
+});
+
+it.each([[640, 384], [1920, 1080], [3840, 2160]])('takes the squares of light at %i x %i in pieces that hold each row once, as large as a piece of any other pass or one workgroup high', (width, height) => {
+  const pieces = pullPieces(width, height), [across, down] = pullSizes(width, height)[0]!;
+  expect(pieces.reduce((next, { rowStart, rowCount }) => rowStart === next ? next + rowCount : NaN, 0)).toBe(down);
+  for (const { rowCount } of pieces) expect(256 * across! * rowCount <= MAX_PIXELS_PER_DISPATCH || rowCount <= 8).toBe(true);
+});

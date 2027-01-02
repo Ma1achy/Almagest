@@ -1,9 +1,10 @@
 import { firstLightRedshift } from '../../core/physics/cosmology';
 import { succeeded, type Result } from '../../core/result';
 import { cosmicInstantAt, momentAtCosmicGyr } from '../ages/cosmic-time';
-import { cosmologyIn, type Common, type Cosmology } from '../common';
+import type { Common } from '../common';
+import { cosmologyIn, type Cosmology } from '../cosmology';
 import type { Moment } from './clock';
-import type { TimeLimitFault } from './now';
+import type { TimeLimitFault } from './limit-words';
 
 export interface FirstLight {
   readonly emitted: Moment;

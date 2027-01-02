@@ -45,7 +45,7 @@ it.each([
 });
 
 it('gives a choice its part of the time that other work takes of a picture, never more than one choice needs, and never because the choice itself took long', () => {
-  expect([1000 / 60, 100, 1000].map(ms => Math.round(choiceShareMs(ms, 0)))).toEqual([6, 36, 50]);
+  expect([1000 / 60, 100, 1000].map(ms => Math.round(choiceShareMs(ms, 0)))).toEqual([6, 16, 16]);
   for (const otherMs of [1, 100, 1000]) {
     let ownMs = 0, pictureMs = 0;
     for (let n = 0; n < 50; n++) { pictureMs = otherMs + ownMs; ownMs = choiceShareMs(pictureMs, ownMs); }

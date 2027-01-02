@@ -75,6 +75,8 @@ export interface Host<F> {
   encodeSurfaceHits?(frame: F, step: SurfaceHitEncodeStep, preserve?: boolean): Answer<void | readonly string[]>;
   // source: OURS, hits that belong to the table of light that stands are laid with every laying, whatever the newest scene has ready; a laying without them would wipe them out
   readonly hitsStand?: boolean;
+  // source: OURS, a part that lays no solid and only marks those that stand comes after all that lay them, for what it marks goes by which of the two is nearer
+  readonly marksHits?: true;
   holdsHits?(frame: F): boolean;
   // source: OURS, the commands of the last laying are thrown away: nothing of it reaches the chip
   hitsAside?(): void;

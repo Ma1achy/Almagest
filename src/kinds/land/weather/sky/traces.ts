@@ -3,13 +3,13 @@ import { broken } from '../../../../core/result';
 import type { Vector3 } from '../../../../core/math/vec';
 import type { Core } from '../core';
 import type { Range } from './bands';
-import { broadly, put, words } from './maker';
+import { put, words } from './maker';
 import type { PagePlan } from './plan';
 
 export interface Traces { readonly indices: Float32Array; readonly values: Float32Array }
 
-export function footprint(core: Core, up: Vector3, { halfKm, size }: PagePlan, { first, end }: Range) {
-  madeRecord(core.page_cells(...up, halfKm, size, ...broadly(up), first, end), 'the weather of cloud rows');
+export function footprint(core: Core, centre: Vector3, drift: Vector3, { halfKm, size }: PagePlan, { first, end }: Range) {
+  madeRecord(core.page_cells(...centre, halfKm, size, ...drift, first, end), 'the weather of cloud rows');
   return words(core);
 }
 

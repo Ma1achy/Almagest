@@ -45,6 +45,8 @@ const POINT_W = 1e7 * solarLuminosityW;
 // source: OURS, what is asked for is let go only under a sky half as bright again as the one that brings it back, so that a sun near the limit does not make it come and go
 const LET_GO = 1.5;
 
+// source: OURS, the octaves and lines of a band hang on no sun
+const ANY_KELVIN = 5772;
 const shares = new BoundedMap<string, readonly (readonly [sun: number, octaves: number, lines: number])[]>(8);
 function sharesOf({ bands, windows }: Channels, kelvin: number) {
   return shares.getOrMake(`${bandsKey(bands)}|${kelvin}`, () => [0, 1, 2].map(c => {
@@ -58,6 +60,9 @@ function sharesOf({ bands, windows }: Channels, kelvin: number) {
     return [sun, octaves, lines] as const;
   }));
 }
+
+// source: OURS, a light beside which no band shows the brightest galaxy
+export const outshinesEveryGalaxyWm2Sr = (channels: Channels): number => Math.max(...sharesOf(channels, ANY_KELVIN).map(([, octaves, lines]) => MOST_WM2SR * octaves + lines)) / UNSEEN;
 
 export function outshinesGalaxy(skies: readonly DaySky[], channels: Channels, pxPerM: number, hidden = true): boolean {
   if (!skies.length) return false;

@@ -19,7 +19,7 @@ it('gives the chip the share of a turn of the display while things move, and mor
   const frames = (count: number, gapMs: number, stirred = false) => { for (let i = 0; i < count; i++) fill.frame(nowMs += gapMs, stirred); return fill.roomMs(nowMs); };
   expect(frames(10, 1000 / 60, true)).toBeCloseTo(12, 0);
   expect(frames(20, 1000 / 60)).toBeLessThan(13);
-  expect(frames(20, 1000 / 60)).toBe(30);
+  expect(frames(20, 1000 / 60)).toBe(50);
   expect(frames(1, 1000 / 60, true)).toBeLessThan(13);
   expect(frames(61, 1000 / 120, true)).toBeCloseTo(6, 0);
   expect(frames(61, 200, true)).toBeCloseTo(12, 0);

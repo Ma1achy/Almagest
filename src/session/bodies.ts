@@ -333,7 +333,7 @@ export class FlatBodies {
   }
   shownOf(address: string): UnitInterval { return this.comes.get(address)?.arrival.shown ?? 1; }
 
-  begin(ahead: readonly (EyeThen & { chosen?: boolean })[] = [], passing?: Passing, frameMs?: number, bufferBytes?: number, rows?: FreePlaces<Float32Array>, othersBytes?: number, freeRowsBytes?: number) {
+  begin(ahead: readonly (EyeThen & { chosen?: boolean })[] = [], passing?: Passing, frameMs?: number, bufferBytes?: number, rows?: FreePlaces<Float32Array>, othersBytes?: number, freeRowsBytes?: number, takesBytes?: number) {
     if (rows) { rows.most = rowsIn(bufferBytes); rows.mostResting = RESTING_ROWS; }
     this.mostPages = pagesIn(bufferBytes);
     this.passes = passing;
@@ -345,7 +345,7 @@ export class FlatBodies {
     }
     for (const [address, { picture }] of this.comes) if (picture < this.picture) this.comes.delete(address);
     this.picture++;
-    this.room = this.room.next(frameMs, othersBytes, freeRowsBytes, frameMs === undefined ? undefined : 1000 * stoodS);
+    this.room = this.room.next(frameMs, othersBytes, freeRowsBytes, frameMs === undefined ? undefined : 1000 * stoodS, takesBytes);
     this.keep.clear();
     for (const key of this.loadingGlobes.keys()) this.loadingGlobes.set(key, 0);
     this.patches = this.late = this.unmade = this.arriving = this.balls.length = this.lacking.length = 0;

@@ -50,7 +50,6 @@ fn make_inputs(cx: f64, cy: f64, cz: f64, half: f64, size: usize, j0: usize, j1:
     let tx = 2.0 * half / size as f64;
     let mut f = [0f32; C];
     let mut o = Vec::with_capacity((j1 - j0) * size * (C + 4));
-    let sc = |a: V, q: f64| [a[0] * q, a[1] * q, a[2] * q];
     for j in j0..j1 {
         for i in 0..size {
             let d = on(c, e, n, r, tx, size, i, j);
@@ -58,13 +57,8 @@ fn make_inputs(cx: f64, cy: f64, cz: f64, half: f64, size: usize, j0: usize, j1:
             o.extend_from_slice(&f);
             let l = k.land.read(d);
             let (de, dn) = frame(d);
-            let sp = ((f[ch::UL] * f[ch::UL] + f[ch::UL + 1] * f[ch::UL + 1]) as f64).sqrt();
-            let wl = if sp < 1e-3 {
-                de
-            } else {
-                add(sc(de, f[ch::UL] as f64 / sp), dn, f[ch::UL + 1] as f64 / sp)
-            };
-            let u = k.land.read(unit(add(d, wl, -45.0 / r)));
+            let wl = Sky::wind_direction(de, dn, f[ch::UL], f[ch::UL + 1]);
+            let u = k.upwind(d, wl);
             o.extend_from_slice(&[l[0] * 1e-3, l[1], u[0] * 1e-3, u[1]]);
         }
     }

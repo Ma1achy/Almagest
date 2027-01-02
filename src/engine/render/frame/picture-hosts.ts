@@ -52,6 +52,8 @@ export class PictureHosts {
         let sheetsOnChip: GroundSheets | undefined;
         const ground = () => sheets ??= import('../ground/sheet.gpu').then(({ GroundSheets }) => sheetsOnChip = new GroundSheets(lease.device, profileMs));
         const chip: ChipHand | undefined = makesOnChip(lease.device.adapterInfo) ? {
+          sky: this.parts?.skyWriter && (async (id, ask, signal, page) => (await flat.skyWork()).lay(this.parts!.skyWriter!, id, ask, signal, page)),
+          releaseSky: id => { flat.releaseSky(id); },
           get numbers() { return sheetsOnChip?.numbers; },
           async open(program) { await (await ground()).open(program); },
           async make(program, ask, errorPx) { return (await ground()).make(program, ask, errorPx); },

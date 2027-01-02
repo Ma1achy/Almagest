@@ -43,44 +43,35 @@ fn make_stormy(
     let c = [cx, cy, cz];
     let (e, n) = frame(c);
     let tx = 2.0 * half / size as f64;
-    let h = size as f64 * 0.5;
-    let mut f = [0f32; C];
-    let mut runs: Vec<f32> = vec![];
-    let mut o: Vec<f32> = vec![];
-    for j in 0..across {
-        let mut open = false;
-        for i in 0..across {
-            let (x, y) =
-                ((x0 as f64 + i as f64 + 0.5 - h) * tx / k.r, (y0 as f64 + j as f64 + 0.5 - h) * tx / k.r);
-            let t = (x * x + y * y).sqrt();
-            let q = if t < 1e-12 { 1.0 } else { t.sin() / t };
-            let d = unit(add(add([c[0] * t.cos(), c[1] * t.cos(), c[2] * t.cos()], e, x * q), n, y * q));
-            let hit = k
-                .model
-                .storms
-                .iter()
-                .find_map(|t| crate::cyclone::core(t, d, k.r, tx as f32, k.hours))
-                .is_some_and(|c| {
-                    c.calm < 1.0 || c.shallow < 1.0 || c.deep > 0.0 || c.ice > 0.0 || c.low > 0.0
-                });
-            if !hit {
-                open = false;
-                continue;
-            }
-            k.fine.read(d, &mut f);
-            o.extend_from_slice(&k.column(d, tx, &f));
-            if open {
-                *runs.last_mut().expect("opening a run appends its start and count") += 1.0
-            } else {
-                runs.push((j * across + i) as f32);
-                runs.push(1.0);
-                open = true
-            }
-        }
+    if size == 0 || across == 0 || !(tx > 0.0) {
+        return Err(Fault::InvalidRecord);
     }
-    let mut out = vec![(runs.len() / 2) as f32];
-    out.extend(runs);
-    out.extend(o);
-    s.out = out;
+    let mut cells = vec![[0.0; 16]; across.checked_mul(across).ok_or(Fault::InvalidRecord)?];
+    let mut f = [0f32; C];
+    for (i, cell) in cells.iter_mut().enumerate() {
+        let x = (x0 as usize).wrapping_add(i % across);
+        let y = (y0 as usize).wrapping_add(i / across);
+        if x >= size || y >= size {
+            continue;
+        }
+        let d = on(c, e, n, k.r, tx, size, x, y);
+        let Some(storm) = k.cyclone_at(d, tx) else { continue };
+        let (mut wind, mut up) = ([0.0; 2], [0.0; 2]);
+        if storm.calm < 1.0 {
+            k.fine.read(d, &mut f);
+            wind = k.storm_wind(d, &f);
+            let (east, north) = frame(d);
+            let along = Sky::wind_direction(east, north, wind[0], wind[1]);
+            let land = k.upwind(d, along);
+            up = [land[0] * 1e-3, land[1]];
+        }
+        *cell = [
+            storm.deep, storm.top, storm.base, storm.heap,
+            storm.ice, storm.ice_top, storm.ice_thick, storm.rain,
+            storm.low, storm.low_top, 1.0 - storm.calm, 1.0 - storm.shallow,
+            wind[0], wind[1], up[0], up[1],
+        ];
+    }
+    s.out = cells.into_flattened();
     Ok(())
 }

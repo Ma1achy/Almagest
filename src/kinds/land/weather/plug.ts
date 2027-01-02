@@ -4,7 +4,10 @@ export default {
   id: 'cloud-volumes',
   name: 'Clouds and fog',
   ticket: '161',
-  causes: { grow: { name: 'Grow cloud parcels', unit: 'on', usual: 1, least: 0, most: 1, step: 1 } },
+  causes: {
+    chipColumns: { name: 'Lay clouds on the chip', unit: 'on', usual: 0, least: 0, most: 1, step: 1 },
+    grow: { name: 'Grow cloud parcels', unit: 'on', usual: 1, least: 0, most: 1, step: 1 },
+  },
   reads: ['weather', 'waters', 'crust', 'light', 'clouds', 'particles', 'contact', 'changes', 'ages', 'star-tree'],
   finders: [{ names: ['rainbow cloud', 'nacreous cloud'], read: async ask => (await import('./find')).findRainbowCloud(ask) }],
   jobs: {

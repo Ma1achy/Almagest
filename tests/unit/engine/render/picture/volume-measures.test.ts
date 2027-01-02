@@ -29,12 +29,14 @@ it('measures a galaxy one piece a frame, eases to the answer and keeps it', asyn
     createBindGroup: () => ({}),
   } as unknown as GPUDevice;
   const encoder = { beginComputePass: () => { const groups: number[] = []; frames.push(groups); return { setBindGroup() {}, setPipeline: (pipe: string) => { asked.push(pipe); }, dispatchWorkgroups: (x: number) => { groups.push(x); }, end() {} }; }, copyBufferToBuffer() {} } as unknown as GPUCommandEncoder;
-  const measures = new VolumeMeasures(device, { layout: {} as GPUBindGroupLayout, of: ['piece', 'sum', 'blend'] as never }, [{ hookId: GALAXY_HOOK, ...measure }], () => {});
+  const measures = new VolumeMeasures(device, {} as GPUBindGroupLayout, [{ hookId: GALAXY_HOOK, ...measure }], () => {});
   const store = new VolumeStore(), data = new Float32Array(4 * GalaxyColour.rows), colour: VolumeBlock = { key: 'colour', revision: 0, data, learn: answer => data.set(answer, measure.answerFloat) };
   const blocks: VolumeBlock[] = [{ key: 'matter', revision: 0, data: new Float32Array(4) }, colour, { key: 'tree', revision: 0, data: new Float32Array(4) }];
   const visit = () => { store.begin(); for (const block of blocks) store.place(block); store.end(); return [...store.writes()].length; };
   const matter = { customBlocks: [{ hookId: GALAXY_HOOK, keys: blocks.map(({ key }) => key) }] } as unknown as PackedMatter;
   expect(visit()).toBeGreaterThan(0);
+  expect(measures.waiting(matter, store), 'its programs are not made yet').toBe(false);
+  measures.opened(['piece', 'sum', 'blend'] as never);
   let turns = 0;
   for (; measures.waiting(matter, store) && turns < 100; turns++) {
     measures.encode(encoder, matter, store, {} as GPUBuffer);

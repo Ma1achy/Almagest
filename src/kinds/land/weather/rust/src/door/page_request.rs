@@ -1,12 +1,13 @@
-use crate::clouds::quantize::{byte, half};
+use crate::base::smooth;
+use crate::clouds::quantize::{byte, full, half};
 use super::*;
 
 #[no_mangle]
-pub extern "C" fn lay(cx: f64, cy: f64, cz: f64, half: f64, size: usize) -> i32 {
-    make_lay(cx, cy, cz, half, size).map_or_else(|fault| fault as i32, |()| 0)
+pub extern "C" fn lay(cx: f64, cy: f64, cz: f64, half: f64, size: usize, cut_km: f64) -> i32 {
+    make_lay(cx, cy, cz, half, size, cut_km).map_or_else(|fault| fault as i32, |()| 0)
 }
-fn make_lay(cx: f64, cy: f64, cz: f64, half: f64, size: usize) -> Result<(), Fault> {
-    now().sky.as_mut().ok_or(Fault::MissingInput)?.add_page([cx, cy, cz], half, size);
+fn make_lay(cx: f64, cy: f64, cz: f64, half: f64, size: usize, cut_km: f64) -> Result<(), Fault> {
+    now().sky.as_mut().ok_or(Fault::MissingInput)?.add_page([cx, cy, cz], half, size, cut_km);
     Ok(())
 }
 #[no_mangle]
@@ -82,6 +83,52 @@ fn packed_words(columns: &[f32]) -> Vec<f32> {
     }
     o
 }
+// The numbers of a packed column, as page.rs `pack` rounds them
+fn unpacked_words(words: &[f32]) -> Vec<f32> {
+    let mut o = Vec::with_capacity(words.len() / 8 * K);
+    for w in words.chunks_exact(8) {
+        let w: [u32; 8] = std::array::from_fn(|i| w[i].to_bits());
+        let u8_ = |k: usize, at: u32, lo: f32, hi: f32| (w[k] >> (8 * at) & 255) as f32 / 255.0 * (hi - lo) + lo;
+        let on = w[7] >> 16;
+        let root = |at: u32| if on >> at & 1 == 1 { u8_(3, at, 0.0, 4.47).powi(4).max(1e-6) } else { 0.0 };
+        let (middle, high) = (u8_(2, 0, 1.0, 11.0), u8_(2, 2, 3.0, 20.4));
+        let tower = u8_(4, 2, 0.0, 1.0);
+        let c: [f32; K] = [
+            full(w[0]), full(w[0] >> 16), root(0), full(w[1]), full(w[1] >> 16), root(1),
+            high - u8_(2, 3, 0.0, 6.4), high, root(3),
+            0.42 + 0.58 * smooth(0.0, 0.1, tower), u8_(4, 1, 0.0, 1.0), u8_(4, 3, 0.0, 75.0),
+            middle, middle + u8_(2, 1, 0.0, 2.55), root(2), u8_(4, 0, 0.0, 1.0),
+            u8_(5, 0, -1.6, 1.6), u8_(5, 1, -1.6, 1.6), u8_(5, 2, -1.6, 1.6), u8_(5, 3, -1.6, 1.6),
+            full(w[6]), full(w[6] >> 16), tower, full(w[7]),
+        ];
+        o.extend_from_slice(&c);
+    }
+    o
+}
+
+#[no_mangle]
+pub extern "C" fn take_page(cx: f64, cy: f64, cz: f64, half: f64, size: usize) -> i32 {
+    let s = now();
+    let words = std::mem::take(&mut s.input);
+    let Some(sky) = &mut s.sky else { return Fault::MissingInput as i32 };
+    if size < 4 || !(half > 0.0) || words.len() != size * size * 8 {
+        return Fault::InvalidRecord as i32;
+    }
+    sky.take_page([cx, cy, cz], half, size, unpacked_words(&words));
+    0
+}
+
+#[test]
+fn a_packed_column_opens_to_the_numbers_it_was_packed_from() {
+    let mut words: Vec<f32> = (0..64u32).map(|i| f32::from_bits(i.wrapping_mul(0x0123_4567) & 0x3fff_3fff)).collect();
+    for w in words.chunks_exact_mut(8) {
+        w[3] = f32::from_bits(0x3fff_3fff);
+        w[7] = f32::from_bits(0x000f_0000);
+    }
+    let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    assert_eq!(bits(&packed_words(&unpacked_words(&words))), bits(&words));
+}
+
 #[no_mangle]
 pub extern "C" fn spans(i: usize) -> i32 {
     make_spans(i).map_or_else(|fault| fault as i32, |()| 0)
@@ -99,13 +146,13 @@ fn make_spans(i: usize) -> Result<(), Fault> {
     Ok(())
 }
 #[no_mangle]
-pub extern "C" fn begin_page(cx: f64, cy: f64, cz: f64, half_km: f64, size: usize) -> i32 {
+pub extern "C" fn begin_page(cx: f64, cy: f64, cz: f64, half_km: f64, size: usize, cut_km: f64) -> i32 {
     let s = now();
     let Some(sky) = &s.sky else { return Fault::MissingInput as i32 };
     if size < 4 || !(half_km > 0.0) {
         return Fault::InvalidRecord as i32;
     }
-    s.bands = Some(Bands::new([cx, cy, cz], sky.r, half_km, size));
+    s.bands = Some(Bands::new([cx, cy, cz], sky.r, half_km, size, cut_km));
     0
 }
 

@@ -1,9 +1,10 @@
 import { succeeded, type Result } from '../../core/result';
-import { cosmologyIn, type Common } from '../common';
+import type { Common } from '../common';
+import { cosmologyIn } from '../cosmology';
 import type { Moment } from '../time/clock';
 import { firstLightEpoch } from '../time/afterglow';
 import { FIRST_STARS_GYR, FURTHEST_GYR } from '../time/limit';
-import type { TimeLimitFault } from '../time/now';
+import type { TimeLimitFault } from '../time/limit-words';
 import { cosmicInstantAt, momentAtCosmicGyr } from './cosmic-time';
 import type { AgeState } from './face';
 

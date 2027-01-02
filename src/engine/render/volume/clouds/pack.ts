@@ -1,3 +1,4 @@
+import type { RawPages } from './reserve';
 import { eastNorth as frameAt } from '../../../../core/physics/frames/stand';
 // source: cloud/planet-clouds-4 views.rs, render.rs, clouds.rs, grow.rs, fog.rs, relief.rs, sunvol.rs; km
 import { smoothstep01 } from '../../../../core/math/smooth';
@@ -22,6 +23,7 @@ import {
 
 export const CLOUD_CONFIG_VEC4S = 148;
 export const CLOUD_CONFIG_WORDS = CLOUD_CONFIG_VEC4S * 4;
+export const pageSlot = (index: number) => 8 + 5 * index;
 export const CLOUD_PAGE_MAX = 2;
 export const CLOUD_VOX_MAX = 4;
 export const CLOUD_VOL_MAX = 2;
@@ -168,7 +170,7 @@ export function inHalves(billows: Float32Array): Float32Array {
   return packed;
 }
 
-export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
+export function packSkyBuffers(input: CloudSkyInput, raw?: RawPages): CloudPackedSkyBuffers {
   if (input.sheets.length > CLOUD_PAGE_MAX) broken(`Pack holds at most ${CLOUD_PAGE_MAX} cloud pages`);
   const voxList = input.vox ?? [];
   if (voxList.length > CLOUD_VOX_MAX) broken(`Pack holds at most ${CLOUD_VOX_MAX} voxel blocks`);
@@ -302,7 +304,7 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
 
   const billowSide = input.billowSide ?? Math.max(4, Math.round(Math.cbrt(Math.max(4, input.billows.length / 4))));
   v4(0, R, input.topKm, gone, input.quality ?? 1);
-  u4(1, input.sheets.length, voxList.length + Number(!!puffs), volList.length, sunWordsOff, [0, 0, 0, 4]);
+  u4(1, input.sheets.length, voxList.length + Number(!!puffs), volList.length, raw?.firstDepth ?? sunWordsOff, [0, 0, 0, raw ? 1 : 4]);
   u4(2, input.lean === false ? 0 : 1, input.drawClouds === false ? 0 : 1, input.shafts ? 1 : 0, 0, [0, 0, 0, 2]);
   v4(3, E[0], E[1], E[2], 0);
   v4(4, N[0], N[1], N[2], 0);
@@ -320,13 +322,13 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
   for (let i = 0; i < input.sheets.length; i++) {
     const sh = input.sheets[i]!;
     const [se, sn] = frameAt(sh.c);
-    const base = 8 + i * 5;
+    const base = pageSlot(i);
     const ce = on(sh.c), ee = on(se), ne = on(sn);
     v4(base, ce[0], ce[1], ce[2], dot(sh.c, Z) * R);
     v4(base + 1, ee[0], ee[1], ee[2], dot(se, Z) * R);
     v4(base + 2, ne[0], ne[1], ne[2], dot(sn, Z) * R);
     v4(base + 3, (2 * sh.halfKm) / sh.size, sh.size * 0.5, 0, 0);
-    u4(base + 4, pageWordCursor, spanOffsets[i]!, sh.size, pages.side, [1, 4]);
+    u4(base + 4, raw?.pages[i]?.firstWord ?? pageWordCursor, raw?.pages[i]?.firstSpan ?? spanOffsets[i]!, sh.size, pages.side, [1, raw ? 1 : 4]);
     pageWordCursor += sh.words.length;
   }
 
@@ -479,7 +481,7 @@ export function packSkyBuffers(input: CloudSkyInput): CloudPackedSkyBuffers {
     v4(base + 1, ne[0], ne[1], ne[2], dot(vn, Z) * R);
     v4(base + 2, ce[0], ce[1], ce[2], dot(v.c, Z) * R);
     v4(base + 3, (2 * v.halfKm) / v.nx, v.nx * 0.5, v.topKm, 0);
-    u4(base + 4, volOffsets[i]!, v.nx, v.nz, 0);
+    u4(base + 4, raw?.depthOffsets[i] ?? volOffsets[i]!, v.nx, v.nz, 0);
   }
 
   const hasSurf = Boolean(input.surf);
@@ -519,8 +521,8 @@ export function skyVolumeFlags(input: {
     | (input.sunDisc ? VOLUME_FLAG_SUN_DISC : 0);
 }
 
-export function packSkyVolumeBound(input: CloudSkyBoundInput): VolumeBoundRecord {
-  const packed = packSkyBuffers(input.sky);
+export function packSkyVolumeBound(input: CloudSkyBoundInput, raw?: RawPages): VolumeBoundRecord {
+  const packed = packSkyBuffers(input.sky, raw);
   const flags = skyVolumeFlags(input, true);
 
   return {

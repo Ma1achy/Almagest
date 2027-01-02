@@ -354,3 +354,23 @@ it('holds a sky and the one that comes after it in a buffer of their own, each o
   expect(mostSky / SKY, 'skies that lie there at once').toBeLessThan(3.1);
   buffers.destroy();
 });
+
+it('tells while the table of the volumes is copied into another, and not while it grows within its own', () => {
+  const { device } = strictGpuDevice({ stats: { lit: 1, totalSamples: 1, maxSamples: 1, refWm2Sr: 1 } }), places = new PointPlaces(16), volumes = new VolumeStore(), buffers = new MatterBuffers(device);
+  const lay = (key: string, vec4s: number) => {
+    volumes.staged = true;
+    volumes.begin();
+    for (const [name, room] of Object.entries({ ...laid, [key]: laid[key] = vec4s })) volumes.place({ key: name, revision: 1, room, data: new Float32Array(4) });
+    volumes.end();
+    places.arrange([], 16);
+    buffers.begin(places, volumes, new Uint32Array(4), 1 << 28);
+    const copies = buffers.copiesVolumes;
+    while (!buffers.send(places, volumes, new Uint32Array(4), 1 << 24)) continue;
+    buffers.settle(places, volumes);
+    expect(buffers.copiesVolumes).toBe(false);
+    return copies;
+  }, laid: Record<string, number> = {};
+  lay('first', 1 << 10);
+  expect(lay('little', 16)).toBe(false);
+  expect(lay('large', 1 << 20)).toBe(true);
+});

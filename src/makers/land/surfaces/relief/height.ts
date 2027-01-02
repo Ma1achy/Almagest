@@ -2,10 +2,11 @@ import { atOnce } from '../../../../core/workers/steps';
 import { stampPatchCraters } from '../../terrain/craters-stamp';
 import { type Vector3, Rand, cell, cells, clamp, cross, dot, fbm, hash4, len, lost, mix, noise, sat, scale, shown, sector, smooth, faceU, sub, faceV, unit } from '../core.ts';
 import { type Crater, type Ground, basins, gatherSteps, lostCraterSlope, stamp } from './craters.ts';
-import { findLava, lava, titaniumAt, raysAt, raysNear, raySteps, haloSteps, bared, lavaShort, LEAST_WAY } from './mare.ts';
+import { raysAt, raysNear, raySteps, haloSteps, bared } from './mare.ts';
+import { eruptionSteps, eruptionsNear, lavaAt } from './lavas.ts';
 import { ventSteps, ventsNear, type Vents } from './vents.ts';
 import { fallenBlocks, thrownBlocks, track, tracksAt } from './tracks.ts';
-import { Highland, pondLevel, broadHighland, highlandAt, type HighlandPoint } from './highland';
+import { Highland, hillsAt, pondLevel, highlandAt, type HighlandPoint } from './highland';
 import { type Node } from '../network.ts';
 import { type Arc, type Bump, type Round, LEVELS, patchCraterSteps, evalLava, evalValley, focusPatch, makeRiverCache, putArc, ridges, warpLinks } from './height-parts.ts';
 import { type Ground as MapGround, ground } from '../../terrain/relief/sample.ts';
@@ -48,8 +49,9 @@ function* patchGround(w: World, centre: Vector3, rad: number, texel: number, pag
   yield* patchCraterSteps(w, c, rad, texel, big, basins, gatherSteps, craters, page);
   const vents = w.kind === 'moon' ? yield* ventSteps(w, texel) : undefined;
   const rays = vents ? raysNear(yield* raySteps(w), c, rad) : [];
-  const halos = vents && !page?.horizon ? yield* haloSteps(w, c, rad, texel) : [];
-  return { c, craters, vents, rays, halos };
+  const halos = vents && !page?.horizon ? yield* haloSteps(w, c, rad, texel, page) : [];
+  const eruptions = vents ? eruptionsNear(yield* eruptionSteps(w), c, rad) : [];
+  return { c, craters, vents, rays, halos, eruptions };
 }
 
 export function* patchSteps(...args: Parameters<typeof patchGround>): Generator<void, Patch> {
@@ -61,13 +63,13 @@ export function* patchSteps(...args: Parameters<typeof patchGround>): Generator<
 }
 
 export class Patch {
-  w: World; texel: number; cones: Cone[] = []; craters: Crater[] = []; rays: ReturnType<typeof raysNear> = []; halos: ReturnType<typeof raysNear> = []; vents: Vents | null = null; links: Node[][] = []; arcs: Arc[] = []; bumps: Bump[] = [];
+  w: World; texel: number; cones: Cone[] = []; craters: Crater[] = []; rays: ReturnType<typeof raysNear> = []; halos: ReturnType<typeof raysNear> = []; eruptions: ReturnType<typeof eruptionsNear> = []; vents: Vents | null = null; links: Node[][] = []; arcs: Arc[] = []; bumps: Bump[] = [];
   highland?: Highland;
   constructor(w: World, centre: Vector3, rad: number, texel: number, page?: Round, opened = atOnce(patchGround(w, centre, rad, texel, page))) {
     this.w = w; this.texel = texel;
     const { c, craters } = opened;
     this.craters = craters;
-    if (opened.vents) { this.rays = opened.rays; this.halos = opened.halos; this.vents = ventsNear(w, c, rad, texel, opened.vents); this.fill(); }
+    if (opened.vents) { this.rays = opened.rays; this.halos = opened.halos; this.eruptions = opened.eruptions; this.vents = ventsNear(w, c, rad, texel, opened.vents); this.fill(); }
     if (w.kind === 'mars') {
       const r = riverOf(w), top = 4; void LEVELS;
       for (let n = 0; n < top; n++) this.links.push(r.spacing(n) > 2.5 * texel ? r.near(n, c, rad * 1.1 + r.spacing(n) * 0.3) : []);
@@ -81,23 +83,20 @@ export class Patch {
   ponds: { k: Crater; level: number }[] = [];
   fill(): void {
     const { w } = this, m = new Float64Array(FIELDS);
+    const eruptions = atOnce(eruptionSteps(w));
     for (let i = 0; i < this.craters.length; i++) {
       const source = this.craters[i]!;
       if (source.R < Math.max(2500, this.texel)) break;
-      const k = this.craters[i] = { ...source };
-      const d = unit(k.c), p = scale(d, w.R);
-      macro(w, d, m); findLava(this.craters, p, m[WORLD_FIELDS.flood]!, m[WORLD_FIELDS.aux]!, w.seed);
-      k.lavaN1 = lava.way > LEAST_WAY ? lava.n1 : 0;
-      const level = pondLevel(this.ponds, p, m[WORLD_FIELDS.sand]! + lavaShort(this.over(p, m)));
+      // source: OURS, what a crater lies on is the same whoever asks, so it is asked for once
+      if (source.hillsM === undefined) {
+        macro(w, unit(source.c), m);
+        const top = lavaAt(eruptions, scale(unit(source.c), w.R), w.seed);
+        source.hillsM = hillsAt(source, w.seed); source.thin = m[WORLD_FIELDS.flood]!; source.lavaN1 = top.n1; source.lavaM = top.levelM;
+      }
+      const k = this.craters[i] = { ...source }, level = pondLevel(this.ponds, scale(unit(k.c), w.R), k.lavaM!);
       this.ponds.push({ k, level });
     }
   }
-  over(p: Vector3, m: Float64Array): number {
-    const was = lost.v, land = m[WORLD_FIELDS.h]! + broadHighland(p, this.texel, this.w.seed);
-    lost.v = was;
-    return m[WORLD_FIELDS.sand]! - land;
-  }
-
   cracks(c: Vector3, rad: number): void {
     const { w } = this, r = new Rand(w.seed + 300);
     for (let i = 0; i < 150; i++) putArc(scale(r.dir(), w.R), r, w.R * (0.35 + 1.5 * r.u()), 350 + 2600 * r.u() ** 3, 0, c, rad, this.arcs);
@@ -112,10 +111,12 @@ export class Patch {
     if (w.kind === 'moon') { thrownBlocks(w, this.craters, c, rad, texel, this.bumps); fallenBlocks(this.craters, c, rad, texel, this.bumps); }
   }
 
-  all: { halos: ReturnType<typeof raysNear>; craters: Crater[]; links: Node[][]; arcs: Arc[]; bumps: Bump[] } | null = null;
+  all: { eruptions: ReturnType<typeof eruptionsNear>; rays: ReturnType<typeof raysNear>; halos: ReturnType<typeof raysNear>; craters: Crater[]; links: Node[][]; arcs: Arc[]; bumps: Bump[] } | null = null;
   focus(d: Vector3, rad: number): void {
-    const a = this.all ??= { halos: this.halos, craters: this.craters, links: this.links, arcs: this.arcs, bumps: this.bumps };
+    const a = this.all ??= { eruptions: this.eruptions, rays: this.rays, halos: this.halos, craters: this.craters, links: this.links, arcs: this.arcs, bumps: this.bumps };
     const f = focusPatch(this.w, a, d, rad, k => Math.max((k.r > 0.05 ? 8 : 1.8) * k.r, k.thrown ? HOLDS * this.texel : 0), riverOf, this.texel);
+    if (a.rays.length) this.rays = raysNear(a.rays, scale(d, this.w.R), rad);
+    if (a.eruptions.length) this.eruptions = eruptionsNear(a.eruptions, scale(d, this.w.R), rad);
     if (a.halos.length) this.halos = raysNear(a.halos, scale(d, this.w.R), rad);
     // source: OURS, over so small a piece of ground the share hardly changes
     if (this.rays.length && this.texel <= 4) { raysAt(this.rays, scale(d, this.w.R), this.w.seed, this.texel); this.own = bared.own; }
@@ -188,7 +189,7 @@ downwind(d, w.R, 1); let drift = 0, bare = 0, body = 0; const X = wind.x, Y = wi
         c[HEIGHT_CHANNELS.a] = cap; c[HEIGHT_CHANNELS.b] = sat(g.fresh); c[HEIGHT_CHANNELS.d] = Math.max(erg, 0.3 * sand); c[HEIGHT_CHANNELS.e] = g.n1; break;
       }
       case 'moon': case 'rock': {
-        const mare = surface?.mare ?? 0, dark = surface?.dark ?? 0;
+        const dark = surface?.dark ?? 0;
         if (surface) {
           h = surface.h;
           lost.v = surface.slope;
@@ -205,7 +206,7 @@ downwind(d, w.R, 1); let drift = 0, bare = 0, body = 0; const X = wind.x, Y = wi
           c[HEIGHT_CHANNELS.d] = far * own;
           c[HEIGHT_CHANNELS.b] = 1 - (1 - c[HEIGHT_CHANNELS.b]!) * (1 - near) * (1 - far * (1 - own));
         }
-        c[HEIGHT_CHANNELS.tint] = mare > 0 ? titaniumAt(p, s) : 0; c[HEIGHT_CHANNELS.e] = g.n1;
+        c[HEIGHT_CHANNELS.tint] = surface?.rich ?? 0; c[HEIGHT_CHANNELS.e] = g.n1;
         if (w.kind === 'moon') { c[HEIGHT_CHANNELS.crystal] = sat(g.bared!); c[HEIGHT_CHANNELS.d] = Math.max(c[HEIGHT_CHANNELS.d]!, 0.1 * track.dug); c[HEIGHT_CHANNELS.c] = smooth(0, 0.5, track.block); }
         break;
       }

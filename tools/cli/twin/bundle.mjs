@@ -32,7 +32,8 @@ export async function bundled(contents,define,head='') {
 // The head of each opening is its own, and stands on the line of the banner so that no place moves.
 const HEAD = '/*head*/';
 async function builtOnce(contents,define,head) {
-  const {code,map} = await keptCode([contents,define],() => builtApart(contents,define,HEAD));
+  // source: OURS, the code names its workers and files by their whole path, so that of another checkout with the same source is not ours
+  const {code,map} = await keptCode([process.cwd(),contents,define],() => builtApart(contents,define,HEAD));
   const at = code.indexOf(HEAD);
   return {code:Buffer.concat([code.subarray(0,at),Buffer.from(head.replaceAll('\n',' ')),code.subarray(at + HEAD.length)]),map};
 }

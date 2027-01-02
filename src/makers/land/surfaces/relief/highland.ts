@@ -4,7 +4,8 @@ import { blocksRemain, showsStamp, stampPatchCraters } from '../../terrain/crate
 import { fbm, len, lost, mix, scale, smooth, sub, type Vector3 } from '../core';
 import { FIELDS, WORLD_FIELDS, type World } from '../worlds';
 import { exposure, stamp, type Crater, type Ground } from './craters';
-import { findLava, lava, soilShare, dustShare, lavaShort, sunkUnder, wrinkle, LEAST_WAY } from './mare';
+import { findLava, lava, overLand, soilOfSea, sunkUnder, wrinkle } from './mare';
+import { NO_LAVA_M, lavaAt, type eruptionsNear } from './lavas';
 import { BlockCover } from './regolith';
 import { ventRelief, type Vents } from './vents';
 
@@ -14,24 +15,22 @@ interface Terrain {
   craters: Crater[];
   ponds: { k: Crater; level: number }[];
   vents: Vents | null;
+  eruptions: ReturnType<typeof eruptionsNear>;
   bumps: readonly unknown[];
 }
 
 const width = sampleFields.length;
-const highland = (seed: number): Waves => [4.5e4, 160, 1.1, seed + 100, 1];
+// source: LOLA, ldem_64 and SLDEM2015, measured here over five pieces of highland of 300 km by 1,400 and more, half of the ground is steeper than .13 at 950 m, .12 at 1.9 km, .10 at 3.8, .084 at 7.6, .065 at 15, .049 at 30 and .032 at 61; Rosenburg et al. 2011, table 1, .132 at 17 m. Craters that stand one by one give a half to two thirds of it, and craters too worn to tell apart the rest. ESTIMATE that their relief is as steep at every width
+const highland = (seed: number): Waves => [HILLS_M, 900, 1, seed + 100, 1];
+const HILLS_M = 4.5e4;
 const grains = (seed: number): Waves => [1, 0.012, 0.75, seed + 130, 0.004];
 const shortestM = 1e4;
-
-export function broadHighland(p: Vector3, texelM: number, seed: number): number {
-  const [waveM, heightM, exponent, key] = highland(seed);
-  return fbm(p, waveM, heightM, exponent, texelM, key, shortestM);
-}
 
 function point() {
   const g: Ground = { h: 0, n1: 0, fresh: 0, bared: 0, rubble: 0, cover: [] };
   return {
     p: [0, 0, 0] as Vector3, fields: new Float64Array(FIELDS), known: null as number | null,
-    g, flow: { ...lava }, age: 0, blocks: new BlockCover(), mare: 0, dark: 0, h: 0, slope: 0,
+    g, flow: { ...lava }, age: 0, levelM: NO_LAVA_M, rich: 0, blocks: new BlockCover(), mare: 0, dark: 0, h: 0, slope: 0,
   };
 }
 export type HighlandPoint = ReturnType<typeof point>;
@@ -39,8 +38,9 @@ export type HighlandPoint = ReturnType<typeof point>;
 function start(t: Terrain, a: HighlandPoint, heightAlone: boolean) {
   const { w, craters } = t, { p, g, fields: m, blocks } = a;
   findLava(craters, p, m[WORLD_FIELDS.flood]!, m[WORLD_FIELDS.aux]!, w.seed);
-  a.age = lava.way > LEAST_WAY ? lava.n1 : 0;
-  if (a.age > 0) Object.assign(a.flow, lava);
+  Object.assign(a.flow, lava);
+  const top = lavaAt(t.eruptions, p, w.seed);
+  a.age = top.n1; a.levelM = top.levelM; a.rich = top.rich;
   g.h = g.rubble = g.bared = g.fresh = a.dark = a.mare = 0;
   g.n1 = m[WORLD_FIELDS.n1]!;
   g.heightAlone = heightAlone;
@@ -58,26 +58,45 @@ export function pondLevel(ponds: Terrain['ponds'], p: Vector3, level: number): n
   return level;
 }
 
-function flood(t: Terrain, a: HighlandPoint, roughM: number, broadM: number) {
+// source: OURS, a crater wider than this has a hollow of its own in the hills; what impacts have made since goes with the root of their number
+const WIDE_M = 8000, ITS_OWN_M = 2000;
+export const hillsAt = (k: Crater, seed: number): number => {
+  const [waveM, heightM, exponent, key] = highland(seed), was = lost.v;
+  const own = fbm(k.c, waveM, heightM, exponent, ITS_OWN_M, key, shortestM) * smooth(HILLS_M, HILLS_M / 3, k.R);
+  lost.v = was;
+  return own;
+};
+function worn(t: Terrain, a: HighlandPoint, roughM: number): number {
+  const { p, fields } = a;
+  for (const k of t.craters) {
+    if (k.R < WIDE_M) break;
+    if (k.hillsM === undefined) continue;
+    const reachM = 1.6 * k.R;
+    if (Math.abs(p[0] - k.c[0]) > reachM || Math.abs(p[1] - k.c[1]) > reachM || Math.abs(p[2] - k.c[2]) > reachM) continue;
+    const held = 1 - smooth(1, 1.6, len(sub(p, k.c)) / k.R);
+    if (held > 0) roughM = mix(roughM, k.hillsM + (roughM - k.hillsM) * Math.sqrt(Math.min(1, k.n1 / fields[WORLD_FIELDS.n1]!)), held);
+  }
+  return roughM;
+}
+
+function flood(t: Terrain, a: HighlandPoint, roughM: number) {
   const { w, texel } = t, { p, fields: m, g, age } = a;
-  a.h = m[WORLD_FIELDS.h]! + (g.h + roughM);
+  a.h = m[WORLD_FIELDS.h]! + (g.h + worn(t, a, roughM));
   if (age <= 0) return;
-  // source: ESTIMATE, lava loses its head on the way up through thicker crust, so its shore thins out
-  const over = m[WORLD_FIELDS.sand]! - (m[WORLD_FIELDS.h]! + broadM);
-  let lv = m[WORLD_FIELDS.sand]! + lavaShort(over, a.flow);
-  a.h -= sunkUnder(over, a.flow);
-  lv = pondLevel(t.ponds, p, lv);
+  a.h -= sunkUnder(overLand(m), a.flow);
+  const lv = pondLevel(t.ponds, p, a.levelM);
   const soft = Math.max(12, texel * 0.05), depthM = lv - a.h;
   const mare = a.mare = smooth(-soft, soft, depthM);
-  if (!g.heightAlone) a.dark = soilShare(depthM, p, w.seed) * (1 - dustShare(depthM, p, w.seed));
-  const sunk = 45 * (1 - Math.exp(-Math.max(0, depthM) / 900)) * mare;
+  if (!g.heightAlone) a.dark = soilOfSea(depthM, p, w.seed);
+  // source: ESTIMATE, lava shrinks and settles by some six hundredths of its depth, so the craters and hills it drowned still show through it
+  const sunk = 180 * (1 - Math.exp(-Math.max(0, depthM) / 3000)) * mare;
   const deep = mare * smooth(0, 250, depthM);
   a.h = mix(a.h, lv - sunk, mare);
   if (mare > 0 && t.vents) {
     const v = ventRelief(t.vents, w.R, p, texel);
     a.h += v * (v > 0 ? deep : mare);
   }
-  if (deep > 0) a.h += deep * wrinkle(p, texel, w.seed);
+  if (deep > 0) a.h += deep * wrinkle(p, texel, w.seed, t.craters);
   g.h = 0;
   g.fresh *= 1 - mare;
   if (g.blocks) {
@@ -95,15 +114,15 @@ function finish(a: HighlandPoint, roughM: number, fineM: number) {
 }
 
 export function highlandAt(t: Terrain, p: Vector3, m: Float64Array, heightAlone: boolean) {
-  const a = point(), broad = { shortestM, heightM: 0 };
+  const a = point();
   a.p = p;
   a.fields.set(m);
   start(t, a, heightAlone);
   const hit = (from: number, to: number) => stampPatchCraters(t.craters, p, t.texel, a.g, m[WORLD_FIELDS.n1]!, stamp, from, to);
   hit(a.age, 1e30);
-  const height = ([l, h, exponent, seed, leastM]: Waves) => fbm(p, l, h, exponent, t.texel, seed, leastM, broad);
+  const height = ([l, h, exponent, seed, leastM]: Waves) => fbm(p, l, h, exponent, t.texel, seed, leastM);
   const roughM = height(highland(t.w.seed));
-  flood(t, a, roughM, broad.heightM);
+  flood(t, a, roughM);
   if (a.age > 0) hit(-1, a.age);
   finish(a, roughM, height(grains(t.w.seed)));
   a.slope = lost.v;
@@ -157,12 +176,12 @@ export class Highland {
       data[at + field.plainAge] = a.age;
       write(data, at, a.g, young);
     }
-    this.page.block(data, stamps, texel, shortestM, highland(w.seed), grains(w.seed), lastN1, heightAlone, samples => {
+    this.page.block(data, stamps, texel, highland(w.seed), grains(w.seed), lastN1, heightAlone, samples => {
       let later = false;
       for (let i = 0; i < count; i++) {
         const a = points[i]!, at = i * width;
         read(samples, at, a.g);
-        flood(t, a, samples[at + field.roughM]!, samples[at + field.broadM]!);
+        flood(t, a, samples[at + field.roughM]!);
         if (a.age > 0) {
           later = true;
           write(samples, at, a.g, young);

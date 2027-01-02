@@ -7,7 +7,7 @@ type Opened<F> = { readonly host: Host<F>; readonly guest: Guest<F> };
 export function hostAccess<F>(host: Host<F>): { reads: readonly PropertyKey[]; writes: readonly PropertyKey[] } {
   return {
     reads: host.needs,
-    writes: [...host.writes ?? [], ...host.encodeSurfaceHits ? [SURFACE_HITS] : []],
+    writes: [...host.writes ?? [], ...host.encodeSurfaceHits && !host.marksHits ? [SURFACE_HITS] : []],
   };
 }
 

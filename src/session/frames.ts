@@ -3,7 +3,7 @@ import { existingWork } from '../engine/run/jobs/index';
 import { jobTimes } from '../engine/run/profile/job-times';
 import { anyVectorOverlayActive } from '../engine/run/config/debug-overlay';
 import type { BareRequest, GalaxyTime, Inquiry } from '../engine/render/frame/choice';
-import type { DarkTime } from '../universe/time/now';
+import type { DarkTime } from '../universe/time/limit-words';
 import type { BareSelection } from './selection';
 
 const APART: ReadonlySet<Inquiry['of']> = new Set(['galaxy-address', 'galaxy-near', 'nebula', 'galaxy', 'asks']);

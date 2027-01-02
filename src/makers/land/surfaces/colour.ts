@@ -38,6 +38,9 @@ export function marsAlbedoMap(w: World, u: Vector3, fp: number): number {
   return smooth(-0.6, 0.3, v) * 0.62 - 0.42;
 }
 
+// source: LROC WAC_EMP_643NM beside LOLA's ldem_64, measured here on three pieces of highland at 3.8 km: the steeper the ground, the brighter, by .37 to .52 of its brightness for a slope of one, and by as much whichever way it faces; unripe soil sends back 2.1 times as much as ripe
+const SLOPED = 0.4;
+
 export function colourCommonGround(
   w: World,
   m: Partial<Record<Material, Float64Array>>,
@@ -60,7 +63,7 @@ export function colourCommonGround(
     // source: terrain/cloud-ground/height.ts, the first makers tell neither bare walls nor dark lava, so they have none
     const walls = sat(ch[HEIGHT_CHANNELS.crystal] ?? 0), dark = sat(ch[HEIGHT_CHANNELS.tint] ?? 0);
     // source: ESTIMATE, of ground that lies still a twentieth is bared at any time, close up by small craters that are there themselves; how much of a wall is, craters-law.ts tells
-    const bared = w.kind === 'moon' ? 0.05 * (1 - shown(40, fp)) + walls : 0.18 * smooth(0.5, 0.75, tan), thrown = sat(ch[HEIGHT_CHANNELS.b]!);
+    const sloped = Math.min(SLOPED * tan, 0.2), bared = w.kind === 'moon' ? 0.05 * (1 - shown(40, fp)) + walls + sloped - walls * sloped : 0.18 * smooth(0.5, 0.75, tan), thrown = sat(ch[HEIGHT_CHANNELS.b]!);
     const young = thrown + bared - thrown * bared;
     put(m.mare!, plain); put(m.titanium!, plain * dark);
     // source: ESTIMATE, the small dark world sends back as much as it did by its first paints

@@ -1,9 +1,7 @@
 import { failed, succeeded, type Result } from '../../core/result';
 import type { Face, UniverseAsked } from '../../universe/address/faces';
-import {
-  commonIn, COSMIC_KEYS, COSMIC_LAWS, cosmicSystemKey, cosmologyIn, KINDS, LAW_KEYS,
-  sameCosmology, type Common, type OrderedLaw,
-} from '../../universe/common';
+import { commonIn, COSMIC_KEYS, COSMIC_LAWS, cosmicSystemKey, KINDS, LAW_KEYS, sameCosmology, type Common, type OrderedLaw } from '../../universe/common';
+import { cosmologyIn } from '../../universe/cosmology';
 import { FieldSource } from '../../search/field/site';
 import { plugs } from '../plug/cards';
 import type { VerbAsk, VerbFault } from '../plug/contract';

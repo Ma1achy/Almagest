@@ -5,7 +5,7 @@ import { bandWidthHz } from '../../../core/physics/light/spectrum/bands';
 import { irradianceWm2 } from '../../../core/physics/light/stellar';
 import { succeeded } from '../../../core/result';
 import type { Answer } from '../../../universe/address/faces';
-import type { Cosmology } from '../../../universe/common';
+import type { Cosmology } from '../../../universe/cosmology';
 import { keyOf } from '../../../universe/rows';
 import type { Channels } from '../picture/bands';
 import type { LightScene } from '../picture/contract';

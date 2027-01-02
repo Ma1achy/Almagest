@@ -44,12 +44,12 @@ ${fields('craterVectors', '[f64;3]')}
 function land(source, names, lanes = false) {
   const wide = lanes === true, number = wide ? 'Wide' : 'f64';
   const types = {
-    World: '&World', Crater: '&Crater', CraterGround: '&mut Ground', Sampling: 'bool', BroadSum: '&mut Sum<' + number + '>',
+    World: '&World', Crater: '&Crater', CraterGround: '&mut Ground', Sampling: 'bool',
     Vector3: '[' + number + ';3]', 'Readonly<Vector3>': '[f64;3]', Float64Array: '&mut [f64]',
   };
   const values = {
-    "'divide'": 'false', "'reciprocal'": 'true', 'lost.v': 'broad.slope', 'hidden.varianceM2': 'broad.varianceM2', 'broad.heightM': 'broad.heightM',
-    'broad.shortestM': 'broad.shortestM', 'g.cover.length': '(g.cover.len() as f64)',
+    "'divide'": 'false', "'reciprocal'": 'true', 'lost.v': 'sum.slope', 'hidden.varianceM2': 'sum.varianceM2',
+    'g.cover.length': '(g.cover.len() as f64)',
     'g.bared !== undefined': 'g.airless', 'g.rubble !== undefined': 'g.airless',
     'g.blocks.lastN1': 'g.lastN1', 'g.blocks.soilM': 'g.soilM', 'edge !== undefined': '!edge.is_nan()',
     'k.streaks': '(k.streaks != 0.0)', 'k.id | 0': '(k.id as i64 as i32 as f64)',
@@ -58,8 +58,7 @@ function land(source, names, lanes = false) {
     if (name === 'scaledUnit' && ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
       return '(if ' + expr(n.left) + ' == 0.0 { ' + expr(n.right) + ' } else { ' + expr(n.left) + ' })';
     }
-    if (name === 'fbm' && n.getText() === 'broad') return 'true';
-    if (wide && name === 'fbm' && n.getText() === '0' && ['s', 'broad.heightM'].includes(n.parent.getText().split(' =')[0])) return 'Wide::zero()';
+    if (wide && name === 'fbm' && n.getText() === '0' && n.parent.getText().split(' =')[0] === 's') return 'Wide::zero()';
     if (wide && name === 'projection' && ts.isElementAccessExpression(n)) {
       const axis = ['GX', 'GY', 'GZ'].indexOf(n.expression.getText());
       if (axis >= 0) return 'Wide::pick(table, h, ' + axis + ' * 256)';
@@ -96,6 +95,7 @@ function land(source, names, lanes = false) {
     returns: { blocksRemain: 'bool', fade: number, projection: number, gradientNoise3D: number, coordinate: number, fbm: number, warpV: '[f64;3]', scaledUnit: '[f64;3]', scale: '[f64;3]' },
     signature(name, params, setup) {
       if (name === 'stampDetailed') params.pop();
+      if (name === 'fbm') params.push('sum: &mut Sum');
       if (name === 'scaledUnit') {
         params.pop();
         return 'let length = magnitude(a);';

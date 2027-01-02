@@ -3,6 +3,7 @@ import { Ranges } from '../volume/tree/ranges';
 import { StoredTable } from './stored-table';
 
 export interface VolumeBlock {
+  readonly source?: import('../volume/march/layout').SkyRange;
   readonly key: string;
   readonly revision: number;
   readonly data: Float32Array;
@@ -49,13 +50,13 @@ function letGo({ block, revision, sent }: Held): void {
 }
 
 export const VOLUME_BLOCKS = 4;
+export const roomForTwo = (total: number, largest: number) => Math.max(total, 2 * largest);
 // source: OURS, a smaller block goes over in one write
 const SENT_AT_ONCE_VEC4S = 1 << 14;
 // source: ESTIMATE, 32 MB on the chip for what the eye has turned from
 const RESTED_BYTES = 32 << 20;
 
 export class VolumeStore {
-  private ranges = new Ranges();
   private anew = false;
   private readonly held = new Map<string, Held>();
   private leaving: { first: number; vec4s: number }[] = [];
@@ -63,7 +64,13 @@ export class VolumeStore {
   private far?: VolumeStore;
   private isStaged = false;
 
-  constructor(private readonly ofSky = false) {}
+  constructor(private readonly ofSky = false, private ranges = new Ranges(), private readonly starts?: ReadonlyMap<number, number>) {}
+
+  useSky(table?: VolumeStore) {
+    if (!table && !this.far?.starts) return;
+    this.far = table;
+    if (table) table.staged = this.isStaged;
+  }
 
   get sky(): VolumeStore { return this.ofSky ? this : this.far ??= Object.assign(new VolumeStore(true), { staged: this.isStaged }); }
   get staged(): boolean { return this.isStaged; }
@@ -72,7 +79,7 @@ export class VolumeStore {
   get vec4s(): number { return Math.max(1, this.ranges.end); }
 
   // source: OURS, one sky passes into the next while rays read both, so the room for the second is made with the first and not when it comes
-  get forTwoVec4s(): number { return Math.max(this.vec4s, 2 * Math.max(0, ...[...this.held.values()].map(({ vec4s }) => vec4s))); }
+  get forTwoVec4s(): number { return roomForTwo(this.vec4s, Math.max(0, ...[...this.held.values()].map(({ vec4s }) => vec4s))); }
 
   biggest(count: number): { key: string; vec4s: number }[] {
     return [...this.held, ...this.far?.held ?? []].map(([key, { vec4s }]) => ({ key, vec4s })).sort((a, b) => b.vec4s - a.vec4s).slice(0, count);
@@ -89,6 +96,10 @@ export class VolumeStore {
 
   place(block: VolumeBlock): number {
     if (block.sky && !this.ofSky) return this.sky.place(block);
+    if (block.source) {
+      const first = this.starts?.get(block.source.id);
+      if (first !== undefined) return first + block.source.firstWord / 4;
+    }
     const vec4s = vec4sOf(block), tables = new Map((block.tables ?? []).map(table => [table.key, this.place(table)]));
     const held = this.held.get(block.key), stands = held && held.revision === block.revision && (!block.pointers?.length || held.told === [held.first, ...tables.values()].join());
     const moves = this.staged && !!held && vec4s > SENT_AT_ONCE_VEC4S && held.revision !== -1 && !stands;
@@ -118,7 +129,7 @@ export class VolumeStore {
     this.far?.end();
     const gone = (key: string, held: Held) => { this.leave(held); this.held.delete(key); }, rested: { readonly key: string; readonly held: Held; readonly bytes: number; readonly wanted: number }[] = [];
     for (const [key, held] of [...this.held]) if (!held.used) {
-      if (held.sent !== undefined || held.revision === -1) gone(key, held);
+      if (held.block.source || held.sent !== undefined || held.revision === -1) gone(key, held);
       else rested.push({ key, held, bytes: 16 * held.vec4s, wanted: rested.length });
     }
     const leaves = giveUp(rested, rested.reduce((sum, { bytes }) => sum + bytes, 0) - RESTED_BYTES);
@@ -153,6 +164,12 @@ export class VolumeStore {
     return lacks;
   }
 
+  *copies() {
+    for (const { first, block, sent } of this.held.values()) {
+      if (block.source && sent === 0) yield { first, source: block.source };
+    }
+  }
+
   get waits(): boolean { return [...this.held.values()].some(({ sent }) => sent !== undefined); }
 
   stage(mostBytes: number): VolumeWrite[] {
@@ -174,7 +191,12 @@ export class VolumeStore {
   }
 
   clear(): void {
-    this.far?.clear();
+    if (this.starts) {
+      for (const held of this.held.values()) this.leave(held);
+      this.held.clear();
+      return;
+    }
+    if (!this.far?.starts) this.far?.clear();
     this.ranges = new Ranges();
     this.held.clear();
     this.leaving = [];

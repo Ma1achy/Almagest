@@ -22,17 +22,18 @@ pub(crate) fn half(value: f32) -> u32 {
 }
 
 #[inline]
+pub(crate) fn full(code: u32) -> f32 {
+    let size = code & 0x7fff;
+    let value = if size < 1024 { size as f32 / 16_777_216.0 } else { f32::from_bits((size + (BIAS << 10)) << DROP) };
+    if code & 0x8000 == 0 { value } else { -value }
+}
+
+#[inline]
 pub(super) fn rounded(value: f32) -> f32 {
     if !value.is_finite() || value == 0.0 {
         return 0.0;
     }
-    let code = magnitude(value);
-    let rounded = if code < 1024 {
-        code as f32 / 16_777_216.0
-    } else {
-        f32::from_bits((code + (BIAS << 10)) << DROP)
-    };
-    rounded.copysign(value)
+    full(magnitude(value)).copysign(value)
 }
 
 pub(crate) fn byte(x: f32, lo: f32, hi: f32) -> f32 {

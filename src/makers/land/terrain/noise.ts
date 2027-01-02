@@ -39,11 +39,8 @@ function coordinate(value: number, wave: number, frequency: number, sampling: Sa
   return sampling === 'divide' ? value / wave : value * frequency;
 }
 
-export interface BroadSum { shortestM: number; heightM: number }
-
-export function fbm(p: Vector3, l0: number, a0: number, H: number, texel: number, seed: number, lmin = 0.01, sampling: Sampling = 'divide', broad?: BroadSum): number {
+export function fbm(p: Vector3, l0: number, a0: number, H: number, texel: number, seed: number, lmin = 0.01, sampling: Sampling = 'divide'): number {
   const q = pow2(-H);
-  if (broad) broad.heightM = 0;
   let s = 0;
   for (let o = 0, l = l0, a = a0; l >= lmin; o++, l /= 2, a *= q) {
     const w = shown(l, texel);
@@ -54,7 +51,6 @@ export function fbm(p: Vector3, l0: number, a0: number, H: number, texel: number
       const y = coordinate(p[1], l, f, sampling);
       const z = coordinate(p[2], l, f, sampling);
       s += w * a * noise(x + 0.37 * o, y + 0.71 * o, z + 0.13 * o, seed + o * 131);
-      if (broad && l >= broad.shortestM) broad.heightM = s;
     }
     if (w < 1) {
       const weight = (1 - w * w) * NOISE_G2;

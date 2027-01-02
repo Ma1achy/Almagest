@@ -36,3 +36,26 @@ it('puts a sky in the place of another at once where both have no room', () => {
   expect(share).toBe(1);
   expect(volumes).toHaveLength(1);
 });
+
+it('counts resident page words before letting two skies share the largest picture buffer', () => {
+  const turns = skyTurns(), passing = new Passing(1);
+  const held = (id: number, mib: number) => ({ ...sky(0), resident: [{ id, firstWord: 0, words: mib << 18 }] });
+  turns.of('a', held(1, 20), passing, true);
+  const next = held(2, 110);
+  expect(turns.of('a', next, passing, true).volumes).toEqual([next]);
+});
+
+it('lets go of a resident sketch after the turn and waits to start a third sky', () => {
+  const turns = skyTurns(), passing = new Passing(1);
+  const held = (id: number) => ({ ...sky(0), extras: [new Float32Array(124)], resident: [{ id, firstWord: 0, words: 1000 }] });
+  const sketch = held(1), fine = held(2);
+  frames(turns, sketch, passing, 1);
+  expect(turns.waiting('a', fine)).toBe(true);
+  frames(turns, fine, passing, 1);
+  expect(turns.waiting('a', fine)).toBe(true);
+  expect(turns.begin()).toHaveLength(2);
+  frames(turns, fine, passing, 40);
+  expect(turns.waiting('a', fine)).toBe(false);
+  expect(turns.begin()).toEqual([fine]);
+  expect(turns.begin()).toEqual([]);
+});

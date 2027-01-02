@@ -3,7 +3,7 @@ import { atOnce } from '../../../../core/workers/steps';
 import { atan2, cos, exp, pow, sin } from '../../../../core/math/det';
 import { Rand, basis, cross, dot, len, noise, scale, shown, smooth, sub, unit, type Vector3 } from '../core.ts';
 import { FIELDS, WORLD_FIELDS, macro, type World } from '../worlds.ts';
-import { basins, exposure, gatherSteps } from './craters.ts';
+import { lavaBasinSteps } from './lavas.ts';
 import { findLava, lava } from './mare.ts';
 
 // source: Hurwitz et al. 2013, 194 sinuous rilles on the Moon, on average 33 km long, 480 m wide and 49 m deep; Wilhelms 1987, some come from the border of sea and highland. ESTIMATE of the spread
@@ -48,9 +48,7 @@ export function* ventSteps(w: World, texel = 0): Generator<void, Vents> {
   if (shown(WIDEST_M, texel) <= 0) return NONE;
   const held = known.get(w);
   if (held || !w.craters) return held ?? NONE;
-  const n1 = exposure(w.age), large = basins(w.R, n1, w.craters, w.seed + 900);
-  yield* gatherSteps([0, 0, 0], w.R, w.R, n1, w.craters, w.seed + 901, 1.2e5, large);
-  large.sort((a, b) => b.R - a.R);
+  const large = yield* lavaBasinSteps(w);
   const r = new Rand(w.seed + 907), rilles: Rille[] = [], domes: Dome[] = [];
   const shore = new Float64Array(FIELDS);
   function open(d: Vector3, fields?: Float64Array) {

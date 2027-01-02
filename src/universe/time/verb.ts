@@ -4,7 +4,7 @@ import type { Common } from '../common';
 import { mpcOf, placeOf } from '../catalogue';
 import type { Vec3 } from '../interface';
 import { read, written, type Moment } from './clock';
-import { timeLimitWords } from './now';
+import { timeLimitWords } from './limit-words';
 import { readSight, SIGHT_WORDS, writtenSight, type Sight } from './sight';
 import { wallOf } from './wall';
 

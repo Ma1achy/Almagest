@@ -26,7 +26,8 @@ import { CENSUS_VIEW, censusWorld } from '../../../../src/session/things/census-
 import { READY_VIEW, readyWorld } from '../../../../src/session/worlds/readiness';
 import { openPlugs } from '../../../../src/session/plug/worlds';
 import { notOnBare, parse, verbs } from '../../../../src/ui/verbs.mjs';
-import { commonIn, cosmologyIn, NONE, sameLaws, setCommon, type Settings } from '../../../../src/universe/common';
+import { commonIn, NONE, sameLaws, setCommon, type Settings } from '../../../../src/universe/common';
+import { cosmologyIn } from '../../../../src/universe/cosmology';
 import primordial from '../../../../src/kinds/cosmos/primordial/plug';
 import { positionAt, UNIVERSE_CELL_PC, type Vec3 } from '../../../../src/core/physics/frames/coordinates';
 import { cosmicGyrAt, momentFromDeltaGyr } from '../../../../src/universe/time/now';

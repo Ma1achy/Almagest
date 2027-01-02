@@ -50,6 +50,6 @@ it('shares exact crust samples and rules out submerged plants before opening gro
   } finally { field.mockRestore(); ready.mockRestore(); }
   expect(deepTile(living, 0, causes.level, 6465, 7976)).toBe(true);
   const basins = living.globe.basins!;
-  const shut = { ...living.globe, basins: { ...basins, at: basins.at.slice().fill(1) } };
+  const shut = { ...living.globe, basins: { ...basins, at: basins.at.slice().fill(1), drains: basins.drains.slice().fill(0) } };
   expect(deepTile({ ...living, globe: shut }, 0, causes.level, 6465, 7976)).toBe(false);
 }, 60000);

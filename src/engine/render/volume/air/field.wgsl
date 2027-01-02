@@ -1,20 +1,27 @@
-fn airLevelInside(base: u32, q: vec3f) -> f32 {
-  if (airHeadU32(base, AIR_H_HAS_LEVEL) == 0u) {
-    return 0.0;
-  }
+// The box of the coarse clouds of an air, the same for a whole ray
+struct AirLevelBox {
+  lowKm: vec2f,
+  acrossKm: vec2f,
+  topKm: f32,
+  cellKm: f32,
+  layerKm: f32,
+}
+
+fn airLevelBox(base: u32) -> AirLevelBox {
+  if (airHeadU32(base, AIR_H_HAS_LEVEL) == 0u) { return AirLevelBox(vec2f(0.0), vec2f(0.0), 0.0, 0.0, 0.0); }
   let lOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
-  let nx = f32(airU32(lOff + 0u));
-  let ny = f32(airU32(lOff + 1u));
-  let nz = f32(airU32(lOff + 2u));
   let c = airWord(lOff + 3u);
   let cz = airWord(lOff + 4u);
-  let lox = airWord(lOff + 5u);
-  let loy = airWord(lOff + 6u);
-  let x = min(q.x - lox, lox + c * nx - q.x);
-  let y = min(q.y - loy, loy + c * ny - q.y);
-  let z = cz * nz - q.z;
-  return clamp(min(min(x, y) / (3.0 * c), z / (3.0 * cz)), 0.0, 1.0);
+  return AirLevelBox(vec2f(airWord(lOff + 5u), airWord(lOff + 6u)), c * vec2f(f32(airU32(lOff)), f32(airU32(lOff + 1u))), cz * f32(airU32(lOff + 2u)), c, cz);
 }
+
+fn airLevelWithin(box: AirLevelBox, q: vec3f) -> f32 {
+  if (box.cellKm <= 0.0) { return 0.0; }
+  let side = min(q.xy - box.lowKm, box.lowKm + box.acrossKm - q.xy);
+  return clamp(min(min(side.x, side.y) / (3.0 * box.cellKm), (box.topKm - q.z) / (3.0 * box.layerKm)), 0.0, 1.0);
+}
+
+fn airLevelInside(base: u32, q: vec3f) -> f32 { return airLevelWithin(airLevelBox(base), q); }
 
 fn airLevelAlong(lOff: u32, q: vec3f) -> u32 {
   let nu = airU32(lOff + 7u);

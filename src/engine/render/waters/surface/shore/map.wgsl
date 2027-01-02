@@ -18,16 +18,35 @@ fn shore_spline(t: f32) -> vec4f {
   return vec4f(u * u * u, 3.0 * t * t * t - 6.0 * t * t + 4.0, 3.0 * u * u * u - 6.0 * u * u + 4.0, t * t * t) / 6.0;
 }
 
-// source: coast/sea.rs loc and core.rs Page::soft; while a ray still looks for the surface, four nodes stand for the sixteen
-fn shore_place(map: ShoreMap, at: vec2f, soft: bool) -> ShorePlace {
+// source: OURS, the node before a place, how far the place lies towards the next, and how far it stands from the square's middle
+struct ShoreCell { cell: vec2i, near: vec2f, off: vec2f }
+fn shore_cell(map: ShoreMap, at: vec2f) -> ShoreCell {
   let texelM = 2.0 * map.halfM / f32(map.nodes);
   let most = map.halfM * 0.985 - 2.0 * texelM;
   let off = at - map.middle;
-  let q = clamp(off, vec2f(-most), vec2f(most));
-  let p = clamp((q + map.halfM) / texelM - 0.5, vec2f(1.0), vec2f(f32(map.nodes) - 3.001));
-  let cell = vec2i(p);
+  let p = clamp((clamp(off, vec2f(-most), vec2f(most)) + map.halfM) / texelM - 0.5, vec2f(1.0), vec2f(f32(map.nodes) - 3.001));
+  return ShoreCell(vec2i(p), fract(p), off);
+}
+fn shore_share(near: vec2f, i: u32) -> f32 { return select(1.0 - near.x, near.x, (i & 1u) == 1u) * select(1.0 - near.y, near.y, i >= 2u); }
+// source: OURS, when a wave is at a place, read alone by a ray that only counts the waves before it
+fn shore_time(map: ShoreMap, at: vec2f) -> f32 {
+  let c = shore_cell(map, at);
+  var timeS = 0.0;
+  for (var i = 0u; i < 4u; i++) {
+    let node = vec2u(c.cell) + vec2u(i & 1u, i >> 1u);
+    timeS += shore_share(c.near, i) * shore_row(map.first + SHORE_ROWS * (node.y * map.nodes + node.x)).x;
+  }
+  return timeS;
+}
+fn shore_crest(map: ShoreMap, at: vec2f) -> f32 { return dot(vec2f(-map.way.y, map.way.x), at); }
+
+// source: coast/sea.rs loc and core.rs Page::soft; while a ray still looks for the surface, four nodes stand for the sixteen
+fn shore_place(map: ShoreMap, at: vec2f, soft: bool) -> ShorePlace {
+  let c = shore_cell(map, at);
+  let cell = c.cell;
+  let near = c.near;
+  let off = c.off;
   let kept = map.slot * 128u;
-  let near = vec2f(p) - vec2f(cell);
   let none = vec4f(0.0);
   var v = array<vec4f, 8>(none, none, none, none, none, none, none, none);
   if (soft) {
@@ -47,7 +66,7 @@ fn shore_place(map: ShoreMap, at: vec2f, soft: bool) -> ShorePlace {
   } else {
     for (var i = 0u; i < 4u; i++) {
       let node = vec2u(cell) + vec2u(i & 1u, i >> 1u);
-      let share = select(1.0 - near.x, near.x, (i & 1u) == 1u) * select(1.0 - near.y, near.y, i >= 2u);
+      let share = shore_share(near, i);
       for (var row = 0u; row < SHORE_ROWS; row++) { v[row] += share * shore_row(map.first + SHORE_ROWS * (node.y * map.nodes + node.x) + row); }
     }
   }
@@ -76,7 +95,7 @@ fn shore_place(map: ShoreMap, at: vec2f, soft: bool) -> ShorePlace {
   o.foamed = v[7].x;
   o.bedM = v[7].y;
   o.hard = v[7].z;
-  o.crestM = dot(vec2f(-map.way.y, map.way.x), at);
+  o.crestM = shore_crest(map, at);
   o.inside = inside;
   return o;
 }

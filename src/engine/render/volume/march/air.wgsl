@@ -106,10 +106,13 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
   var hz = segment.jitter;
   if (!segment.resumes) { airHeld = AIR_UNASKED; }
   airAskedAny = false;
-  let lvlOff = base + airHeadU32(base, AIR_H_OFF_LEVEL);
-  let hasLevel = airHeadU32(base, AIR_H_HAS_LEVEL) != 0u;
-  let lvlCell = select(1.0, airWord(lvlOff + 3u), hasLevel);
+  airSendsRead = false;
+  airStretchedKm = -1.0;
 
+  let way = AirWay(base, airHeights(base), airLevelBox(base), airV3(sunBase), p0, d, r, endKm, segment.jitter);
+  let hasLevel = way.box.cellKm > 0.0;
+  let lvlCell = select(1.0, way.box.cellKm, hasLevel);
+  var cloudTopKm = 0.0;
   // #place cloud_path
   for (var nStep = 0u; nStep < segment.budget; nStep++) {
     if (t >= endKm - 1e-6) { break; }
@@ -124,14 +127,13 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
     if (h > topKm && up > 0.0) { break; }
     let foot = segment.wideKm + (dist + t) * pxRad;
     // source: OURS, a ray that comes down steps by the thinner of the layer it is in and the one half of that under it, so that it does not pass over the haze near the ground
-    let around = airScaleKm(base, h);
-    let sc = min(around, airScaleKm(base, max(h - 0.5 * around * step(up, 0.0), 0.0)));
+    let around = airScaleKm(way.heights, h);
+    let sc = min(around, airScaleKm(way.heights, max(h - 0.5 * around * step(up, 0.0), 0.0)));
     var da = min(0.22 * sc / max(abs(up), 0.02), 0.16 * sqrt(2.0 * r * sc)) * segment.stride;
     // source: OURS, the first step is shorter by each pixel's own share, so that the last ones do not end together and draw rings on the ground
     da *= 1.0 - 0.6 * segment.jitter * step(f32(nStep), 0.5);
-    if (hasLevel && airLevelInside(base, q) > 0.0) {
-      da = min(da, 2.0 * lvlCell + 0.02 * (dist + t));
-    }
+    let coarse = hasLevel && airLevelWithin(way.box, q) > 0.0;
+    if (coarse) { da = min(da, 2.0 * lvlCell + 0.02 * (dist + t)); }
     var coarseShare = 1.0;
     var needCoarse = true;
     var bd = vec2f(0.0, 1e30);
@@ -140,6 +142,11 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
       let bound = airDenseBound(base, p, d);
       bd = vec2f(bound.x, min(bound.y, bd.y));
     }
+    // Over the clouds a stretch is known by its ends and its middle, and may be longer
+    var clearKm = 0.0;
+    if (!coarse && bd.x <= 0.0 && h >= cloudTopKm) { clearKm = airClearKm(way.star, way.heights, h, airUp(p, r), d, sc, r); }
+    let clear = clearKm > 1.5 * da;
+    da = select(da, clearKm, clear);
     // source: OURS, a ray that lands stands on the lower face of the lowest cell, where the way to the next face is zero
     bd.y = ray_step(t, bd.y, 1e-3 * da);
     let m = bd.x;
@@ -157,14 +164,15 @@ fn airInterval(segment: AirSegment, base: u32, oKm: vec3f, d: vec3f, pxRad: f32,
       qx = airArc(x, r);
       ext = coarseShare * airDenseExtQ(base, qx);
     }
-    if (coarseShare != airHeld.share || t >= airHeld.nextT || t - airHeld.lastT > da || (t + 0.5 * ds > airHeld.nextT && ds > 1.6 * (airHeld.nextT - airHeld.lastT))) {
+    if (clear || coarseShare != airHeld.share || t >= airHeld.nextT || t - airHeld.lastT > da || (t + 0.5 * ds > airHeld.nextT && ds > 1.6 * (airHeld.nextT - airHeld.lastT))) {
       let overlap = coarseShare > 0.0 && coarseShare < 1.0;
-      let reach = select(min(max(ds, 0.5 * da), endKm - t), ds, overlap);
+      let reach = select(min(max(ds, 0.5 * da), endKm - t), ds, overlap || clear);
       let c = p + d * (0.5 * reach);
       var shade = 1.0;
       // #place cloud_shadow
-      let seen = airAlong(AirWay(base, p0, d, r, endKm, segment.jitter), t + 0.5 * reach, shade, coarseShare);
-      airHeld = AirHeld(seen, coarseShare, min(endKm, t + 0.7 * da), t);
+      // A clear stretch is told from where it begins, any other by one place in it
+      let seen = airOver(way, select(t + 0.5 * reach, t, clear), select(0.0, ds, clear), shade, coarseShare);
+      airHeld = AirHeld(seen, coarseShare, select(min(endKm, t + 0.7 * da), t, clear), t);
     }
     let a = airHeld.sample.radiance;
     let ea = airHeld.sample.ext;

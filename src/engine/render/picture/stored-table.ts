@@ -11,6 +11,7 @@ export class StoredTable implements VolumeBlock {
   readonly revision: number;
   readonly room: number;
   readonly length: number;
+  isWanted = false;
   askedMs?: number;
   private held?: Float32Array;
 
@@ -25,6 +26,5 @@ export class StoredTable implements VolumeBlock {
   get isHeld(): boolean { return !!this.held; }
   get data(): Float32Array { return this.held ?? NONE; }
   letGo(): void { this.held = undefined; }
-  get isWanted(): boolean { return this.askedMs !== undefined; }
-  ask(): void { this.askedMs ??= performance.now(); }
+  ask(): void { this.isWanted = true; }
 }

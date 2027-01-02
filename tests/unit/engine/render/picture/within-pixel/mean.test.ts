@@ -103,6 +103,19 @@ it.runIf(able).each([0, .37])('lets no light that was laid between the rays into
   expect(Math.max(...after.map((light, k) => Math.abs(light - alone[k]!)))).toBeLessThan(1e-4);
 }, 240000);
 
+it.runIf(able)('takes the air before a near ground without a ray from the far one beside it, on whichever side that stands', () => {
+  const near = .1 * (1 - .5 ** (50 / 80)) / .5 + .5 ** (50 / 80), unmet = .1 + .5, middle = SIDE / 2;
+  for (const side of [-1, 1]) {
+    const seen: Seen = x => (x - middle) * side > 0 ? { depthM: 50, light: 1 } : { depthM: 80, light: 3 }, at = side > 0 ? middle : middle - 1;
+    let ray = false;
+    const looked = new Looked(SIDE, SIDE, () => ({ light: .1, through: .5 }), 0, undefined, x => !ray && (x === at || x === at + side));
+    looked.first(seen, [0, 0]);
+    ray = true;
+    const picture = looked.first(seen, [0, 0], 0);
+    for (let y = 2; y < SIDE - 2; y++) expect(picture[y * SIDE + at], `${side}`).toBeCloseTo((near + unmet) / 2, 2);
+  }
+}, 240000);
+
 it('looks through eight places at once, and at the others where they hold back no rays', () => {
   const looks = new Looks(), under = { round: 0, settled: false };
   expect(looks.asks(under)).toBe(false);

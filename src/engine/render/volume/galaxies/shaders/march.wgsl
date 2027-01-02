@@ -46,6 +46,7 @@ struct GalRay {
   leastH: f32,
   depth: f32,
   smooth_depth: f32,
+  dusty: f32,
   long: u32,
   short: u32,
   screens: u32,
@@ -309,7 +310,9 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
       }
       if (!hurries && gal_rays[slot].cloudNext < gal_rays[slot].cloudCount) { upTo = min(upTo, max(begin, gal_rays[slot].clouds[gal_rays[slot].cloudNext].at)); }
       if (upTo <= begin) {
-        gal_rays[slot].depth += galScreenNext(slot, &part);
+        let screened = galScreenNext(slot, &part);
+        gal_rays[slot].depth += screened;
+        gal_rays[slot].dusty += screened * begin;
         continue;
       }
       let stepLen = upTo - begin;
@@ -358,6 +361,7 @@ fn galGo(slot: u32, stop: f32, last: bool) -> VolumePart {
         back = next;
       }
       gal_rays[slot].depth += depth + held;
+      gal_rays[slot].dusty += (depth + held) * (begin + 0.5 * stepLen);
       gal_rays[slot].at = upTo;
     }
   }

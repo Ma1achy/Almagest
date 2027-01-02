@@ -23,7 +23,7 @@ function opened(answer: (request: SkyRequest) => object, answers = true, kept?: 
       read++;
       return { result: answers ? succeeded({ row: request.strip, radiusM: 6371000 }) : missing };
     }
-    if (job === 'sky-ready') return { isReady: true };
+    if (job === 'sky-ready') return succeeded(undefined);
     if (job === 'rain') return succeeded(undefined);
     if (job === 'sky-footprint') return succeeded(new Float32Array([1]));
     if (job === 'sky-trace') return succeeded({ indices: new Float32Array([1]), values: new Float32Array([1]) });
@@ -188,8 +188,10 @@ it('shares rain for the same climate and stops strips only once their dated sky 
   const later = air.slice(old.length);
   expect(later).toHaveLength(AIR_STRIPS);
   expect(later.some(signal => signal.aborted)).toBe(false);
-  skies.begin();
-  skies.begin();
+  skies.begin([], 0);
+  skies.begin([], 1);
+  expect(later.some(signal => signal.aborted)).toBe(false);
+  skies.begin([], 4);
   expect(later.every(signal => signal.aborted)).toBe(true);
   ask(1001n * YEAR_STEPS);
   await Promise.resolve();
@@ -245,21 +247,46 @@ it('lays a far sky no finer than its pixels, goes finer on the way in and lets a
   expect(skies.need(address, moment, here, 100, { radiusKm: 6371, pixelKm: 1000 })).toMatchObject({ value: { texelKm: 512 } });
 });
 
-it('sharpens a large disc through half the side, skips a redundant half for a small disc and keeps the pixel scale for the billows', async () => {
+it('sharpens a large disc through a quarter and half the side, skips them for a small disc and keeps the pixel scale for the billows', async () => {
   for (const pixelKm of [3, 240]) {
     const { sent, skies, woken } = opened(({ seen }) => succeeded(seen));
     const here = { up, ahead: up, set: 3, roomy: true };
     const ask = () => skies.need(address, moment, here, 500, { radiusKm: 6371, pixelKm });
     const large = pixelKm === 3;
-    for (let step = 0; step < (large ? 3 : 2); step++) {
+    for (let step = 0; step < (large ? 4 : 2); step++) {
       const next = woken();
       ask();
       await next;
     }
     ask();
     expect(skies.late).toEqual([]);
-    expect(sent.filter(r => !r.half).map(({ seen }) => seen.sharp)).toEqual([0, large ? 3 : 2]);
-    expect(sent.map(r => r.assembly?.size)).toEqual(large ? [undefined, 944, 1888] : [undefined, undefined]);
+    expect(sent.filter(r => !r.share).map(({ seen }) => seen.sharp)).toEqual([0, large ? 3 : 2]);
+    expect(sent.map(r => r.assembly?.pages[0]!.size)).toEqual(large ? [undefined, 472, 944, 1888] : [undefined, undefined]);
     expect(sent.every(({ seen }) => seen.texelKm! >= 2)).toBe(true);
   }
+});
+
+it('lays the two pages over a low orbit by many hands, and after a move begins at half their cells beside the sky that stands', async () => {
+  const { sent, skies, woken } = opened(({ seen }) => succeeded(seen)), here = { up, ahead: east, set: 2 }, wide = { radiusKm: 6371, pixelKm: 0.5 };
+  const rest = async (at: typeof here) => { for (let turn = 0; turn < 9; turn++) { const next = woken(); skies.need(address, moment, at, 100, wide); if (!skies.late.length) return; await next; } };
+  await rest(here);
+  const first = sent.length, [sketch, ...laid] = sent.map(({ assembly }) => assembly?.pages.map(({ size }) => size) ?? []);
+  expect(sketch).toEqual([]);
+  expect(laid).toHaveLength(3);
+  for (let i = 1; i < laid.length; i++) laid[i]!.forEach((size, n) => { expect(size / laid[i - 1]![n]!).toBeCloseTo(2, 1); });
+  await rest({ ...here, up: east, ahead: up });
+  expect(sent.slice(first).map(({ assembly }) => assembly!.pages[0]!.size)).toEqual(laid.slice(1).map(([size]) => size));
+});
+
+it('asks for the whole coarse disc first on a new date even with an older fine disc standing', async () => {
+  const { sent, skies, woken } = opened(({ seen }) => succeeded(seen));
+  const ask = (at: bigint) => skies.need(address, at, { up, ahead: up, set: 3 }, 500, { radiusKm: 6371, pixelKm: 8 });
+  ask(moment);
+  await woken();
+  ask(moment);
+  await woken();
+  const old = ask(moment);
+  expect(ask(steps(43800))).toBe(old);
+  await woken();
+  expect(sent.map(request => request.seen.sharp)).toEqual([0, 3, 0]);
 });

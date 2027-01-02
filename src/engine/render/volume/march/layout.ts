@@ -41,7 +41,10 @@ export interface VolumeLightGridRecord {
   readonly cells?: Float32Array;
 }
 
+export interface SkyRange { readonly id: number; readonly firstWord: number; readonly words: number }
+
 export interface VolumeBoundRecord {
+  readonly resident?: readonly SkyRange[];
   readonly leastM: Vector3;
   readonly sizeM: Vector3;
   readonly maxExtinctionPerM: number;
@@ -70,11 +73,11 @@ export interface VolumeOffset {
   readonly wordsPerUnit: 1 | 2;
 }
 
-export function placeVolumeOffsets(record: VolumeBoundRecord, firstWord: readonly number[], config: Float32Array) {
+export function placeVolumeOffsets(record: VolumeBoundRecord, firstWord: readonly number[] | number, config: Float32Array) {
   if (!record.offsets) return;
   const words = new Uint32Array(config.buffer, config.byteOffset, config.length);
   for (const { word, buffer, wordsPerUnit } of record.offsets) {
-    words[word] = words[word]! + firstWord[buffer]! / wordsPerUnit;
+    words[word] = words[word]! + (typeof firstWord === 'number' ? firstWord : firstWord[buffer]!) / wordsPerUnit;
   }
 }
 

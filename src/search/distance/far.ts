@@ -16,8 +16,10 @@ import type { Moment } from '../../universe/time/clock';
 import { momentAtEtaMpc } from '../../universe/ages/cosmic-time';
 import { failed, succeeded } from '../../core/result';
 import type { Answer } from '../../universe/address/faces';
-import { NONE, cosmologyIn, oldestStar, type Common } from '../../universe/common';
-import { lawsAt, nowIn, timeLimitWords } from '../../universe/time/now';
+import { NONE, oldestStar, type Common } from '../../universe/common';
+import { cosmologyIn } from '../../universe/cosmology';
+import { lawsAt, nowIn } from '../../universe/time/now';
+import { timeLimitWords } from '../../universe/time/limit-words';
 import type { Address, GalaxyRecord } from '../../universe/interface';
 
 import { CellStars, StarField } from './field';

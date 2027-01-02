@@ -11,15 +11,20 @@ fn galaxyBegin() {
   neb_none();
 }
 
+// source: OURS, the mean distance of the dust a ray has met, as the logarithm in 256ths, for a tile of the kept sky
+const GAL_READ_DUST: u32 = 5u;
 fn galaxyReading(reading: u32) -> u32 {
   var most = 0u;
+  var dust = vec2f(0.0);
   for (var i = 0u; i < gal_opened; i++) {
     let ray = gal_rays[i];
     if (reading == 2u) { most += ray.long + ray.short; }
     if (reading == 3u) { most += ray.empty; }
     if (reading == 4u) { most = max(most, ray.level); }
+    dust += vec2f(ray.depth, ray.dusty);
   }
-  return most;
+  let at = round(256.0 * (log2(max(dust.y, 1e-37) / max(dust.x, 1e-37)) + 128.0));
+  return most + u32(clamp(at, 1.0, 65535.0)) * u32(dust.x > 0.0 && reading == GAL_READ_DUST);
 }
 
 // source: MEASURED against steps an eighth as long in empty gas and a tenth in lit gas that read the gas as wide as a pixel, good to 6 % a pixel, 42 fronts from inside a galaxy, 16 rounds: gas read half a step wide is calm but takes 12 % from the brightest tenth of the light and adds 24 % to the faintest; a tenth of a step wide, 5 and 10 %, and one round scatters 2.5 times as much. Wide in the first round and narrow after it errs least from the second round on.

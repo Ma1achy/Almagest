@@ -3,7 +3,7 @@ import type { Common } from '../common';
 import type { Place } from '../interface';
 import { firstLightAt, type FirstLight } from './afterglow';
 import type { Moment } from './clock';
-import type { TimeLimitFault } from './now';
+import type { TimeLimitFault } from './limit-words';
 import { standOf, type Sight } from './sight';
 
 export interface Wall extends FirstLight { readonly centre: Place }

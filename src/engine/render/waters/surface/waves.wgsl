@@ -118,6 +118,7 @@ const WAVE_FINE = 16u;
 // source: octave.rs texels: slope along and across, their square, folding; height, shift along and across, 0; the folding of eight ages
 struct WaveSum { rows: array<vec4f, 4>, spread: f32 }
 
+const PATCH_LEAST = 0.12;
 // source: Heitz and Neyret 2018, three patches over a lattice of triangles, their shares scaled so that the variance stays; the lattice counts whole metres, so that it is one all over a face
 fn wave_patches(t: WaveTile, chart: SeaChart, shiftM: vec2f, turnedRad: f32, seed: u32, lod: f32, asks: u32, weight: f32, sum: ptr<function, WaveSum>) {
   let patchM = 4.0 * t.longestM;
@@ -131,6 +132,8 @@ fn wave_patches(t: WaveTile, chart: SeaChart, shiftM: vec2f, turnedRad: f32, see
   let f = abs(vec2f(f32(over)) - p);
   var shares = vec3f(1.0 - f.x - f.y, f);
   shares = shares * shares * (3.0 - 2.0 * shares);
+  // source: OURS, a patch that would tell of less than this is left to the others, by a share that runs out evenly
+  shares = max(shares - PATCH_LEAST, vec3f(0.0));
   shares /= length(shares);
   for (var i = 0u; i < 3u; i++) {
     if (shares[i] < 0.02) { continue; }
@@ -173,7 +176,7 @@ fn sea_octave(slot: u32, octave: u32, shiftM: vec2f, lod: f32, asks: u32, gain: 
     let runs = vec2f(turn.x * lane.way.x - turn.y * lane.way.y, turn.y * lane.way.x + turn.x * lane.way.y);
     let shift = vec2f(turn.x * shiftM.x - turn.y * shiftM.y, turn.y * shiftM.x + turn.x * shiftM.y);
     let heading = (atan2(runs.y, runs.x) / 6.2831853 + 1.0) * f32(SEA_HEADINGS);
-    let next = smoothstep(0.3, 0.7, fract(heading));
+    let next = smoothstep(0.4, 0.6, fract(heading));
     let share = abs(f32(1u - (i & 1u)) - next) / length(vec2f(next, 1.0 - next));
     if (share < 0.02 || t.first == 0u) { continue; }
     let which = (u32(heading) + (i & 1u)) % SEA_HEADINGS;

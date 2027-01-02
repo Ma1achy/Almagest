@@ -1,6 +1,7 @@
 // #import ../march/box.wgsl
 // #import ../march/coupled.wgsl
 
+// #part skyReader
 var<private> cloudFirst: u32;
 var<private> cloudLive: u32;
 
@@ -15,6 +16,8 @@ fn cl_live(i: u32) -> vec4f {
   return volume_store[cloudLive + i] * f32(min(cloudLive, 1u));
 }
 fn cl_puff(first: u32, i: u32) -> vec4f { return sky_store[first / 4u + i]; }
+
+// #end skyReader
 
 fn cloudRegion(primOff: u32, eyeKm: vec3f, d: vec3f, atKm: f32) -> CloudRegion {
   var region: CloudRegion;

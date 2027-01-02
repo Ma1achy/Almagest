@@ -36,6 +36,7 @@ typedef uint atomic_uint;
 enum memory_order { memory_order_relaxed };
 inline uint atomic_fetch_add_explicit(volatile atomic_uint* at, uint more, memory_order) { return __atomic_fetch_add(at, more, __ATOMIC_RELAXED); }
 inline uint atomic_load_explicit(const volatile atomic_uint* at, memory_order) { return __atomic_load_n(at, __ATOMIC_RELAXED); }
+inline void atomic_store_explicit(volatile atomic_uint* at, uint now, memory_order) { __atomic_store_n(at, now, __ATOMIC_RELAXED); }
 inline uint atomic_fetch_max_explicit(volatile atomic_uint* at, uint other, memory_order) { uint was = __atomic_load_n(at, __ATOMIC_RELAXED); while (was < other && !__atomic_compare_exchange_n(at, &was, other, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {} return was; }
 inline float atan2(float y, float x) { return std::atan2(y, x); }
 using ::float2; using ::float3; using ::float4; using ::int2; using ::int3; using ::int4; using ::uint2; using ::uint3; using ::uint4; using ::bool2; using ::bool3; using ::bool4;

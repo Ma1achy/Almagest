@@ -28,7 +28,7 @@ export class Desk {
     if ('storms' in q || 'stormy' in q) {
       if (!this.weather) { this.tell({ id: q.id, none: NOT_YET }); return; }
       if ('storms' in q) { this.tell({ id: q.id, storms: this.weather.storms() }); return; }
-      const s = this.weather.stormy(q.stormy, q.x, q.y, q.across); this.tell({ id: q.id, ...s }, [s.columns.buffer]); return;
+      const s = this.weather.stormy(q.stormy, q.x, q.y, q.across); this.tell({ id: q.id, ...s }, [s.cyclones.buffer]); return;
     }
     if ('surface' in q) { if (!this.maps) { this.tell({ id: q.id, none: NOT_YET }); return; } const surface = surfaceMap(this.maps.fine, this.maps.fineWide, q.surface); this.tell({ id: q.id, surface }, [surface.buffer]); return; }
     if ('flowAt' in q) { this.tell(this.weather ? { id: q.id, flow: this.weather.flow(q.flowAt) } : { id: q.id, none: NOT_YET }); return; }

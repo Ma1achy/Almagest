@@ -1,17 +1,18 @@
+import { SKY_BUFFER_BYTES } from '../../../../engine/render/memory/room';
 import { BoundedMap } from '../../../../core/memory/cache';
 import type { Seconds, UnitInterval } from '../../../../core/units';
 import type { VolumeBoundRecord } from '../../../../engine/render/volume/march/layout';
 import { passes, type Passing } from '../../../../engine/run/level/passing';
 
-interface Turn { now: VolumeBoundRecord; before?: VolumeBoundRecord; shown: readonly VolumeBoundRecord[]; share: UnitInterval; atS?: Seconds }
+interface Turn { used: boolean; now: VolumeBoundRecord; before?: VolumeBoundRecord; shown: readonly VolumeBoundRecord[]; share: UnitInterval; atS?: Seconds }
 export interface Turned { readonly volumes: readonly VolumeBoundRecord[]; readonly share: UnitInterval }
 
 const BILLOWS = 2, MILLION = 1e6;
-// source: OURS, both skies lie beside one another in what a chip must bind: as much as the sharpest sky alone takes, and four times that where there is room
-const MOST_WORDS = 18 * MILLION, MOST_ROOMY = 4 * MOST_WORDS;
+// source: OURS, both skies lie beside one another in what a chip must bind: the ordinary budget or the whole sky buffer where there is room
+const MOST_WORDS = 18 * MILLION, MOST_ROOMY = SKY_BUFFER_BYTES / 4;
 // source: OURS, a sky that has gone stays where it lies if it is small, for to take it out would send the other one anew
 const LEFT_LYING = MILLION;
-const wordsOf = ({ extras = [] }: VolumeBoundRecord) => extras.reduce((sum, { length }, i) => i === BILLOWS ? sum : sum + length, 0);
+const wordsOf = ({ extras = [], resident = [] }: VolumeBoundRecord) => resident.reduce((sum, range) => sum + range.words, 0) + extras.reduce((sum, { length }, i) => i === BILLOWS ? sum : sum + length, 0);
 
 const noiseOf = (...skies: readonly VolumeBoundRecord[]) => [...new Set(skies.map(({ extras }) => extras?.[BILLOWS]))].reduce((sum, block) => sum + (block?.length ?? 0), 0);
 
@@ -34,12 +35,24 @@ export function skyTurns(worlds = 4) {
     return known;
   }
   return {
+    begin() {
+      for (const [key, turn] of turns) {
+        if (!turn.used && turn.shown.some(record => record.resident)) turns.delete(key);
+        turn.used = false;
+      }
+      return [...turns.values()].flatMap(turn => turn.shown);
+    },
+    waiting(address: string, given?: VolumeBoundRecord) {
+      const turn = turns.peek(address);
+      return !!turn && !!given?.resident && (turn.now !== one(given) || turn.share < 1);
+    },
     of(address: string, given: VolumeBoundRecord, passing: Passing | undefined, roomy: boolean): Turned {
       const record = one(given), turn = turns.get(address);
       if (!turn) {
-        turns.set(address, { now: record, shown: [record], share: 1, atS: passing?.nowS });
+        turns.set(address, { used: true, now: record, shown: [record], share: 1, atS: passing?.nowS });
         return { volumes: [record], share: 1 };
       }
+      turn.used = true;
       if (turn.share < 1) turn.share = passes(passing, turn.share, 1, turn.atS);
       // source: OURS, a turn that is under way ends before the next one begins
       if (turn.share === 1 && turn.now !== record) {
@@ -48,7 +61,7 @@ export function skyTurns(worlds = 4) {
         turn.before = passing && fits ? before : undefined;
         turn.shown = turn.before ? [{ ...record, turn: 'comes' }, { ...before, turn: 'goes' }] : [record];
         turn.share = turn.before ? passes(passing, 0, 1, passing?.nowS) : 1;
-      } else if (turn.share === 1 && turn.before && wordsOf(turn.before) > LEFT_LYING) {
+      } else if (turn.share === 1 && turn.before && (turn.before.resident || wordsOf(turn.before) > LEFT_LYING)) {
         turn.before = undefined;
         turn.shown = [turn.now];
       }

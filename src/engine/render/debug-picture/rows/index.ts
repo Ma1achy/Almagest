@@ -10,6 +10,7 @@ export interface FlatEdits {
 
 // source: OURS, each change that stands alone is a copy of its own on the chip. Changes with at most 4 KB between them, less than a row of ground, go as one, the nearest first, until what lies between is a quarter of what changed
 const JOINED_WORDS = 1_024, JOINED_SHARE = 1 / 4;
+const PUT_APART = 64;
 
 export function joinedSpans(spans: Uint32Array): Uint32Array<ArrayBuffer> {
   const order = Array.from({ length: spans.length / 2 }, (_, i) => i).sort((a, b) => spans[2 * a]! - spans[2 * b]!);
@@ -99,6 +100,20 @@ export class FlatRows {
       this.dirty(to);
     }
     return first;
+  }
+
+  // source: OURS, of a row that stays in its place only the words that changed go out again, those with less than a line of texels between them together
+  renew(at: number, next: Uint32Array, from = 0) {
+    const { words } = this;
+    let begins = -1, ends = -1;
+    for (let k = from; k < next.length; k++) {
+      if (words[at + k] === next[k]) continue;
+      words[at + k] = next[k]!;
+      if (begins >= 0 && k - ends > PUT_APART) { this.dirty(at + begins, at + ends + 1); begins = k; }
+      if (begins < 0) begins = k;
+      ends = k;
+    }
+    if (begins >= 0) this.dirty(at + begins, at + ends + 1);
   }
 
   repeat(from: number, first: number, to: number) {

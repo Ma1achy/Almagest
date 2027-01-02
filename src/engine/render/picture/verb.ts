@@ -1,17 +1,18 @@
 import { failed, succeeded, type Result } from '../../../core/result';
 import type { AnswerFault } from '../../../universe/address/faces';
 import { lightLeft } from './missed-light';
-import { PASS_WORK_BOUNDS } from './work-bounds';
+import { PASS_WORK_BOUNDS, type ToldBatch } from './work-bounds';
 
 export type LightPictureFault = AnswerFault | { readonly kind: 'usage'; readonly say: string };
 
 export interface LightPictureAsk {
   readonly args: readonly string[];
-  readonly live?: { passes?(): boolean; numbers(): Readonly<Record<string, number>>; failure?(): string; lacks?(): readonly { readonly part: string; readonly says: string }[]; layings?(host: string): readonly object[]; tables?(): readonly { readonly key: string; readonly megabytes: number }[]; holds?(): readonly string[]; watchHolds?(starts: boolean): object | undefined; watchFirsts?(starts: boolean): object | undefined; refused?(): { readonly count: number; readonly said: readonly string[] } };
+  readonly live?: { passes?(): boolean; numbers(): Readonly<Record<string, number>>; failure?(): string; lacks?(): readonly { readonly part: string; readonly says: string }[]; layings?(host: string): readonly object[]; tables?(): readonly { readonly key: string; readonly megabytes: number }[]; batches?(): readonly ToldBatch[]; holds?(): readonly string[]; watchHolds?(starts: boolean): object | undefined; watchFirsts?(starts: boolean): object | undefined; refused?(): { readonly count: number; readonly said: readonly string[] } };
 }
 
 // source: OURS, a standing eye is judged after so long, and its chip must be at rays for at least this share of the time in which pixels lack their first ray
 const JUDGED_MS = 5000, LEAST_BUSY = .5;
+const tenth = (x: number) => Math.round(10 * x) / 10;
 const seconds = (ms: number) => (ms / 1000).toFixed(1) + ' s';
 const ofRays = (n: Readonly<Record<string, number>>, ms = 0) => `${seconds(ms)} of rays on the chip${n.lightByWall ? ', by the wall' : ''}`;
 
@@ -53,6 +54,7 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     maxPtSlots: n.lightMaxPtSlots ?? 0,
     stride: n.lightStride ?? 1,
     exact: (n.lightExact ?? 0) !== 0,
+    keptSky: { shown: (n.lightSkyShown ?? 0) !== 0, tiles: n.lightSkyTiles ?? 0, seen: n.lightSkySeen ?? 0, missing: n.lightSkyMissing ?? 0, raysMade: n.lightSkyRays ?? 0, coveredMs: n.lightSkyCoveredMs ?? 0, finestMs: n.lightSkyFinestMs ?? 0, longestPauseMs: n.lightSkyLongestMs ?? 0, chipBytes: n.lightSkyChipBytes ?? 0, pageBytes: n.lightSkyPageBytes ?? 0 },
     settled: (n.lightSettled ?? 0) !== 0,
     rounds: n.lightRounds ?? 0,
     restarts: n.lightRestarts ?? 0,
@@ -65,6 +67,7 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     looks: n.lightLooks ?? 0,
     lacks: ask.live?.lacks?.() ?? [],
     tables: ask.live?.tables?.(),
+    batches: ask.live?.batches?.().map(one => ({ ...one, ms: tenth(one.ms), waitMs: tenth(one.waitMs), rayUs: tenth(one.rayUs) })),
     sweepsSent: n.lightSweepsSent ?? 0,
     raysSent: n.lightRaysSent ?? 0,
     rayMs: n.lightRayMs ?? 0,
@@ -108,6 +111,7 @@ export function lightPictureStatus(ask: LightPictureAsk): Result<unknown, LightP
     },
     passBounds: PASS_WORK_BOUNDS,
     units: {
+      batches: 'the last twenty batches whose times have come: the kind of matter, its rays, ms of the chip, the wait and the cost of a ray (us) as known after it, why it was of that size, and whether its time counted',
       tables: 'the largest tables of the light on the chip, in MB, and what the two buffers hold in all',
       lacks: 'parts of the scene that the solids shown were laid without, and why; they are laid again until none is left out',
       stood: 'ms from when the eye came to stand here to the last frame, ms of the chip for rays in that time, how many frames came, how often the rays of the whole frame began again since then, and the largest change of a number of the view when it last moved, as a share of it',

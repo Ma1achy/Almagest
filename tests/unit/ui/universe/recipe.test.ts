@@ -12,7 +12,8 @@ import { Digicam } from '../../../../src/ui/camera/digicam';
 import { MenuPage } from '../../../../src/ui/page/menu';
 import { hasCode, readCode, universeCode } from '../../../../src/ui/universe/code';
 import { UniversePage } from '../../../../src/ui/universe/page';
-import { commonIn, cosmologyIn, NONE, sameCosmology, sameSky } from '../../../../src/universe/common';
+import { commonIn, NONE, sameCosmology, sameSky } from '../../../../src/universe/common';
+import { cosmologyIn } from '../../../../src/universe/cosmology';
 import { sessionFor } from '../../engine/render/frame/session';
 
 function setupPage(extraPlugs: readonly Plug[] = []) {

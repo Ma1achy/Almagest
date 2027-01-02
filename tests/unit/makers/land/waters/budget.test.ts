@@ -43,7 +43,7 @@ it('routes the solver runoff once through all outlets including streams below th
 it('clears old sea receipts as well as land when a basin reroutes', async () => {
   const { balance } = await import('../../../../../src/makers/land/planet-sites/living/basins');
   const flow = Float64Array.of(7, 7);
-  balance({ shut: new Uint8Array(2), at: new Uint16Array(2), lift: new Float32Array(2), level: [-1, 0],
+  balance({ shut: new Uint8Array(2), at: new Uint16Array(2), drains: new Uint8Array(2), lift: new Float32Array(2), level: [-1, 0],
     salt: [false, false], full: [false, false], low: [] }, { same: Int32Array.of(0, 1), near: () => [] }, {
     flow, to: Int32Array.of(1, -1), runs: Float64Array.of(7, 0), keeps: Float64Array.of(1, 1), order: [0],
     h: Float32Array.of(1, -1), fill: Float32Array.of(1, 0), spill: Float32Array.of(1, 0), ground: () => 1, needs: () => 0,

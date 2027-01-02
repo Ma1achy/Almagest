@@ -12,7 +12,7 @@ import { steps } from '../../../../src/universe/time/clock';
 import { valueOf } from '../../names/value';
 import { fetchOfDurationM, grownHeightM, HIGH_SHARE, LOW_SHARE, upwindReach, type Reach, type Wind } from './grown-sea';
 
-const DAY_S = 86_400, DAYS = [9.5, 5.5], LOWS = 6, MOUTHS = 12, OFF_KM = [20, 60], SWELL_KM = [60, 150, 300], RIVER_ROW = 10, MOUTH_WITHIN = 4, LEAST_M3S = 100, LEAST_RAIN_MM_H = 0.2, LOW_PA = -20, LEAST_WIND_MS = 5, LEAST_SWELL_M = 0.1;
+const DAY_S = 86_400, DAYS = [9.5, 5.5, 14.5, 20.5, 30.5, 45.5], LOWS = 30, MOUTHS = 60, OFF_KM = [20, 60], SWELL_KM = [60, 150, 300], RIVER_ROW = 10, MOUTH_WITHIN = 4, LEAST_M3S = 100, LEAST_RAIN_MM_H = 0.2, LOW_PA = -20, LEAST_WIND_MS = 5, LEAST_SWELL_M = 0.1;
 const WORLDS = [[1, '10/273/448/247/0>11/1/3/1/4>A4'], [1, '10/35/-9/-16/0>9/0/1/1/69>A1'], [11, '10/263/248/270/0>0/0/0/0/24222>C5']] as const;
 const latLon = (d: Readonly<Vector3>) => [Math.asin(d[2]) * 180 / Math.PI, Math.atan2(d[1], d[0]) * 180 / Math.PI].map(String);
 
@@ -56,8 +56,9 @@ async function landfall(): Promise<Landfall> {
       for (const { low, near } of lows) for (const { way, mouth } of near) {
         const direction = riverAt(way, radiusM, world.seed), water = waters.at({ dir: direction, footprintM: 0.5, subSurfaceDepthM: 0 }, moment);
         if (!water.ok || !water.value.riverPlace) { fell('no water in the river'); continue; }
-        const sky = weather.at({ direction, cellM: 1000 }, 'sustained');
-        if (!sky.ok || !((sky.value.sky?.precipitation?.groundRateMmH ?? 0) > LEAST_RAIN_MM_H)) { fell('too little rain'); continue; }
+        // source: waters/face.ts, a river is fed by what falls as water, and snow lies until it melts
+        const rain = weather.rainAt?.({ direction, cellM: 1000 }, moment);
+        if (!rain?.ok || !(rain.value > LEAST_RAIN_MM_H)) { fell('too little rain'); continue; }
         const river = latLon(direction), storm = await ask('storm', [address, ...river, low.id], atS) as Answer<{ id: string; pressureAnomalyPa: number }>;
         if (!storm.ok || !(storm.value.pressureAnomalyPa < LOW_PA)) { fell(storm.ok ? 'the low too weak there' : storm.error.kind); continue; }
         for (const km of OFF_KM) {

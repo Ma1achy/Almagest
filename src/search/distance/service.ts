@@ -1,7 +1,7 @@
 import { hasWorkers, work } from '../../engine/run/jobs';
 import { browserShelf } from '../../engine/run/memory/shelf';
 import type { StellarRoot } from '../../makers/cosmos/galaxy/subsystems/stars/starfield/tree/census';
-import { cosmologyIn } from '../../universe/common';
+import { cosmologyIn } from '../../universe/cosmology';
 import { arraysOf } from '../../engine/run/memory/buffers';
 import { HELD_DRAWS, visitFor, type DrawSource } from './galaxy';
 import { placeParts } from '../../universe/address/place-key';

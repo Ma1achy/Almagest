@@ -18,7 +18,7 @@ it('keeps exact crust fields for an odd-sized block with negative coordinates', 
   });
 });
 
-it('keeps both lanes, the broad prefix, missing slope and ordered stamps through a change of page', () => {
+it('keeps both lanes, missing slope and ordered stamps through a change of page', () => {
   const { R, seed, age, craters } = WORLDS.moon;
   const base = exposure(age), impacts = basins(R, base, craters!, seed + 900);
   const page = new HillPage(impacts), empty = new HillPage([]), width = sampleFields.length;
@@ -31,7 +31,7 @@ it('keeps both lanes, the broad prefix, missing slope and ordered stamps through
   });
   for (const texelM of [0.01, 1, 330, 5000, 11000, 40000]) {
     const data = new Float64Array(width * points.length);
-    const run = (current: HillPage) => current.block(data, current === page ? impacts : [], texelM, 1e4,
+    const run = (current: HillPage) => current.block(data, current === page ? impacts : [], texelM,
       [45000, 160, 1.1, seed + 100, 1], [1, 0.012, 0.75, seed + 130, 0.004], 0.003, false, () => false);
     run(empty);
     points.forEach((p, i) => {
@@ -44,11 +44,10 @@ it('keeps both lanes, the broad prefix, missing slope and ordered stamps through
     points.forEach((p, i) => {
       const g: Ground = { h: 0, n1: base, fresh: 0, cover: [], bared: 0, rubble: 0, creeps: true, blocks: { lastN1: 0.003, soilM: 2 } };
       stampPatchCraters(impacts, p, texelM, g, base, stamp, 0);
-      const broad = { shortestM: 1e4, heightM: 0 };
       lost.v = 0;
-      const roughM = fbm(p, 45000, 160, 1.1, texelM, seed + 100, 1, broad);
+      const roughM = fbm(p, 45000, 160, 1.1, texelM, seed + 100, 1);
       const fineM = fbm(p, 1, 0.012, 0.75, texelM, seed + 130, 0.004);
-      const expected = { roughM, broadM: broad.heightM, fineM, slope: lost.v, h: g.h, n1: g.n1, bared: g.bared, rubble: g.rubble, fresh: g.fresh };
+      const expected = { roughM, fineM, slope: lost.v, h: g.h, n1: g.n1, bared: g.bared, rubble: g.rubble, fresh: g.fresh };
       for (const key of Object.keys(expected) as (keyof typeof expected)[]) expect(data[i * width + field[key]]).toBe(expected[key]);
     });
   }
@@ -58,7 +57,7 @@ it('wraps the lattice even when the two samples straddle the signed cell limit',
   const width = sampleFields.length, data = new Float64Array(width * 2);
   for (let i = 0; i < 2; i++) data[i * width + field.x] = 2 ** 31 - 0.5 + i;
   const page = new HillPage([]);
-  page.block(data, [], 0.1, 1, [1, 1, 1, 7, 1], [1, 1, 1, 8, 1], 0, true, () => false);
+  page.block(data, [], 0.1, [1, 1, 1, 7, 1], [1, 1, 1, 8, 1], 0, true, () => false);
   for (let i = 0; i < 2; i++) {
     const x = data[i * width + field.x]!;
     expect(data[i * width + field.roughM]).toBe(fbm([x, 0, 0], 1, 1, 1, 0.1, 7, 1));

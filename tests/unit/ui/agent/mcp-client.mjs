@@ -21,6 +21,7 @@ export async function client() {
       if (reply.error) throw Error(reply.error.message);
       return { ...reply.result.structuredContent, content: reply.result.content };
     },
+    end: () => { child.kill('SIGKILL'); },
     close: () => {
       if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
       return new Promise(done => { child.once('exit', done); child.stdin.end(); });

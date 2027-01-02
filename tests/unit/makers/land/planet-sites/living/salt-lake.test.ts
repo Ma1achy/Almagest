@@ -4,7 +4,7 @@ import { balance, type Basins } from '../../../../../../src/makers/land/planet-s
 it('spends the inflow in order of settled bed height and stops before the first unpaid shore', () => {
   const h = Float32Array.of(-8, -6, -4, 20);
   const basins: Basins = {
-    shut: Uint8Array.of(1, 1, 1, 0), at: new Uint16Array(4), lift: Float32Array.of(19.25, 16, 15, 0),
+    shut: Uint8Array.of(1, 1, 1, 0), at: new Uint16Array(4), drains: new Uint8Array(4), lift: Float32Array.of(19.25, 16, 15, 0),
     low: [[0, 1, 2]], level: [-1], salt: [false], full: [false],
   };
   const wet = balance(basins, { same: Int32Array.of(0, 1, 2, 3), near: i => [i - 1, i + 1].filter(j => j >= 0 && j < 4) }, {

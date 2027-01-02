@@ -6,7 +6,7 @@ import { solarSystemRecord } from '../../../../../src/universe/systems/laid/sola
 import { valueOf } from '../../../names/value';
 import { drawAirRaysWgsl } from './native-air';
 
-// source: Mallama, Krobusek and Pavlov 2017, geometric albedos of Mars in B, V and R, .088, .170 and .250 (from MEMORY); the ground is given so that it is the air between that is held
+// source: Mallama, Krobusek and Pavlov 2017, table 7, geometric albedos of Mars in B, V and Rc, .088, .170 and .250; the ground is given so that it is the air between that is held
 it('sends back from a clear Mars as much light as is measured', async () => {
   const system = solarSystemRecord(), body = system.bodies.find(({ id }) => id === 'Mars')!, world = livingPlanet(system, body);
   const fluxWm2Um = [800, 860, 840, 780], radiusRad = 0.0031, light = { radiusM: body.radius, radiusRad, fluxWm2Um, albedo: [0.08, 0.11, 0.22, 0.35], oxygenCdM2: 0, inland: 0.3 };

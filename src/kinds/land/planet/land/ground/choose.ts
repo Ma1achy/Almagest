@@ -3,6 +3,7 @@ import { texelShare } from './aslant';
 import { patchOf, reads, texelKm, type GroundView } from './ask';
 import { readsWater } from './water';
 import type { Page } from '../page/index';
+import { atOnce } from '../../../../../core/workers/steps';
 import { faceOf, finestLevel } from '../../../../../core/math/geometry/cube';
 import { cross, dot, unit } from '../../../../../makers/land/terrain/noise';
 import type { Vector3 } from '../../../../../core/physics/light/sunlight';
@@ -42,7 +43,10 @@ export function lowestKm(table: PageTable, heights: Pick<Heights, 'low'>, ball: 
 }
 
 const levelOf = (table: PageTable, slot: number) => table.names[3 * slot]! >>> 11 & 31;
-export function choose(table: PageTable, heights: Heights, ball: number, radiusKm: number, views: readonly GroundView[], texelPx: number, most: number, finest = finestLevel(radiusKm * 1e3), enough = Infinity): Read[] {
+// source: OURS, so many pages are looked at in about a tenth of a millisecond, and then the worker of the pictures may be asked for something else
+const PAGES_A_TURN = 64;
+export const choose = (...asked: Parameters<typeof choosing>): Read[] => atOnce(choosing(...asked));
+export function* choosing(table: PageTable, heights: Heights, ball: number, radiusKm: number, views: readonly GroundView[], texelPx: number, most: number, finest = finestLevel(radiusKm * 1e3), enough = Infinity): Generator<void, Read[]> {
   const sunk = unseenUnderWater(heights, views, radiusKm);
   const out: Read[] = [], width = texelKm(radiusKm);
   const floor = lowestKm(table, heights, ball, views.map(view => view.eye), heights.unmadeKm ?? (radiusKm > -UNMADE_KM ? UNMADE_KM : -0.95 * radiusKm));
@@ -52,6 +56,7 @@ export function choose(table: PageTable, heights: Heights, ball: number, radiusK
     for (const { name, slot, from, when } of row) {
       out.push({ name, slot, when });
       if (out.length > enough) return out;
+      if (out.length % PAGES_A_TURN === 0) yield;
       const { face, level, i, j } = name;
       if (from < 0 || level >= finest) continue;
       const m = 3 * slot, place = slot >= 0 && heights.mid && heights.reach ? { mid: [heights.mid[m]!, heights.mid[m + 1]!, heights.mid[m + 2]!] as Vector3, reach: heights.reach[slot]! } : patchOf(radiusKm, face, level, i, j);

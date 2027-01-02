@@ -14,10 +14,11 @@ const shader = [...airModules, `
 @compute @workgroup_size(1) fn ask(@builtin(global_invocation_id) id: vec3u) {
   let heightKm = ${TOP_KM}.0 * (f32(id.x) + 0.5) / ${COUNT}.0;
   let p = vec3f(0.0, 0.0, heightKm);
-  let asked = airAskedAt(0u, 0.0, p, p, normalize(vec3f(0.3, 0.0, -1.0)), 0.0);
+  airSendsOf(0u);
+  let asked = airAskedAt(0u, airHeights(0u), 0.0, p, p, normalize(vec3f(0.3, 0.0, -1.0)), 0.0);
   var most = 0.0;
   for (var z = 0u; z < airU32(AIR_H_SCAT_COUNT); z++) { most = max(most, airBmax(asked.direct[z])); }
-  result[id.x] = vec4f(most, asked.direct[1].x, airMixAt(0u, heightKm).much[airU32(AIR_H_SCAT_COUNT) - 1u], f32(airU32(AIR_H_SCAT_COUNT)));
+  result[id.x] = vec4f(most, asked.direct[1].x, airMixAt(airHeights(0u), heightKm).much[airU32(AIR_H_SCAT_COUNT) - 1u], f32(airU32(AIR_H_SCAT_COUNT)));
 }`].join('\n');
 
 // source: measured, Earth from space on 2 January 2027 had single green pixels brighter than the glint of its Sun: the light of desert dust was divided by none of it, just over the height where its layer ends

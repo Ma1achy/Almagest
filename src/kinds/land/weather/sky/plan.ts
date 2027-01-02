@@ -1,8 +1,12 @@
+import { SKY_BUFFER_BYTES } from '../../../../engine/render/memory/room';
+import { BILLOW_SIDE, BLURRED_SIDE } from './layer';
 import { inSteps } from '../../../../engine/render/level/disc';
 import { PAGE_WORDS } from '../../../../engine/render/volume/clouds/page-blocks';
 import type { SkySeen } from '../../../../engine/render/volume/clouds/gives';
 
-export interface PagePlan { readonly halfKm: number; readonly size: number; readonly aheadKm: number }
+export interface PagePlan { readonly halfKm: number; readonly size: number; readonly aheadKm: number; readonly cutKm?: number }
+// source: OURS, a page that a finer one will follow keeps patterns half as wide as its cells: cut at the whole cell the sky over low Earth was 12 % darker than in its last page, so it is 3 %
+export const roughly = (page: PagePlan): PagePlan => ({ ...page, cutKm: page.halfKm / page.size });
 export interface DepthPlan { readonly halfKm: number; readonly cells: number; readonly levels: number; readonly topKm: number; readonly aheadKm: number }
 export interface TowerPlan { readonly halfKm: number; readonly cells: number; readonly topKm: number }
 export interface SkyPlan {
@@ -63,22 +67,48 @@ export function lastSharp(seen: Asked, radiusKm: number): number {
   return SHARPNESS.findIndex((_, sharp) => same(skyPlan({ ...seen, sharp }, radiusKm), finest));
 }
 
-export function nextSharp({ set }: Asked, sharp: number, last: number): number {
+export function wholeDisc({ set }: Asked): boolean {
   const { pages, depths } = SETS[set]!;
-  return sharp >= 0 && pages.length === 1 && !depths.length ? last : sharp + 1;
+  return pages.length === 1 && !depths.length;
+}
+
+const hasTowers = ({ heaps, storms }: Pick<SkyPlan, 'heaps' | 'storms'>) => !!heaps || !!storms;
+// source: OURS, a page is laid by many hands at a quarter, a half and the whole of its cells, each shown as it comes; those of a sky with grown clouds need the clouds first and are laid by one
+const SHARES = [0.25, 0.5, 1] as const;
+export function sharesOf(plan: SkyPlan, sketch: SkyPlan): number[] {
+  if (hasTowers(plan)) return [];
+  const before = SHARES.slice(0, -1).filter(share => plan.pages.some(({ size }, i) => size * share > 1.5 * sketch.pages[i]!.size));
+  return before.length ? [...before, 1] : [];
+}
+export const pagesAt = ({ pages }: SkyPlan, share: number): readonly PagePlan[] => share === 1 ? pages
+  : pages.map(page => roughly({ ...page, size: eighths(page.size * share) }));
+
+export function nextSharp({ set }: Asked, sharp: number, last: number): number {
+  return sharp >= 0 && !hasTowers(SETS[set]!) ? last : sharp + 1;
 }
 
 export function skyPlan({ set: chosen, sharp, roomy, texelKm = 0 }: Asked & Pick<SkySeen, 'sharp'>, radiusKm: number): SkyPlan {
-  const set = SETS[chosen]!, base = SHARPNESS[sharp]!, large = roomy && sharp === SHARPNESS.length - 1 ? ROOMY : 1, room = { pages: large * base.pages, grown: large * base.grown, depths: large * base.depths }, towers = [set.heaps, set.storms].filter(plan => plan !== undefined);
+  const set = SETS[chosen]!, base = SHARPNESS[sharp]!, towers = [set.heaps, set.storms].filter(plan => plan !== undefined);
+  const large = roomy && sharp === LAST ? ROOMY : 1;
+  const noiseWords = 2 * (needsLumps({ texelKm }) ? BILLOW_SIDE : BLURRED_SIDE) ** 3;
+  // source: spanCount(1888) takes 1,919,808 bytes. Reserve 2 MiB per page including headers and per tower plan for its footprint and outer layers.
+  const overheadBytes = (set.pages.length + towers.length) * (2 << 20);
+  const available = ((SKY_BUFFER_BYTES - overheadBytes) / 4 - noiseWords) / MILLION;
+  const grownRoom = large * base.grown, depthRoom = large * base.depths;
+  const pagesRoom = Math.min(large * base.pages + (towers.length ? 0 : grownRoom), available - (towers.length ? grownRoom : 0) - (set.depths.length ? depthRoom : 0));
   const mostKm = 0.5 * Math.PI * radiusKm;
-  const pageShare = fitting(total(set.pages.map(({ size }) => PAGE_WORDS * size ** 2)), towers.length ? room.pages : room.pages + room.grown, 2);
-  const grownShare = fitting(total(towers.map(({ cells, halfKm, topKm }) => cells ** 3 * topKm / (2 * halfKm))), room.grown, 3);
-  const depthShare = fitting(total(set.depths.map(({ cells, levels }) => cells ** 2 * levels / HALVES_A_WORD)), room.depths, 3);
-  const grown = <T extends TowerPlan>(plan: T | undefined) => room.grown && plan ? { ...plan, cells: eighths(plan.cells * grownShare) } : undefined;
+  const pageShare = fitting(total(set.pages.map(({ size }) => PAGE_WORDS * size ** 2)), pagesRoom, 2);
+  const grownShare = fitting(total(towers.map(({ cells, halfKm, topKm }) => cells ** 3 * topKm / (2 * halfKm))), grownRoom, 3);
+  const depthShare = fitting(total(set.depths.map(({ cells, levels }) => cells ** 2 * levels / HALVES_A_WORD)), depthRoom, 3);
+  const grown = <T extends TowerPlan>(plan: T | undefined) => grownRoom && plan ? { ...plan, cells: eighths(plan.cells * grownShare) } : undefined;
   // source: OURS, a page is cut in eighths, so eight cells more than are seen
   const seenCells = (halfKm: number) => texelKm ? 2 * Math.min(halfKm, mostKm) / texelKm + 8 : Infinity;
   const seenWide = WHOLE_WIDE.find(wide => 2 * Math.PI * radiusKm / wide <= texelKm) ?? Infinity;
-  const pages = set.pages.map(page => ({ ...page, halfKm: Math.min(page.halfKm, mostKm), size: eighths(Math.min(page.size * pageShare, seenCells(page.halfKm))) }));
+  const last = sharp < SHARPNESS.length - 1 ? skyPlan({ set: chosen, sharp: SHARPNESS.length - 1, roomy, texelKm }, radiusKm).pages : undefined;
+  const pages = set.pages.map((page, i) => {
+    const own = { ...page, halfKm: Math.min(page.halfKm, mostKm), size: eighths(Math.min(page.size * pageShare, seenCells(page.halfKm))) };
+    return last && last[i]!.size > own.size ? roughly(own) : own;
+  });
   const depths = set.depths.map(depth => ({ ...depth, halfKm: Math.min(depth.halfKm, mostKm), cells: eighths(Math.min(depth.cells * depthShare, seenCells(depth.halfKm)), sharp ? LEAST_CELLS : SKETCH_CELLS), levels: Math.max(12, Math.round(depth.levels * depthShare)) }));
   const farKm = Math.max(...pages.map(({ halfKm, aheadKm }) => Math.SQRT2 * halfKm + aheadKm));
   const whole = 2 * farKm > mostKm;

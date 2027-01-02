@@ -4,7 +4,8 @@ import { isAddress, type StarAt, type Vector3 } from '../../names/place/where';
 import type { ProceduralGalaxyParams } from '../../makers/cosmos/galaxy/types';
 import type { StarPlace } from '../../universe/address';
 import { nowIn, type Now } from '../../universe/time/now';
-import { cosmologyIn, type Common } from '../../universe/common';
+import type { Common } from '../../universe/common';
+import { cosmologyIn } from '../../universe/cosmology';
 import { catalogueAt } from './addressed';
 
 export interface AskFar {

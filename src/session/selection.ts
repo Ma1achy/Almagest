@@ -1,6 +1,6 @@
 import { cameraViewKey } from '../engine/render/camera/flight/state';
 import { HomeMoves } from './inquiry/survey/homes';
-import { timeLimitWords, type DarkTime } from '../universe/time/now';
+import { timeLimitWords, type DarkTime } from '../universe/time/limit-words';
 import { sayFault } from '../universe/address/faces';
 import type { ForecastRequest } from '../engine/run/level/forecast';
 import { ARRIVES_S, Passing } from '../engine/run/level/passing';
@@ -111,7 +111,7 @@ export class BareSelection {
     views?.begin(data);
     const made = worldLevels(data, { around, selection, webSelection: web, bodies, scenes: this.scenes, supplied: this.supplied, ground, worlds, patches: views?.patches, changeMarks: this.changeMarks }, shot && { ...shot, byKind: byKind! });
     const world = views?.hang(made) ?? made;
-    ground?.begin(data.ahead, passing, data.frameMs, data.volumeBytes, out.reliefPlaces, data.othersBytes, data.freeRowsBytes);
+    ground?.begin(data.ahead, passing, data.frameMs, data.volumeBytes, out.reliefPlaces, data.othersBytes, data.freeRowsBytes, data.takesBytes);
     this.rowsBytes = ground?.rowsBytes;
     const reading = makeFrame(world, { seed: data.seed, passing: coarse ? undefined : passing, address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out, data.picture || data.look || debug.items || marks.rows.some(({ marks }) => marks.world));
     pieceTold(reading, 'picture begun', beginMs - begunMs + profileMs());

@@ -1,6 +1,7 @@
 import type { Bands } from '../../../core/physics/light/emission/bands';
 import { succeeded } from '../../../core/result';
-import { cosmologyIn, type Common } from '../../../universe/common';
+import type { Common } from '../../../universe/common';
+import { cosmologyIn } from '../../../universe/cosmology';
 import type { JobSource } from '../../run/jobs/queue';
 import { channelsOf } from '../picture/bands';
 import { webBands } from './spectrum';

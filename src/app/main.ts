@@ -10,7 +10,7 @@ import { thisIsThePage } from '../core/workers/page-thread';
 import { BareSession } from '../session/index';
 import { runFrameLoop } from '../session/flight/frame-loop';
 import { read, type Moment } from '../universe/time/clock';
-import { litNowAt, timeLimitWords } from '../universe/time/now';
+import { timeLimitWords } from '../universe/time/limit-words';
 import { NONE } from '../universe/common';
 import { attempt, succeeded } from '../core/result';
 import { arrivesHome, FIRST_PLACE, openingSaves, saveFor, worldDestination, worldQuery } from './destination';
@@ -114,6 +114,10 @@ function launch(place: import('../session/workers/address').Destination, time: M
     else noteFault('The first place could not be opened', went.error.message);
   };
 
+  // source: OURS, the law of the cosmos comes after the first picture: a date that has no light is told by the frame worker until then
+  let datedAt: typeof import('../universe/time/now').litNowAt | undefined, dates: Promise<void> | undefined;
+  const readDates = () => { if (!dates) heard(dates = import('../universe/time/now').then(({ litNowAt }) => { datedAt = litNowAt; session.markDirty(); }), 'The limits of the clock could not be loaded'); };
+
   async function open() {
     if (!navigator.gpu) { showTitle(); status.value = 'WebGPU is unavailable'; return; }
     if (query.get('stamp') === '1') Object.assign(window, { screenStamp: (await import('./measure/capture/screen-stamp.dev')).stampScreen(canvas.getContext('webgpu')!) });
@@ -134,10 +138,10 @@ function launch(place: import('../session/workers/address').Destination, time: M
         heard(goHome(), 'The first place could not be opened');
       }
       const flat = session.flat, answer = flat?.answer;
-      if (frame || flat?.numbers.error) showTitle();
-      const epoch = litNowAt(place.how ?? NONE, session.clock.now);
+      if (frame || flat?.numbers.error) { showTitle(); readDates(); }
+      const epoch = datedAt?.(place.how ?? NONE, session.clock.now);
       const openingLight = firstLightWaiting(session);
-      if (!epoch.ok) status.value = timeLimitWords(epoch.error);
+      if (epoch && !epoch.ok) status.value = timeLimitWords(epoch.error);
       else if (answer?.galaxyTime && !answer.galaxyTime.ok && answer.reading.eye.address === session.address) {
         status.value = answer.galaxyTime.error.kind === 'merged' ? 'This galaxy has merged, so its last position is kept.' :
           'This galaxy has no place at this time, so its last position is kept.';

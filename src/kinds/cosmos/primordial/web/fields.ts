@@ -1,5 +1,6 @@
 import type { FaceName } from '../../../../universe/address/faces';
-import type { Common, Cosmology } from '../../../../universe/common';
+import type { Common } from '../../../../universe/common';
+import type { Cosmology } from '../../../../universe/cosmology';
 import type { Sky } from '../../../../universe/catalogue/index';
 import type { Moment } from '../../../../universe/time/clock';
 import { firstLightAt } from '../../../../universe/time/afterglow';

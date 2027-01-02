@@ -1,10 +1,8 @@
 import type { Row } from '../drawing/rows/index';
 import { plugs } from '../../session/plug/cards';
 import type { Cause, Plug } from '../../session/plug/contract';
-import {
-  commonIn, COSMIC_KEYS, COSMIC_LAWS, cosmicSystemKey, cosmologyIn, KINDS, LAW_KEYS, LAWS,
-  onStep, sameLaws, type Common, type Kind, type LawKey, type Settings,
-} from '../../universe/common';
+import { commonIn, COSMIC_KEYS, COSMIC_LAWS, cosmicSystemKey, KINDS, LAW_KEYS, LAWS, onStep, sameLaws, type Common, type Kind, type LawKey, type Settings } from '../../universe/common';
+import { cosmologyIn } from '../../universe/cosmology';
 
 export const GROUPS = [
   { id: 'cosmos', name: 'Cosmos', keys: ['began'] },

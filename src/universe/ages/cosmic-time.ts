@@ -1,7 +1,9 @@
 import { succeeded, type Result } from '../../core/result';
 import { moment, type Moment } from '../time/clock';
-import { cosmologyIn, NONE, type Common } from '../common';
-import { checkedCosmicGyr, cosmicGyrAt, cosmicGyrOfLight, momentFromDeltaGyr, startAgeGyr, type TimeLimitFault } from '../time/now';
+import { NONE, type Common } from '../common';
+import { cosmologyIn } from '../cosmology';
+import { checkedCosmicGyr, cosmicGyrAt, cosmicGyrOfLight, momentFromDeltaGyr, startAgeGyr } from '../time/now';
+import type { TimeLimitFault } from '../time/limit-words';
 
 export { momentFromDeltaGyr } from '../time/now';
 

@@ -7,9 +7,10 @@ import type { Answer } from '../../universe/address/faces';
 import { isHomeStar, isMilkyWay, REAL_SKY } from '../../universe/address/home';
 import { placeParts } from '../../universe/address/place-key';
 import { catalogueAddress } from '../../universe/catalogue/address';
-import { cosmologyIn } from '../../universe/common';
+import { cosmologyIn } from '../../universe/cosmology';
 import type { Address } from '../../universe/interface';
-import { nowAt, timeLimitWords, type Now } from '../../universe/time/now';
+import { nowAt, type Now } from '../../universe/time/now';
+import { timeLimitWords } from '../../universe/time/limit-words';
 import type { StarQuestion, StarReading } from './addressed';
 import { starNote } from './notes';
 

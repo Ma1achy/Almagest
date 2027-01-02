@@ -6,7 +6,8 @@ import { child } from '../../../../src/universe/census/chance';
 import { formation } from '../../../../src/universe/census/formation';
 import { galaxy } from '../../../../src/universe/census/galaxy';
 import { pathOf, sampleSpace, satellites } from '../../../../src/universe/census/population';
-import { commonIn, cosmicSystemKey, cosmologyIn, NONE } from '../../../../src/universe/common';
+import { commonIn, cosmicSystemKey, NONE } from '../../../../src/universe/common';
+import { cosmologyIn } from '../../../../src/universe/cosmology';
 import { defaultCosmology } from '../../../../src/core/physics/cosmology';
 
 const recipe = (key: 'hubbleOver100' | 'rippleStrength', value: number) => commonIn({ systems: { [cosmicSystemKey(key)]: value } });

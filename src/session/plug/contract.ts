@@ -37,6 +37,7 @@ export interface Live {
   lacks?(): readonly { readonly part: string; readonly says: string }[];
   holds?(): readonly string[];
   tables?(): readonly { readonly key: string; readonly megabytes: number }[];
+  batches?(): readonly { readonly kind: string; readonly rays: number; readonly ms: number; readonly waitMs: number; readonly rayUs: number; readonly why: string; readonly counts: string }[];
   watchHolds?(starts: boolean): object | undefined;
   watchFirsts?(starts: boolean): import('../../engine/render/picture/shown/holds').FirstHolds['told'] | undefined;
   passes?(): boolean;

@@ -27,6 +27,7 @@ import { LOOKS } from '../picture/within-pixel/looks';
 import type { tellLost } from '../picture/work-bounds';
 import { FlatPasses } from './passes.gpu';
 import { FlatTargets } from './targets.gpu';
+import type { SkyWork } from '../picture/sky-work.gpu';
 import { FlatTime } from './time.gpu';
 import { FlatView } from './view';
 import { prepareRowTables, RowTable, type FlatRows } from './rows/upload.gpu';
@@ -74,9 +75,21 @@ export class FlatHost implements Host<FlatFrame> {
   private revision = -1;
   private refresh = false;
   private screen?: LightScreen;
+  private skyQueue?: SkyWork;
+  private openingSky?: Promise<SkyWork>;
+  // source: OURS, only a page whose skies the chip lays loads what lays them
+  skyWork(): Promise<SkyWork> {
+    return this.openingSky ??= import('../picture/sky-work.gpu').then(({ SkyWork }) => {
+      const work = this.skyQueue = new SkyWork(this.device);
+      if (this.destroyed) work.destroy();
+      return work;
+    });
+  }
+  releaseSky(id: number) { this.skyQueue?.release(id); }
   private tellLost?: typeof tellLost;
   private screenMode?: LightMode;
   private screenExact = false;
+  private screenMarched = false;
   private openingScreen = false;
   private screenFault?: string;
   private destroyed = false;
@@ -145,8 +158,15 @@ export class FlatHost implements Host<FlatFrame> {
     if (this.screen) this.screen.exact = on;
     this.redraw();
   }
+  set lightMarched(on: boolean) {
+    if (this.screenMarched === on) return;
+    this.screenMarched = on;
+    if (this.screen) this.screen.marched = on;
+    this.redraw();
+  }
   get adapting() { return !!this.screenMode && !this.silent && !!this.instrument?.reading.look?.following; }
   get lightTables() { return this.screen?.tablesHeld ?? []; }
+  get lightBatches() { return this.screen?.batchesTold ?? []; }
   get undrawn() { return this.screenMode && this.screen?.undrawn || []; }
   private get laysAgain(): boolean { return this.hitsLack.length > 0 && (this.laid!.misses < MOST_MISSES || profileMs() - this.laid!.atMs >= RETRY_MS); }
   holds(byPart = false): readonly string[] {
@@ -308,8 +328,10 @@ export class FlatHost implements Host<FlatFrame> {
         else if (this.destroyed) opened.value.destroy();
         else {
           this.screen = opened.value;
+          this.screen.skyWork = () => this.skyQueue;
           this.tellLost = bounds.tellLost;
           this.screen.exact = this.screenExact;
+          this.screen.marched = this.screenMarched;
           this.instrument = new ChosenInstrument(this.device, this.wake, this.stir, this.view, chain => { if (!this.givenChain) this.fitChain(chain); });
           if (this.asked) this.see(...this.asked);
           this.applyCameraChain?.(opened.value);
@@ -549,6 +571,7 @@ export class FlatHost implements Host<FlatFrame> {
     freeRetired(device);
     if (this.screenMode && this.screen) {
       this.screen.submitted();
+      this.skyQueue?.pictureSubmitted();
       if (this.screen.waiting && this.screen.stats.lightSettled && this.screen.stats.lightLooks > 0 && this.screen.stats.lightLooks < LOOKS) this.stir();
     }
     this.picture.submitted();
@@ -671,6 +694,7 @@ export class FlatHost implements Host<FlatFrame> {
     this.destroyed = true;
     this.marks?.destroy();
     this.screen?.destroy();
+    this.skyQueue?.destroy();
     this.aside.destroy();
     this.instrument?.destroy();
     this.screen = undefined;

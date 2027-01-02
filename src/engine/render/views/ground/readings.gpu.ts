@@ -70,7 +70,7 @@ export class GroundReadings {
     const opened = attempt(() => {
       const buffer = (label: string, size: number, usage: number) => { const made = device.createBuffer({ label, size, usage }); all.push(made); return made; };
       const { STORAGE, COPY_SRC, COPY_DST, MAP_READ, UNIFORM } = GPUBufferUsage, from = buffer('Ground readings', bytes, STORAGE | COPY_SRC), shades = buffer('Ground shaded by', shadeBytes, STORAGE | COPY_SRC);
-      const to = buffer('Ground readings back', bytes + shadeBytes, MAP_READ | COPY_DST), slices = planRowDispatches(widthPx, heightPx, PIXELS_PER_PASS);
+      const to = buffer('Ground readings back', bytes + shadeBytes, MAP_READ | COPY_DST), slices = planRowDispatches(widthPx, heightPx, { pixels: PIXELS_PER_PASS, of: 'the ground readings' });
       const rows = buffer('Ground readings rows', slices.length * UNIFORM_ALIGN_BYTES, UNIFORM | COPY_DST), words = new Uint32Array(rows.size / 4);
       slices.forEach(({ rowStart, rowCount }, i) => { words.set([rowStart, rowCount], i * UNIFORM_ALIGN_BYTES / 4); });
       device.queue.writeBuffer(rows, 0, words);

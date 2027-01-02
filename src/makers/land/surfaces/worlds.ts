@@ -336,11 +336,10 @@ export function macro(w: World, d: Vector3, o: Float64Array, i = 0): void {
   macroWith(w, d, o, i, earthHeight, moonFields);
 }
 
-export function moonFields(world: World, from: Vector3, out: Float64Array, idx: number): void {
-  // source: ESTIMATE, blocks of crust some tens of kilometres wide stand a little aside from one another, so no edge of high land runs smooth, and no shore before it
-  const s = world.seed, dir = warpV(warpV(from, 30, 0.01, s + 12), 110, 0.0035, s + 13), q = warpV(dir, 2.6, 0.1, s), side = dot(q, world.axis);
+export function moonFields(world: World, dir: Vector3, out: Float64Array, idx: number): void {
+  const s = world.seed, q = warpV(dir, 2.6, 0.1, s), side = dot(q, world.axis);
   const m = fbm(q, 0.9, 1, 0.8, 0.03, s + 3) + 1.5 * side;
-  // source: Wilhelms 1987, seas cover 30 percent of the Moon's near side and 2 of its far side; ESTIMATE, the crust is thinner there and the land, afloat on the mantle, 2 to 4 km lower; how thin it is here from 0 to 1
+  // source: Wilhelms 1987, seas cover 30 percent of the Moon's near side and 2 of its far side; ESTIMATE, the crust is thinner there and the land, afloat on the mantle, 2 to 4 km lower; how thin it is here dir 0 to 1
   const flood = smooth(-0.6, 1.4, m);
   const h = 1500 * fbm(dir, 1.2, 1, 0.9, 0.05, s + 6) + 1100 - 2900 * flood;
   const n1 = exposure(world.age);

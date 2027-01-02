@@ -15,9 +15,7 @@ use lanes::Wide;
 use laws::{Crater, Sample};
 
 #[derive(Default)]
-struct Sum<T> {
-    heightM: T,
-    shortestM: f64,
+struct Sum {
     slope: f64,
     varianceM2: f64,
 }
@@ -88,12 +86,12 @@ pub extern "C" fn broad(seed: f64, age: f64, x: f64, y: f64, z: f64, width: usiz
 }
 
 #[no_mangle]
-pub extern "C" fn hills(texel: f64, shortestM: f64, fine: bool, waveM: f64, amplitudeM: f64, exponent: f64, seed: f64, leastM: f64) {
+pub extern "C" fn hills(texel: f64, fine: bool, waveM: f64, amplitudeM: f64, exponent: f64, seed: f64, leastM: f64) {
     BLOCK.with_borrow_mut(|b| {
         for chunk in b.samples.chunks_mut(Wide::COUNT) {
             let point = |i: usize| chunk[i.min(chunk.len() - 1)];
             let p = [Wide::read(|i| point(i).x), Wide::read(|i| point(i).y), Wide::read(|i| point(i).z)];
-            let mut sum = Sum { shortestM, varianceM2: 0.0, heightM: Wide::zero(), slope: if fine { chunk[0].slope } else { 0.0 } };
+            let mut sum = Sum { slope: if fine { chunk[0].slope } else { 0.0 }, varianceM2: 0.0 };
             let h = rows::fbm(&b.table, p, waveM, amplitudeM, exponent, texel, seed, leastM, true, &mut sum);
             for (i, sample) in chunk.iter_mut().enumerate() {
                 sample.slope = sum.slope;
@@ -101,7 +99,6 @@ pub extern "C" fn hills(texel: f64, shortestM: f64, fine: bool, waveM: f64, ampl
                     sample.fineM = h.values()[i];
                 } else {
                     sample.roughM = h.values()[i];
-                    sample.broadM = sum.heightM.values()[i];
                 }
             }
         }

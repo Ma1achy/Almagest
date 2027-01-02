@@ -13,6 +13,7 @@ import { SECOND, window, type Moment } from '../../../../universe/time/clock';
 import { airStrip, joinAir, weatherGlobe } from './globe';
 import { heldLayer, withLayer } from './layer';
 import { SkyMaker, type SkyWorld } from './maker';
+import { boundOf, prepareSky } from './prepare';
 import { skyPlan } from './plan';
 
 // source: kinds/land/weather/rust/src/weather.rs, the last of the kept states stands at hour 48
@@ -20,8 +21,6 @@ const FIRST_HOUR = 48;
 // source: OURS, the clock of the patterns starts again after thirty days
 const PATTERN_HOURS = 720;
 const LIGHT_CELL_M = 1000;
-const MOST_STEPS = 4000;
-const LEAST_EXTINCTION_PER_M = 0.14;
 
 export interface SkyCauses {
   readonly weather: Weather;
@@ -33,7 +32,7 @@ export interface SkyCauses {
   readonly toBall?: Vector3;
 }
 
-export function skyOf({ weather, waters, light, moment, dayS, gravityMS2, toBall }: SkyCauses): Required<Pick<Clouds, 'sky' | 'skyAir' | 'skyReady'>> {
+export function skyOf({ weather, waters, light, moment, dayS, gravityMS2, toBall }: SkyCauses): Required<Pick<Clouds, 'sky' | 'skyAir' | 'skyReady' | 'skyInputs'>> {
   const fromBall = toBall?.map(x => 1 / x) as Vector3 | undefined;
   const truly = (direction: Vector3): Vector3 => fromBall ? unit(alongAxes(direction, fromBall)) : direction;
   const hours = FIRST_HOUR + PATTERN_HOURS * window(moment, BigInt(PATTERN_HOURS * 3600) * SECOND).share;
@@ -54,7 +53,7 @@ export function skyOf({ weather, waters, light, moment, dayS, gravityMS2, toBall
     const air = yield* airStrip(weather, waters, strip, truly);
     return air.ok ? succeeded({ ...air.value, ...climate }) : air;
   }
-  function* sky(seen: SkySeen, air?: readonly SkyAirStrip[], assembly?: SkyAssembly): Generator<void, Answer<VolumeBoundRecord | undefined>> {
+  function* causes(seen: SkySeen, air?: readonly SkyAirStrip[]) {
     const sketch = seen.sharp === 0 && !air;
     const made = !sketch && world ? succeeded(world) : yield* open(sketch, air);
     if (!made.ok) return made;
@@ -64,16 +63,27 @@ export function skyOf({ weather, waters, light, moment, dayS, gravityMS2, toBall
     if (!star.ok) return star;
     const { radiusM } = opened.globe, sun = toBall ? unit(alongAxes([...star.value], toBall)) : star.value;
     const plan = skyPlan(seen, radiusM / 1000);
+    return succeeded({ opened, plan, sun });
+  }
+  function* skyInputs(seen: SkySeen, air?: readonly SkyAirStrip[]) {
+    const made = yield* causes(seen, air);
+    if (!made.ok) return made;
+    const { opened, plan, sun } = made.value;
+    return yield* withLayer(layer => prepareSky(layer, opened, { ...seen, sun }, plan), plan);
+  }
+  function* sky(seen: SkySeen, air?: readonly SkyAirStrip[], assembly?: SkyAssembly): Generator<void, Answer<VolumeBoundRecord | undefined>> {
+    const made = yield* causes(seen, air);
+    if (!made.ok) return made;
+    const { opened, plan, sun } = made.value;
     const laid = yield* withLayer(layer => new SkyMaker(layer, opened).make({ ...seen, sun }, plan, assembly), plan);
     if (!laid.sheets.length) return failed({ kind: 'part-not-in-yet', what: 'a page of clouds' });
-    const halfM = radiusM + 1000 * laid.topKm;
-    return succeeded(packSkyVolumeBound({ sky: laid, leastM: [-halfM, -halfM, -halfM], sizeM: [2 * halfM, 2 * halfM, 2 * halfM], up: seen.up,
-      minStepM: 0, maxSteps: MOST_STEPS, maxExtinctionPerM: LEAST_EXTINCTION_PER_M, lamps: [] }));
+    return succeeded(packSkyVolumeBound(boundOf(laid)));
   }
-  function* skyReady(): Generator<void, void> {
+  function* skyReady(): Generator<void, Answer<void>> {
     heldLayer();
     yield;
-    sunOver([1, 0, 0]);
+    const light = sunOver([1, 0, 0]);
+    return light.ok ? succeeded(undefined) : light;
   }
-  return { sky, skyReady, skyAir };
+  return { sky, skyReady, skyAir, skyInputs };
 }

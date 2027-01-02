@@ -4,8 +4,10 @@ import type { AnswerFault, Face, Take, UniverseAsked } from '../../../../univers
 import { catalogueAddress } from '../../../../universe/catalogue/address';
 import { keyOf } from '../../../../universe/rows';
 import { placeKey, placeParts, WHOLE_UNIVERSE } from '../../../../universe/address/place-key';
-import { cosmologyIn, type Common } from '../../../../universe/common';
-import { checkedCosmicGyr, cosmicGyrAt, timeLimitWords } from '../../../../universe/time/now';
+import type { Common } from '../../../../universe/common';
+import { cosmologyIn } from '../../../../universe/cosmology';
+import { checkedCosmicGyr, cosmicGyrAt } from '../../../../universe/time/now';
+import { timeLimitWords } from '../../../../universe/time/limit-words';
 import type { LightOf } from '../gives';
 import { holeLight } from '../adapters/system';
 import { galaxyRecordOf } from '../resolve';

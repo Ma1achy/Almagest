@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { valueOf } from '../../../names/value';
 import { able } from '../../../helpers/native';
 import { NONE } from '../../../../../src/universe/common';
@@ -9,7 +9,7 @@ import type { FlatView } from '../../../../../src/engine/render/debug-picture/vi
 import type { FlatFrame } from '../../../../../src/engine/render/frame/hosts';
 import { visibleBands } from '../../../../../src/engine/render/matter/surface/answers';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
-import { createSurfaceHitGrid, LightScene, writeSurfaceHit } from '../../../../../src/engine/render/picture/contract';
+import { createSurfaceHitGrid, LightScene, writeSurfaceHit, type BodyShaderPart } from '../../../../../src/engine/render/picture/contract';
 import { defaultViewRows, PRIM_KIND } from '../../../../../src/engine/render/picture/pack';
 import { airHost, airPart, type AirSpace } from '../../../../../src/engine/render/volume/air/part';
 import { airExtentKm } from '../../../../../src/engine/render/volume/air/record';
@@ -213,4 +213,53 @@ it.runIf(able)('draws over the equator and the pole of a flattened world the air
   for (const there of [over(WIDE_M, LOW_M), over(LOW_M, WIDE_M)]) for (const [i, value] of there.entries()) expect(Math.abs(value / round[i]! - 1)).toBeLessThan(0.3);
   const high: Vector3 = [0, -(WIDE_M + 60), 0], airless = light(high, undefined, { ...frame, body: [], runs: 0 });
   for (const [i, value] of light(high).entries()) expect(Math.abs(value - airless[i]!)).toBeLessThan(0.01 * Math.max(...round));
+}, 600000);
+
+// what the dust between the planets is to a ray that ends on a world: it lies from the eye to the ground and gives next to no light
+const haze = (end: string): BodyShaderPart => ({ id: 'haze', space: 'body', hookId: 8, spanFn: 'haze_span', goFn: 'haze_go', beginFn: 'haze_begin', readingFn: 'haze_reading', modules: [`
+fn haze_begin() {}
+fn haze_reading(reading: u32) -> u32 { return 0u; }
+fn haze_span(slot: u32, primOff: u32, frameRay: vec3f, eyeF: vec3f, opaqueM: f32, seed: f32) -> vec2f { return vec2f(1.0, ${end}); }
+fn haze_go(slot: u32, primOff: u32, toM: f32, last: bool) -> VolumePart { return VolumePart(vec3f(0.0), vec3f(1.0), 1u); }`] });
+
+describe.runIf(able).each([['a ground of pixels', true], ['a ball', false]] as const)('matter that reaches from the eye to %s', (_, pixels) => {
+  it.each([['to the ground itself', 'min(opaqueM, 1e13)'], ['a rounding before it', 'min(opaqueM * 0.9999999, 1e13)'], ['through it', '1e13']])('takes no light from the air of the world when it joins, %s', async (_, end) => {
+    const bodies = [{ eye: SPACE, solid: !pixels }], drawn = (joins: boolean) => {
+      const { scene, view } = picture({ ...stuff, air: stuff.air }, [...bodies, ...joins ? [{ eye: SPACE, solid: false }] : []]);
+      if (pixels) scene.surfaceHits = ground();
+      if (joins) {
+        const own = scene.customVolumes.findIndex(({ hookId, frame }) => hookId === airPart.hookId && frame === 2);
+        scene.customVolumes.splice(own, 1);
+        scene.add({ kind: 'custom-volume', address: 'dust', emitterId: 0, frame: 2, unitM: 1, hookId: 8, least: [-1e13, -1e13, -1e13], edge: 2e13, params: [0, 0, 0, 0], blocks: [] });
+      }
+      return finish(scene, drawSplit(scene, view, { deep: [galaxyPart], body: joins ? [airPart, haze(end)] : [airPart], runs: joins ? 2 : 1 }), 1, pixels, view);
+    };
+    const stuff = await made(), before = drawn(false), after = drawn(true), { light, through } = apart(after, before);
+    expect(Math.max(...Array.from({ length: W * H }, (_, i) => hitsGround(i) ? before[12 * i + 2]! : 0)), 'the world has an air').toBeGreaterThan(0);
+    expect(light).toBeLessThan(1e-3);
+    expect(through).toBeLessThan(1e-3);
+  }, 600000);
+});
+
+function hitsGround(i: number): number {
+  const way = [i % W + 0.5 - W / 2, Math.floor(i / W) + 0.5 - H / 2, FOCAL], long = Math.hypot(...way), along = 3 * R * FOCAL / long, past = 9 * R * R - along * along;
+  return past < R * R ? along - Math.sqrt(R * R - past) : 0;
+}
+function ground() {
+  const grid = createSurfaceHitGrid(W, H);
+  for (let i = 0; i < W * H; i++) if (hitsGround(i)) writeSurfaceHit(grid, i % W, Math.floor(i / W), { distanceM: hitsGround(i), emittedWm2Sr: [0.4, 0.3, 0.2], reflectedWm2Sr: [0, 0, 0], transmission: [0, 0, 0] });
+  return grid;
+}
+
+it.runIf(able).each([['a ground of pixels', true], ['a ball', false]] as const)('takes no step through the air of a world that lies behind %s', async (_, pixels) => {
+  const stuff = await made(), steps = (eyes: readonly Vector3[]) => {
+    const { scene, view } = picture(stuff, eyes.map((eye, i) => ({ eye, solid: !pixels && i === 0 })));
+    if (pixels) scene.surfaceHits = ground();
+    return new Uint32Array(drawSplit(scene, view, { deep: [], body: [airPart], runs: eyes.length, reading: 2 }).buffer).filter((_, i) => i % 12 === 7).map(word => word & 0xffff);
+  };
+  const behind: Vector3 = [0, 0, -9 * R], one = steps([SPACE]), two = steps([SPACE, behind]), alone = steps([behind]);
+  const overGround = [...one.keys()].filter(hitsGround), sum = (all: Uint32Array) => overGround.reduce((total, i) => total + all[i]!, 0);
+  if (!pixels) expect(alone.reduce((a, b) => a + b, 0), 'the other world has an air').toBeGreaterThan(0);
+  expect(sum(one)).toBeGreaterThan(0);
+  expect(sum(two)).toBe(sum(one));
 }, 600000);

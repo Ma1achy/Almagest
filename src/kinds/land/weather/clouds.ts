@@ -80,7 +80,7 @@ export function cloudWorld(host: WorldHost): OpenWorld {
     begin(request) {
       changed = false;
       ahead?.begin();
-      skies?.begin();
+      skies?.begin(turns.begin(), request.nowS);
       falls?.begin();
       drawn.clear();
       slots.clear();

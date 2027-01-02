@@ -82,13 +82,14 @@ export function atlasBacking(device: GPUDevice, side: number, cols: number, laye
     return { resource, bytes: rowBytes * height * depth };
   }, (from, to, bytes) => {
     const strips = Math.ceil(bytes / stripBytes);
-    return new Transfer(device, label, [{ from: 0, to: 0, bytes: strips * stripBytes }], (encoder, start, _, count) => {
-      for (let at = start; at < start + count;) {
+    return new Transfer(device, label, [{ from: 0, to: 0, bytes: strips * stripBytes }], (encoder, held) => {
+      for (const { from: start, bytes: count } of held) for (let at = start; at < start + count;) {
         const y = (at % layerBytes) / rowBytes, origin = [0, y, Math.floor(at / layerBytes)];
         const rows = Math.min(width - y, (start + count - at) / rowBytes);
         encoder.copyTextureToTexture({ texture: from, origin }, { texture: to, origin }, [width, rows, 1]);
         at += rows * rowBytes;
       }
+      return undefined;
     }, rowBytes);
   }, stripBytes, step);
 }

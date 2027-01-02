@@ -2,7 +2,7 @@ import { computePipeline } from '../../gpu/pipelines.gpu';
 import { carryCode, meanCode } from '../shader-code';
 
 type MeanLayouts = Readonly<Record<'mean' | 'carry', GPUBindGroupLayout>>;
-export interface MeanPipes { readonly layouts: MeanLayouts; readonly take: GPUComputePipeline; readonly show: GPUComputePipeline; readonly carry: GPUComputePipeline }
+export interface MeanPipes { readonly layouts: MeanLayouts; readonly take: GPUComputePipeline; readonly keep: GPUComputePipeline; readonly show: GPUComputePipeline; readonly carry: GPUComputePipeline }
 
 export interface GpuFrameBuffers {
   readonly width: number;
@@ -13,7 +13,7 @@ export interface GpuFrameBuffers {
   readonly reproject: GPUBuffer;
 }
 
-export const MEAN_PIPELINES = 3;
+export const MEAN_PIPELINES = 4;
 
 export function makeMeanPipes(device: GPUDevice) {
   const layout = (label: string, reads: readonly number[], writes: readonly number[]) => device.createBindGroupLayout({ label, entries: [
@@ -26,5 +26,5 @@ export function makeMeanPipes(device: GPUDevice) {
   const pipe = (label: string, of: keyof MeanLayouts, module: GPUShaderModule, entryPoint: string) => computePipeline(device, label, {
     label, layout: device.createPipelineLayout({ label, bindGroupLayouts: [layouts[of]] }), compute: { module, entryPoint },
   });
-  return { layouts, pipes: [pipe('Take a look at the solids', 'mean', mean, 'takeLook'), pipe('Show the mean in the pixels', 'mean', mean, 'showMean'), pipe('Carry the picture on', 'carry', carry, 'carryPicture')] as const };
+  return { layouts, pipes: [pipe('Take a look at the solids', 'mean', mean, 'takeLook'), pipe('Keep the mean for the next picture', 'mean', mean, 'keepMean'), pipe('Show the mean in the pixels', 'mean', mean, 'showMean'), pipe('Carry the picture on', 'carry', carry, 'carryPicture')] as const };
 }

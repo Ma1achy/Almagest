@@ -212,7 +212,7 @@ impl Model {
                 let sh = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
                 let rh = {
                     let m = self.state(d, 0.6);
-                    m[4] / self.qsat(m[3], 6e4)
+                    m[4] / self.qsat(m[3], 0.6 * self.r.p0)
                 };
                 c.push((
                     smooth(0.75, 0.98, sea) * smooth(297.0, 300.5, ts) * exp(-sh / 14.0) * (0.3 + rh),

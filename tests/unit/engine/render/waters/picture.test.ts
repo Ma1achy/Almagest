@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { childFrame, universeFrame, PC_PER_KM } from '../../../../../src/core/physics/frames/coordinates';
 import { FlatScene, waterRows } from '../../../../../src/engine/render/debug-picture/scene';
 import { channelsOf } from '../../../../../src/engine/render/picture/bands';
-import { LightScene, createSurfaceHitGrid } from '../../../../../src/engine/render/picture/contract';
+import { LightScene, createSurfaceHitGrid, writeSurfaceHit } from '../../../../../src/engine/render/picture/contract';
 import { composeCode } from '../../../../../src/engine/render/picture/shader-code';
 import { thingHitsCode } from '../../../../../src/engine/render/things/hits/pass.gpu';
 import { galaxyPart } from '../../../../../src/engine/render/volume/galaxies/part';
@@ -37,6 +37,21 @@ it.runIf(able)('CHECK-crossing keeps the solid and the interface in either order
   expect(out.slice(0, 20)).toEqual(out.slice(20));
   expect([out[0], out[11], out[15], out[19]]).toEqual([8, 0.25, 0.5, -17]);
   expect([...out.slice(12, 15)]).toEqual([32, 8, 2]);
+});
+
+// source: MEASURED, the whole Earth on the chip (2 January 2027, 73efbc1a7a): land over a tile of water was marked as water, and until a ray came it was shown as the plain sea, black or blue in the squares of the pages
+it.runIf(able)('marks no water behind land, and keeps the mark before a bed and where nothing stands', () => {
+  const source = thingHitsCode.slice(0, thingHitsCode.indexOf('@group')) + `
+@group(0) @binding(0) var<storage, read_write> hits: array<PictureHit>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  hits[id.x] = nearerThing(hits[id.x], bitcast<vec4u>(vec4f(0.25, 0.5, 5.0, -17.0)), vec4u(0u), vec3f(1.0));
+}`;
+  const grid = createSurfaceHitGrid(3, 1);
+  for (const [x, distanceM] of [[0, 4], [1, 6]] as const) writeSurfaceHit(grid, x, 0, { distanceM, emittedWm2Sr: [0, 0, 0], reflectedWm2Sr: [3, 2, 1], transmission: [0, 0, 0] });
+  const land = grid.data.slice(0, 20), out = drawNative(source, [grid.data], [3, 1], 1);
+  expect(out.slice(0, 20)).toEqual(land);
+  expect([out[20 + 19], out[40 + 19]]).toEqual([-17, -17]);
+  expect([...out.slice(32, 35)]).toEqual([3, 2, 1]);
 });
 
 it('bounds water separately per body and shares the selected corner and mode buffers', () => {

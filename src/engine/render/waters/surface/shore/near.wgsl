@@ -146,9 +146,9 @@ fn shores_here(alongM: f32, full: bool, soft: bool) -> Ashore {
 fn shores_beat(alongM: f32) -> f32 {
   let near = nearShores[0];
   shoreSquare = 0u;
-  let place = shore_place(near.map, near.at + alongM * near.ray, false);
-  let q = near.map.wave - place.timeS / near.map.periodS;
-  return q - shore_known(near.map, near.map.waves + i32(round(q)), place.crestM).y;
+  let at = near.at + alongM * near.ray;
+  let q = near.map.wave - shore_time(near.map, at) / near.map.periodS;
+  return q - shore_known(near.map, near.map.waves + i32(round(q)), shore_crest(near.map, at)).y;
 }
 // source: OURS, where between two places the count passes a whole number, as if it ran evenly
 fn shores_crest(fromM: f32, toM: f32, a: f32, b: f32) -> f32 {

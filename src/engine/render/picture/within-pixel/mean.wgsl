@@ -175,29 +175,10 @@ fn mean_held(idx: u32, px: i32, py: i32) {
   carried[idx] = shown_write(clamp(was.xyz, max(low, middle - reach), min(high, middle + reach)), was.w);
 }
 
-@compute @workgroup_size(8, 8, 1)
-fn takeLook(@builtin(global_invocation_id) gid: vec3u) {
-  let py = mean_cfg.rowStart + gid.y;
-  if (gid.x >= mean_cfg.width || gid.y >= mean_cfg.rowCount || py >= mean_cfg.height) { return; }
-  let idx = py * mean_cfg.width + gid.x;
-  let x = i32(gid.x);
-  let y = i32(py);
-  if (mean_cfg.begins != 0u) {
-    mean_write(idx, mean_take(idx, x, y, PixelMean(vec3f(0.0), 0.0, vec3f(0.0), 0.0), mean_known(idx)));
-    mean_held(idx, x, y);
-  }
-  if (mean_cfg.takes != 0u) { mean_write(idx, mean_take(idx, x, y, mean_read(idx), mean_solid(lookHit(look[idx])))); }
-}
+struct Laid { now: vec3f, plain: vec3f, own: f32, all: f32, ownMean: f32, was: vec4f, kept: f32, looks: f32 }
 
-@compute @workgroup_size(8, 8, 1)
-fn showMean(@builtin(global_invocation_id) gid: vec3u) {
-  let py = mean_cfg.rowStart + gid.y;
-  if (gid.x >= mean_cfg.width || gid.y >= mean_cfg.rowCount || py >= mean_cfg.height) { return; }
-  let idx = py * mean_cfg.width + gid.x;
+fn mean_laid(idx: u32, held: Held, known: Solid) -> Laid {
   let mean = mean_read(idx);
-  let held = mean_light(idx);
-  let points = apart_points(picture[idx]);
-  let known = mean_known(idx);
   let plain = held.radiance + held.through * known.leaving;
   var now = plain;
   var own = 1.0;
@@ -212,22 +193,59 @@ fn showMean(@builtin(global_invocation_id) gid: vec3u) {
   let was = shown_read(carried[idx]);
   let looks = f32(mean_cfg.looks);
   let kept = clamp(was.w, 0.0, PICTURES_KEPT) * max(0.0, 1.0 - (looks - 1.0) / PICTURES_KEPT);
-  let fresh = looks * mean_weight(now);
-  let old = kept * mean_weight(was.xyz);
-  let seen = (fresh * now + old * was.xyz) / (fresh + old);
-  let count = select(min(kept + looks, PICTURES_KEPT), PICTURES_KEPT, was.w < 0.0);
-  // source: OURS, a pixel without a ray goes on by the ray beside it that met the same light; with none beside it the pictures before go on as they were, and nothing of this one joins them
-  var traced = now;
-  var met = held.met || mean.own <= 0.0;
+  return Laid(now, plain, own, all, mean.own, was, kept, looks);
+}
+
+fn mean_joined(laid: Laid, light: vec3f) -> vec3f {
+  let fresh = laid.looks * mean_weight(light);
+  let old = laid.kept * mean_weight(laid.was.xyz);
+  return (fresh * light + old * laid.was.xyz) / (fresh + old);
+}
+
+@compute @workgroup_size(8, 8, 1)
+fn takeLook(@builtin(global_invocation_id) gid: vec3u) {
+  let py = mean_cfg.rowStart + gid.y;
+  if (gid.x >= mean_cfg.width || gid.y >= mean_cfg.rowCount || py >= mean_cfg.height) { return; }
+  let idx = py * mean_cfg.width + gid.x;
+  let x = i32(gid.x);
+  let y = i32(py);
+  if (mean_cfg.begins != 0u) {
+    mean_write(idx, mean_take(idx, x, y, PixelMean(vec3f(0.0), 0.0, vec3f(0.0), 0.0), mean_known(idx)));
+    mean_held(idx, x, y);
+  }
+  if (mean_cfg.takes != 0u) { mean_write(idx, mean_take(idx, x, y, mean_read(idx), mean_solid(lookHit(look[idx])))); }
+}
+
+// source: OURS, a pixel without a ray goes on by the ray beside it that met the same light; with none beside it the pictures before go on as they were, and nothing of this one joins them. It is kept before any pixel is shown: a shown one no longer holds its light apart, and its neighbour would read another colour there
+@compute @workgroup_size(8, 8, 1)
+fn keepMean(@builtin(global_invocation_id) gid: vec3u) {
+  let py = mean_cfg.rowStart + gid.y;
+  if (gid.x >= mean_cfg.width || gid.y >= mean_cfg.rowCount || py >= mean_cfg.height) { return; }
+  let idx = py * mean_cfg.width + gid.x;
+  let held = mean_light(idx);
+  let known = mean_known(idx);
+  let laid = mean_laid(idx, held, known);
+  var traced = laid.now;
+  var met = held.met || laid.ownMean <= 0.0;
   if (!met) {
     let beside = mean_elsewhere(i32(gid.x), i32(py), known);
     met = beside.found;
-    if (met) { traced += mean.own / all * (beside.radiance - plain); }
+    if (met) { traced += laid.ownMean / laid.all * (beside.radiance - laid.plain); }
   }
-  let share = looks * mean_weight(traced);
-  let lasting = (share * traced + old * was.xyz) / (share + old);
-  shown[idx] = select(shown_write(was.xyz, kept), shown_write(lasting, count), met);
-  picture[idx].radiance = seen + own * points;
+  let count = select(min(laid.kept + laid.looks, PICTURES_KEPT), PICTURES_KEPT, laid.was.w < 0.0);
+  shown[idx] = select(shown_write(laid.was.xyz, laid.kept), shown_write(mean_joined(laid, traced), count), met);
+}
+
+@compute @workgroup_size(8, 8, 1)
+fn showMean(@builtin(global_invocation_id) gid: vec3u) {
+  let py = mean_cfg.rowStart + gid.y;
+  if (gid.x >= mean_cfg.width || gid.y >= mean_cfg.rowCount || py >= mean_cfg.height) { return; }
+  let idx = py * mean_cfg.width + gid.x;
+  let held = mean_light(idx);
+  let points = apart_points(picture[idx]);
+  let known = mean_known(idx);
+  let laid = mean_laid(idx, held, known);
+  picture[idx].radiance = mean_joined(laid, laid.now) + laid.own * points;
   picture[idx].transmission = held.through * f32((known.layer & (LAYER_OPAQUE | LAYER_TRANSPARENT)) == 0u);
   picture[idx].flags &= 0xffffu;
 }

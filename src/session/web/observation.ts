@@ -5,7 +5,8 @@ import type { Eye } from '../../universe/ages/seen';
 import { placeOf, type Sky } from '../../universe/catalogue';
 import { WHOLE_UNIVERSE } from '../../universe/address/place-key';
 import { catalogueCauses, recipeNow } from './recipe';
-import { timeLimitWords, type DarkTime, type Now } from '../../universe/time/now';
+import type { Now } from '../../universe/time/now';
+import { timeLimitWords, type DarkTime } from '../../universe/time/limit-words';
 import type { WebRequest } from '../../universe/web/gives';
 import { catalogueAddress } from '../../universe/catalogue/address';
 

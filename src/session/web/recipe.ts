@@ -1,10 +1,12 @@
 import { defaultCosmology } from '../../core/physics/cosmology';
 import { succeeded, type Result } from '../../core/result';
 import { cosmicInstantAt } from '../../universe/ages/cosmic-time';
-import { cosmologyIn, type Common } from '../../universe/common';
+import type { Common } from '../../universe/common';
+import { cosmologyIn } from '../../universe/cosmology';
 import type { Moment } from '../../universe/time/clock';
 import type { CatalogueCauses } from '../../universe/catalogue/cosmology';
-import { TODAY, litNowAt, nowAt, type DarkTime, type Now } from '../../universe/time/now';
+import { TODAY, litNowAt, nowAt, type Now } from '../../universe/time/now';
+import type { DarkTime } from '../../universe/time/limit-words';
 
 export { catalogueCauses } from '../../universe/catalogue/causes';
 

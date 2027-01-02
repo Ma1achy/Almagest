@@ -72,7 +72,7 @@ export const firstWatersWorldOf = ({ planet: p, charter, radiusM, system, bodyId
 export function watersWorldOf({ planet: p, globe: g, radiusM, heights, system, bodyId }: KnownWorld): WatersWorld {
   const { crust, basins } = g;
   const closedBasinAt = basins ? (d: Vector3) => {
-    const id = basinAt(basins.at, GLOBE_SIDE, d);
+    const id = basinAt(basins, GLOBE_SIDE, d);
     return id > 0 ? { closed: true, levelM: basins.level[id]!, salty: !!basins.salt[id] } : undefined;
   } : undefined;
   const bedHeightM = (d: Vector3, cellM?: number) => {

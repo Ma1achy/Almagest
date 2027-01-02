@@ -329,7 +329,8 @@ function* wild(w: World, face: number, level: number, x0: number, y0: number, nx
         if (Math.abs(t) > 1.5 || s > long || s < -0.8) continue;
         const f = noise(s * 0.9, t * 3.1, k.ph, k.id | 0), edge = 0.85 * Math.sqrt(Math.max(1 - s / long, 0)) + 0.1 * f;
         if (s > 0 && s < long && r > 0.9) clear *= 1 - smooth(edge + 0.3, edge - 0.3, Math.abs(t) + 0.16 * shown(k.R / 7, texel) * noise(s * 1.3, t * 7, k.ph, (k.id | 0) + 1)) * pow(1 - s / long, 0.8) * smooth(0.9, 1.2, r);
-        if (k.R > 7000 && r < 0.75) dry *= 1 - smooth(0.52, 0.24, hypot(s - 0.22, t) + 0.06 * shown(k.R / 6, texel) * noise(s * 6, t * 6, k.ph, (k.id | 0) + 2) + 0.05 * f);
+        // source: ESTIMATE after the dark dunes on the floors of Martian craters: the wind heaps sand against the wall it blows to, in a bow as broad as the floor, and leaves dust on the other side
+        if (r < 0.85) dry *= 1 - smooth(0.5, 0.22, hypot(s - 0.42 + 0.35 * t * t, 0.62 * t) + 0.06 * shown(k.R / 6, texel) * noise(s * 6, t * 6, k.ph, (k.id | 0) + 2) + 0.05 * f);
       }
       out.wake[i] = 1 - clear; out.held[i] = 1 - dry;
     }
@@ -376,11 +377,11 @@ const below = (x: number) => 1 / (1 + exp(-1.7 * x));
 
 // source: the albedo map of TES (Christensen et al. 2001; Planetary Data System, global_albedo_8ppd) has two humps between 55 degrees south and north, at .14 and .25, and fewer places between.
 // source: Kok et al. 2012, The physics of wind-blown sand and dust, section 4: dust clings too fast for the wind alone and is thrown up by sand that hops. So where sand moves a place is swept, and where it does not dust buries it.
-// ESTIMATE of how still it must be, so that as much of the world is bright as TES found there, and of how much dust lies on either. Where sand comes in thinly a border is a wide mixture, and where the ground itself stops it, a sharp one.
+// ESTIMATE of how still it must be, so that as much of the world is bright as TES found there, and of how much dust lies on either. Where sand comes in thinly a border is a wide mixture, in streaks along the wind, and where the ground itself stops it, a sharp one.
 // Dust holds on slopes up to those on which loose ground slides, so mountains show through it by their shade and not by a line round each; what it leaves bare there is rock and no sand.
-const LIFTED = 0.1, SWEPT = 0.12, MIXED = 0.5, ROCK = [0, 1, 5] as const;
-function sweptOrBuried(q: Float64Array, still: number, unseen: number, tan: number, fresh: number, waves: number, mottle: number, mixes: number) {
-  const wide = SWEPT + MIXED * smooth(-0.3, 0.5, mixes) + unseen, settled = smooth(-wide, wide, still - LIFTED), thin = 0.03 + 0.42 * sat(0.32 + 0.75 * mottle), thick = 1 - 0.46 * sat(0.66 - 0.45 * waves - 0.35 * mottle);
+const LIFTED = 0.1, SWEPT = 0.12, MIXED = 0.5, STREAKED = 0.45, ROCK = [0, 1, 5] as const;
+function sweptOrBuried(q: Float64Array, still: number, streaks: number, unseen: number, tan: number, fresh: number, waves: number, mottle: number, mixes: number) {
+  const wide = SWEPT + MIXED * smooth(-0.3, 0.5, mixes) + unseen, settled = smooth(-wide, wide, still - LIFTED + STREAKED * (wide - SWEPT) * streaks), thin = 0.03 + 0.42 * sat(0.32 + 0.75 * mottle), thick = 1 - 0.46 * sat(0.66 - 0.45 * waves - 0.35 * mottle);
   const steep = smooth(0.12, 0.5, tan), cover = mix(thin, thick, settled) * (1 - 0.4 * steep) * smooth(0.75, 0.45, tan) * (1 - 0.8 * fresh), others = (1 - cover) / Math.max(1 - q[2]!, 1e-6);
   for (let n = 0; n < 6; n++) q[n] = n === 2 ? cover : q[n]! * others;
   const grains = 0.8 * steep * (q[3]! + q[4]!), rock = ROCK.reduce<number>((sum, n) => sum + q[n]!, 0);
@@ -392,7 +393,7 @@ function sweptOrBuried(q: Float64Array, still: number, unseen: number, tan: numb
 // source: ESTIMATE of each part. Thin air on high ground lifts no sand (Kok et al. 2012, the threshold grows as the air thins), so a high swell keeps its dust; wind that falls down the slope between high and low land sweeps it; sand gathers in low floors and is thrown up there.
 // Winds of the middle latitudes are the strongest (dry-climate.ts). What the forms leave open goes by the ragged waves, which stand for where sand comes from.
 function stillness(h: number, low: number, rift: number, local: number, z: number, waves: number, streaks: number): number {
-  return 1.0 * smooth(1800, 4200, h) + 0.1 * low - 2 * low * (1 - low) - 0.4 * rift + (local < 0 ? 0.5 : 0.25) * local + 0.7 * smooth(0.5, 0.2, z) - 0.3 * smooth(0.25, 0.45, z) * smooth(0.95, 0.75, z) + 0.62 * waves + 0.05 * streaks;
+  return 1.0 * smooth(1800, 4200, h) + 0.1 * low - 2 * low * (1 - low) - 0.4 * rift + (local < 0 ? 0.18 : 0.25) * local + 0.7 * smooth(0.5, 0.2, z) - 0.3 * smooth(0.25, 0.45, z) * smooth(0.95, 0.75, z) + 0.62 * waves + 0.05 * streaks;
 }
 
 // source: OURS, what a place on dry ground has from its wide surroundings alone: ten noises with so many waves to a radian, the wind, and the bands of what the wind drew out
@@ -498,7 +499,7 @@ export function matter(w: World, d: Vector3, s: Sheet, i: number, rise: Vector3,
     const shield = shieldFlows(w.inside.shields, w.radiusM, d, texel, seed + 90), unseen = 0.3 * 0.62 * pow(Math.min(1, 3 * texel / (RAGGED_WIDE * w.radiusM)), RAGGED_H);
 // source: OURS, waves of every width that belong to no form: 4 to 90 to a radian, each so much weaker as it is shorter
     const mottle = 0.5 * wide[4]! + 0.45 * wide[2]! + 0.27 * wide[0]! + 0.19 * wide[6]! + 0.15 * wide[9]! + 0.1 * wide[1]!;
-    sweptOrBuried(q, calm - 0.5 * s.held[i]! - 1.3 * shield.foot, unseen, tan, fresh, wide[RAGGED_AT]!, mottle + 0.07 * wide[DRAWN_AT]! + 0.35 * local + 0.4 * shield.tongues, 0.6 * wide[3]! - 0.5 * wide[7]! + 0.4 * wide[5]! - 0.3 * wide[8]!);
+    sweptOrBuried(q, calm - 0.8 * s.held[i]! - 1.3 * shield.foot, wide[DRAWN_AT]!, unseen, tan, fresh, wide[RAGGED_AT]!, mottle + 0.07 * wide[DRAWN_AT]! + 0.35 * local + 0.4 * shield.tongues, 0.6 * wide[3]! - 0.5 * wide[7]! + 0.4 * wide[5]! - 0.3 * wide[8]!);
   }
   out.loose = sat(1 - bare);
   // source: Golombek & Rapp 1997

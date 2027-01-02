@@ -2,7 +2,8 @@ import { convert, UNIVERSE_CELL_PC } from '../../core/physics/frames/coordinates
 import { cameraPlace } from '../../engine/render/camera/flight/state';
 import type { BareRequest } from '../../engine/render/frame/choice';
 import { pictureMode } from '../../engine/render/picture/mode';
-import { cosmologyIn, type Common } from '../../universe/common';
+import type { Common } from '../../universe/common';
+import { cosmologyIn } from '../../universe/cosmology';
 import { cosmicGyrAt } from '../../universe/time/now';
 import type { Plug } from './contract';
 

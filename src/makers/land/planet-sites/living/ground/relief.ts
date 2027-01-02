@@ -207,7 +207,7 @@ export function livingPlaces(w: Living | Forming, face: number, level: number, x
       }
       if (water > 0) { if (bed <= 0.5 && h < 0.5) water = 0; else h = mix(h, bed, Math.min(1, 2 * water)); }
     }
-    const shut = basins ? basinAt(basins.at, GLOBE_SIDE, d) : 0, stands = shut ? basins!.level[shut]! : -1;
+    const shut = basins ? basinAt(basins, GLOBE_SIDE, d) : 0, stands = shut ? basins!.level[shut]! : -1;
     if (water === 0) h = shoreHeightM(stands > 0 ? h : dried(d, h));
     const bedM = h;
     if (stands > 0 && h < stands) { water = 0.5 + 0.5 * Math.sqrt(sat((stands - h) / DEEP_M)); h = stands; }

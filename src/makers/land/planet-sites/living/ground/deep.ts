@@ -35,7 +35,7 @@ export function deepTile(w: Living, face: number, level: number, i: number, j: n
   if (!(mostM < DEEPEST_LAND_M) || !(mostM + roughnessM(w.planet.gravity, mostM) < BANK_M)) return false;
   for (let y = top; y <= top + CELLS; y++) for (let x = left; x <= left + CELLS; x++) {
     const d = at(x, y), cell = cellOf(d);
-    if (start[cell] !== start[cell + 1] || basinAt(basins.at, GLOBE_SIDE, d)) return false;
+    if (start[cell] !== start[cell + 1] || basinAt(basins, GLOBE_SIDE, d)) return false;
   }
   return true;
 }

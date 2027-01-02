@@ -1,3 +1,4 @@
+import { scatterCode } from '../../../../src/engine/render/memory/scatter.gpu';
 import { plainSea } from '../../../../src/engine/render/waters/plain';
 import { reachableShader } from '../../../../src/engine/render/matter/surface/reachable';
 import { groundPrograms } from './ground/programs';
@@ -26,7 +27,7 @@ export function pipelineTexts(catalogue: Record<string, string>): Record<string,
     'light-air': composeCode([galaxyPart, airPart]), 'light-water': composeCode([galaxyPart, waterPart]),
     'light-air-water': composeCode([galaxyPart, airPart, waterPart]),
     'light-water-air': composeCode([galaxyPart, waterPart, airPart]),
-    'sea-find': findCode(), 'sea-even': evenCode(),
+    'rows-laid': scatterCode, 'sea-find': findCode(), 'sea-even': evenCode(),
     'clear-hits': clearHitsCode(), 'clear-compose': clearComposeCode(),
   };
   for (const target of ['soil', 'triangles'] as const) {

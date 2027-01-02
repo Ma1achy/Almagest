@@ -22,6 +22,7 @@ function visit() {
     return { id, body: { sphere: { id, radiusM: R, land: { seed: 1, gravity: 9.8, oldestGyr: 4 } }, own, system: own, view, distanceM: 1000 * Math.hypot(...view.eye), address: id } as unknown as GroundBody };
   };
   let nowS = 0;
+  let chip = new Uint32Array(0);
   const look = (seen?: ReturnType<typeof at>) => {
     scene.clear();
     bodies.begin([], passing.frame(nowS += 1 / FPS), undefined, undefined, scene.reliefPlaces);
@@ -36,7 +37,11 @@ function visit() {
     bodies.end();
     page.apply({ spaces: [], edits: scene.take([]) });
     let sent = 0;
-    page.relief.flush(false, (from, to) => { sent += (to - from) / RELIEF_WORDS; });
+    page.relief.flush(false, (from, to) => {
+      sent += (to - from) / RELIEF_WORDS;
+      if (to > chip.length) { const more = new Uint32Array(2 * to); more.set(chip); chip = more; }
+      chip.set(page.relief.words.subarray(from, to), from);
+    });
     return { shown: shown.sort(), sent, rows: scene.reliefPlaces.end, resting: scene.reliefPlaces.resting };
   };
   const settle = (seen: ReturnType<typeof at>) => {
@@ -44,7 +49,14 @@ function visit() {
     for (let n = 0, quiet = 0; n < 600 && quiet < 4; n++) { quiet = last.sent || bodies.late || bodies.passing || bodies.roomWaits.pages ? 0 : quiet + 1; last = look(seen); }
     return last;
   };
-  return { at, look, settle };
+  // source: OURS, words of the ground that is seen now which the chip does not hold as they are
+  const differ = () => {
+    const { words, count, stride } = scene.relief;
+    let sum = 0;
+    for (let n = 0; n < count * stride; n++) if (words[n] !== chip[n]) sum++;
+    return sum;
+  };
+  return { at, look, settle, differ };
 }
 
 it('has ground whole again that was out of the picture for a moment, and sends none of its relief anew', () => {
@@ -57,11 +69,15 @@ it('has ground whole again that was out of the picture for a moment, and sends n
 });
 
 it('lets the relief of ground go that has been away for two seconds', () => {
-  const { at, look, settle } = visit(), here = at('A1', [1, .2, .1]), whole = settle(here);
+  const { at, look, settle, differ } = visit(), here = at('A1', [1, .2, .1]), whole = settle(here);
   for (let n = 0; n < 1.5 * FPS; n++) expect(look().resting).toBeGreaterThanOrEqual(whole.shown.length);
   for (let n = 0; n < FPS; n++) look();
   expect(look().resting).toBe(0);
-  expect(look(here).sent).toBeGreaterThan(0);
+  const back = look(here);
+  expect(back.shown).toEqual(whole.shown);
+  expect(back.rows).toBeGreaterThan(50);
+  expect(differ(), 'words on the chip that are not those of the ground').toBe(0);
+  expect(back.sent, 'no other ground took these rows, and the same page came into each, so the chip holds every word of it').toBe(0);
 });
 
 it('holds no more on the chip when two grounds change places again and again', () => {

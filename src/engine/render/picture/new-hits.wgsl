@@ -47,7 +47,7 @@ fn hit_before(idx: u32, px: i32, py: i32, layer: u32, depthM: f32) -> Before {
   if (depthM < 1e37) {
     var air = unmet;
     if (ended && (layer & LAYER_CROSSING) == 0u) { air = pic_even_air(old, depthM); }
-    if (solid && !ended && (layer & LAYER_CROSSING) != 0u) {
+    if (solid && (layer & ~old.flags & LAYER_CROSSING) != 0u) {
       let sea = res_plain_sea(idx, px, py, Over(air.radiance, air.transmission));
       return Before(sea.light, sea.through, vec3f(1.0), depthM);
     }

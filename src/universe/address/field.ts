@@ -3,7 +3,7 @@ import { atOnce } from '../../core/workers/steps';
 // source: early-universe/web.py
 import { TILE, type Vec3 } from '../interface';
 import { defaultCosmology } from '../../core/physics/cosmology';
-import type { Cosmology } from '../common';
+import type { Cosmology } from '../cosmology';
 import { cos, log2, two, whole } from '../../core/math/det';
 import { sphericalBessel } from './bessel';
 import { addField, clear, fastLength, floats, kernels, noise, room, wavesOf, waveRoom, mark, back } from '../kernels';

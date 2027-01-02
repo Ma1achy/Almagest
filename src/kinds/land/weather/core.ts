@@ -20,7 +20,7 @@ export interface Core {
   like(radius: number, omega: number, g: number, p0: number, warmer: number): void;
   begin(world: number, nx: number, days: number, seed: number): number; spin(steps: number): number; wake(world: number, nx: number, days: number): number; run(steps: number): number;
   sky(world: number, cells: number, w: number, hours: number, steady?: number): number; fine(): number; fill(): number; flow(x: number, y: number, z: number): number;
-  lay(x: number, y: number, z: number, half: number, size: number): number; bare(): number; storms(): number; stormy(x: number, y: number, z: number, half: number, size: number, x0: number, y0: number, across: number): number; light_table(kind: number): number; light_check(kind: number, cells: number, height: number, bearing: number, rays: number): number; whole_sky(world: number, seconds: number): number; whole_layers(world: number, seconds: number): number; whole_roof(world: number, seconds: number, x: number, y: number): number; whole_plans(world: number, seconds: number): number; whole_page(world: number, seconds: number, layer: number, ring: number, row: number, end: number): number; packed(i: number, j0: number, j1: number): number; spans(i: number): number; lumps(): void;
+  lay(x: number, y: number, z: number, half: number, size: number, cutKm: number): number; bare(): number; storms(): number; stormy(x: number, y: number, z: number, half: number, size: number, x0: number, y0: number, across: number): number; light_table(kind: number): number; light_check(kind: number, cells: number, height: number, bearing: number, rays: number): number; whole_sky(world: number, seconds: number): number; whole_layers(world: number, seconds: number): number; whole_roof(world: number, seconds: number, x: number, y: number): number; whole_plans(world: number, seconds: number): number; whole_page(world: number, seconds: number, layer: number, ring: number, row: number, end: number): number; packed(i: number, j0: number, j1: number): number; spans(i: number): number; lumps(): void;
   relief_set(cx: number, cy: number, cz: number, half: number, nx: number, datum: number, carveK: number): number;
   relief_cast(sx: number, sy: number, sz: number): number;
   relief_wave(wx: number, wy: number, damp: number): number;
@@ -29,7 +29,8 @@ export interface Core {
   fog_solve(q: number, clock: number, sx: number, sy: number, sz: number): number;
   fog_data(part: number): number;
   storm_seeds(cx: number, cy: number, cz: number, reachKm: number): number;
-  begin_page(cx: number, cy: number, cz: number, halfKm: number, size: number): number;
+  begin_page(cx: number, cy: number, cz: number, halfKm: number, size: number, cutKm: number): number;
+  take_page(cx: number, cy: number, cz: number, halfKm: number, size: number): number;
   page_cells(cx: number, cy: number, cz: number, halfKm: number, size: number, dx: number, dy: number, dz: number, first: number, end: number): number;
   trace_cells(): number;
   use_cells(count: number): number;
@@ -47,11 +48,16 @@ export interface Core {
   page_load(cx: number, cy: number, cz: number, half: number, size: number): number;
   sky_sample(): number;
 }
-const core = wasmCore<Core>('weather', () => new URL('./weather.wasm', import.meta.url), 'ab8be4767dd4');
+const core = wasmCore<Core>('weather', () => new URL('./weather.wasm', import.meta.url), 'f0de575846fb');
 export { core as weatherCore };
 export const WEATHER_MAKER = core.version;
 export interface Storm { c: Vector3; reachKm: number }
-export interface Stormy { runs: [number, number][]; columns: Float32Array<ArrayBuffer> }
+export function readStorms(values: Float32Array): Storm[] {
+  return Array.from({ length: values.length / 4 }, (_, i) => ({
+    c: [values[4 * i]!, values[4 * i + 1]!, values[4 * i + 2]!], reachKm: values[4 * i + 3]!,
+  }));
+}
+export interface Stormy { cyclones: Float32Array<ArrayBuffer> }
 export type Like = readonly [radiusM: number, omega: number, gravity: number, pressure: number, warmer: number];
 export class Weather {
   private readonly c: Core;
@@ -71,11 +77,11 @@ export class Weather {
     if (fine) { this.put(fine); madeRecord(this.c.fill(), 'weather fill'); return null; }
     madeRecord(this.c.fine(), 'weather fine'); return this.out();
   }
-  storms(): Storm[] { madeRecord(this.c.storms(), 'weather storms'); const v = this.out(); return Array.from({ length: v.length / 4 }, (_, i) => ({ c: [v[4 * i]!, v[4 * i + 1]!, v[4 * i + 2]!], reachKm: v[4 * i + 3]! })); }
-  stormy(s: { c: Vector3; half: number; size: number }, x: number, y: number, across: number): Stormy { madeRecord(this.c.stormy(...s.c, s.half, s.size, x, y, across), 'weather stormy'); const v = this.out(), n = v[0]!; return { runs: Array.from({ length: n }, (_, i) => [v[1 + 2 * i]!, v[2 + 2 * i]!]), columns: v.slice(1 + 2 * n) }; }
+  storms(): Storm[] { madeRecord(this.c.storms(), 'weather storms'); return readStorms(this.out()); }
+  stormy(s: { c: Vector3; half: number; size: number }, x: number, y: number, across: number): Stormy { madeRecord(this.c.stormy(...s.c, s.half, s.size, x, y, across), 'weather stormy'); return { cyclones: this.out() }; }
   flow(c: Vector3): Vector3 { madeRecord(this.c.flow(...c), 'weather flow'); const v = this.out(); return [v[0]!, v[1]!, v[2]!]; }
   sheets(at: readonly { c: Vector3; half: number; size: number }[]): { words: Uint32Array<ArrayBuffer>; spans: Float32Array<ArrayBuffer> }[] {
-    madeRecord(this.c.bare(), 'weather bare'); for (const s of at) madeRecord(this.c.lay(...s.c, s.half, s.size), 'weather lay');
+    madeRecord(this.c.bare(), 'weather bare'); for (const s of at) madeRecord(this.c.lay(...s.c, s.half, s.size, 0), 'weather lay');
     return at.map((s, i) => { madeRecord(this.c.packed(i, 0, s.size), 'weather packed'); const words = new Uint32Array(this.out().buffer); madeRecord(this.c.spans(i), 'weather spans'); return { words, spans: this.out() }; });
   }
   lumps(): Float32Array<ArrayBuffer> { this.c.lumps(); return this.out(); }

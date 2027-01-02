@@ -60,6 +60,7 @@ export class PixelMeans {
     if (begins && this.known) run(pipes.carry, group(pipes.layouts.carry, reproject, [[2, hits], [5, buffers.shown], [6, buffers.carried], [7, buffers.stoodBefore], [8, buffers.stood]]));
     const mean = group(pipes.layouts.mean, buffers.uniform, [[1, picture], [2, hits], [3, buffers.look ?? hits], [4, buffers.means], [5, buffers.shown], [6, buffers.carried], [7, meter], [8, buffers.stood]]);
     if (begins || takes) run(pipes.take, mean);
+    run(pipes.keep, mean);
     run(pipes.show, mean);
     pass.end();
     this.known = true;

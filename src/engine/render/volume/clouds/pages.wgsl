@@ -59,10 +59,14 @@ fn page_codes(sat: vec4u, xy: vec2u, saved: ptr<function, PageBlock>) -> array<u
 struct PageRows { a: vec4f, b: vec4f, c: vec4f, d: vec4f, e: vec4f, f: vec4f }
 
 fn page_texel(first: vec4u, second: vec4u) -> PageRows {
+  // #part pageHeights
   let kinds = vec4f(unpack2x16float(first.x), unpack2x16float(first.y));
   let h = unpack4x8unorm(first.z);
   let low = h.x * 10.0 + 1.0;
   let top = h.z * 17.4 + 3.0;
+  let middleRoof = low + h.y * 2.55;
+  let iceBase = top - h.w * 6.4;
+  // #end pageHeights
   let e = unpack4x8unorm(first.w) * 4.47;
   let last = second.w;
   let k = select(vec4f(0.0), max(e * e * e * e, vec4f(1e-6)), (vec4u(last >> 16u) & vec4u(1u, 2u, 4u, 8u)) != vec4u(0u));
@@ -70,9 +74,9 @@ fn page_texel(first: vec4u, second: vec4u) -> PageRows {
   let l = unpack4x8unorm(second.y) * 3.2 - 1.6;
   return PageRows(
     vec4f(kinds.xy, k.x, kinds.z),
-    vec4f(kinds.w, k.y, top - h.w * 6.4, top),
+    vec4f(kinds.w, k.y, iceBase, top),
     vec4f(k.w, 0.42 + 0.58 * cl_sm(0.0, 0.1, m.z), m.y, m.w * 75.0),
-    vec4f(low, low + h.y * 2.55, k.z, m.x),
+    vec4f(low, middleRoof, k.z, m.x),
     l,
     vec4f(unpack2x16float(second.z), m.z, unpack2x16float(last & 0xffffu).x));
 }

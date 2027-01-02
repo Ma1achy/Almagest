@@ -8,12 +8,21 @@ pub struct Footprint {
     radius_km: f64,
     size: usize,
     texel_km: f64,
+    cut_km: f64,
 }
 
 impl Footprint {
     pub fn new(c: V, radius_km: f64, half_km: f64, size: usize) -> Self {
         let (east, north) = frame(c);
-        Self { c, east, north, radius_km, size, texel_km: 2.0 * half_km / size as f64 }
+        Self { c, east, north, radius_km, size, texel_km: 2.0 * half_km / size as f64, cut_km: 2.0 * half_km / size as f64 }
+    }
+
+    // source: OURS, a page that a finer one will follow keeps patterns half as wide as its cells: cut at the whole cell it lay smooth, and its light was 12 % under that of the last page
+    pub fn cut_at(mut self, cut_km: f64) -> Self {
+        if cut_km > 0.0 {
+            self.cut_km = cut_km;
+        }
+        self
     }
 
     pub fn row(&self, j: usize) -> impl Iterator<Item = (usize, V)> + '_ {
@@ -66,7 +75,7 @@ impl Footprint {
         for (j, row) in rows.chunks_exact_mut(self.size * K).enumerate() {
             for (i, d) in self.row(first + j) {
                 sky.fine.read(d, &mut f);
-                row[i * K..(i + 1) * K].copy_from_slice(&sky.column(d, self.texel_km, &f));
+                row[i * K..(i + 1) * K].copy_from_slice(&sky.column(d, self.cut_km, &f));
             }
         }
     }

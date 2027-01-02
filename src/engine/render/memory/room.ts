@@ -3,6 +3,8 @@ export const WITH_ROOM = 1.25;
 
 // source: chip store budget, at most four MiB of old contents in the time of one picture at 60 a second
 export const COPY_BYTES = 4 << 20;
+// source: WebGPU minimum maxStorageBufferBindingSize, also the ceiling for a single sky allocation on the page.
+export const SKY_BUFFER_BYTES = 128 << 20;
 const PICTURE_MS = 1000 / 60;
 // source: OURS, however long a picture stands, no more than this is copied or sent in it, in submissions of COPY_BYTES
 export const MOST_A_PICTURE_BYTES = 32 << 20;
@@ -51,5 +53,5 @@ export const partsIn = (stoodMs = 0) => Math.min(MOST_PARTS, Math.max(1, Math.fl
 export class CopyBudget {
   leftBytes: number;
   // source: OURS, a picture that stands long has the time of many for its copies
-  constructor(readonly stoodMs = 0) { this.leftBytes = Math.min(MOST_A_PICTURE_BYTES, COPY_BYTES * Math.max(1, stoodMs / PICTURE_MS)); }
+  constructor(readonly stoodMs = 0, readonly mostBytes = MOST_A_PICTURE_BYTES) { this.leftBytes = Math.min(mostBytes, COPY_BYTES * Math.max(1, stoodMs / PICTURE_MS)); }
 }

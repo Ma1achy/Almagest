@@ -9,7 +9,7 @@ export default {
     worldPast: { from: ['planet', 'magnetism'], open: async take => (await import('./past/face')).worldPastFrom(take) },
   },
   verbs: [{
-    name: 'past', calculates: true, words: '[ADDRESS] [GYR]', inputs: 'address? gyr?:number:Gyr', example: 'past 10/273/448/247/0>11/0/0/0/39>A1 -1',
+    name: 'past', calculates: true, words: '[ADDRESS] [GYR]', inputs: 'address? gyr?:number:Gyr', example: 'past 10/35/-9/-16/0>9/0/1/1/69>A1 -1',
     help: 'Read the dated life of a planet or moon: heat, radius, air, sea and field at a date in billions of years from now, and the events up to it with their causes. Pa, K, m, kg, W/m², mm a year, T.',
     answer: async ask => (await import('./past/verb')).pastAsked(ask),
   }, {

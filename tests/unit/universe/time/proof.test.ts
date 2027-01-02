@@ -5,7 +5,8 @@ import { addressRow, keyOf, openCatalogue, placeOf } from '../../../../src/unive
 import { NONE } from '../../../../src/universe/common';
 import type { Vec3 } from '../../../../src/universe/interface';
 import { momentFromDeltaGyr } from '../../../../src/universe/time/now';
-import { clockOf, eyeOf, type Sight } from '../../../../src/universe/time/sight';
+import { eyeOf, type Sight } from '../../../../src/universe/time/sight';
+import { clockOf } from '../../../../src/universe/time/sight-clock';
 import { wallOf } from '../../../../src/universe/time/wall';
 
 const home = placeOf([0, 0, 0]);

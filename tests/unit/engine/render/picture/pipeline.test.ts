@@ -1,5 +1,13 @@
 import { LOOK_COMPUTE_PIPELINES } from '../../../../../src/engine/render/camera/developed/chain.gpu';
 import { Collector } from '../../../../../src/engine/render/picture/collect';
+import * as galaxies from '../../../../../src/engine/render/picture/galaxy';
+import type { CustomVolumeGiver } from '../../../../../src/engine/render/picture/contract';
+import { GALAXY_HOOK } from '../../../../../src/engine/render/volume/galaxies/part';
+import { KEPT_SKY_HOOK } from '../../../../../src/engine/render/volume/kept-sky/part';
+import { NO_FINER, type FinerRooms } from '../../../../../src/engine/render/volume/kept-sky/volume';
+import type { SkyWay } from '../../../../../src/engine/render/volume/kept-sky/passage';
+import { childFrame, positionAt, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
+import type { Vector3 } from '../../../../../src/core/math/vec';
 import { Hosts, type FlatFrame } from '../../../../../src/engine/render/frame/hosts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { failed, succeeded } from '../../../../../src/core/result';
@@ -178,4 +186,28 @@ it('keeps the same integrated channels for a picture until its bands change', ()
   expect(changed).not.toBe(first);
   expect(changed.bands.z).toBe(0.2);
   expect(read()).toBe(changed);
+});
+
+it('lays no galaxy while the sky of a system is dark, and keeps the one that stood for an eye that flew in', () => {
+  const galaxy = childFrame(universeFrame(), { id: 'g', kind: 'galaxy', unitPc: 1e3 }), system = childFrame(galaxy, { id: 's', kind: 'system', unitPc: 1e-5, offset: [8, 0, 0] });
+  const camera = { ...defaultCamera(4, 4), place: { at: positionAt(system, [1, 0, 0]), flyPos: [1, 0, 0] as Vector3 } };
+  const giver: CustomVolumeGiver = { kind: 'custom-volume', address: 'g', frame: 0, least: [-1, -1, -1], edge: 2, unitM: 1, hookId: GALAXY_HOOK, params: [0, 0, 0, 0] };
+  const laid = (way: SkyWay, skyFiner: FinerRooms = NO_FINER) => {
+    const collector = new Collector(), hosts = new Hosts<FlatFrame>(), scene = new FlatScene(), frame = { frames: { scene: galaxy, known: [galaxy, system] }, camera, scene, force: false };
+    scene.space(galaxy);
+    vi.spyOn(galaxies, 'galaxyScene').mockImplementation(out => { out.add(giver); return succeeded({ watts: [0, 0, 0], diffuseW: [0, 0, 0] } as unknown as galaxies.Inventory); });
+    Object.assign(scene.spaces[0]!, { light: { address: 'g', watts: [1, 1, 1], parts: [], regions: { key: 'none' } } });
+    Object.assign(collector, { skyWay: way, skySlots: 24, skyFiner, ensurePoints: () => undefined });
+    const key = collector.matterSignature(frame, hosts), { customVolumes } = valueOf(collector.collectMatter(frame, hosts));
+    return { key, hooks: customVolumes.map(({ hookId }) => hookId), blocks: customVolumes.at(-1)!.blocks!.length };
+  };
+  const [dark, live, sky] = [laid('dark'), laid('live'), laid('sky')];
+  expect(dark.hooks).toEqual([KEPT_SKY_HOOK]);
+  expect(live.hooks).toEqual([GALAXY_HOOK, KEPT_SKY_HOOK]);
+  expect(sky.hooks).toEqual(live.hooks);
+  expect(dark.key).not.toBe(live.key);
+  expect(sky.key).toBe(live.key);
+  const finer = laid('sky', [160, 0]);
+  expect(finer.blocks).toBe(sky.blocks + 1);
+  expect(finer.key).toBe(sky.key + '|F:160+0');
 });

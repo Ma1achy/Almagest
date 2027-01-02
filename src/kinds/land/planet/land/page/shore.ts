@@ -4,7 +4,7 @@ import type { Vector3 } from '../../../../../core/math/vec';
 import { sheet, groundHeight, type Land, type World } from '../../../../../makers/land/planet-sites/land/ground/relief';
 import { figureRiseM } from '../../../../../makers/land/planet-sites/land/ground/datum-radius';
 import { smooth } from '../../../../../makers/land/terrain/noise';
-import { shoreFrame, shoreLevel, shoreNodes, SHORE_HALF_M, SHORE_NODES } from '../../../../../makers/land/waters/shore/frame';
+import { shoreFrame, shoreLevel, shoreLine, shoreNodes, SHORE_HALF_M, SHORE_NODES } from '../../../../../makers/land/waters/shore/frame';
 import type { ShoreSea } from '../../../../../makers/land/waters/shore/sea';
 import { solveShore, type ShoreMap } from '../../../../../makers/land/waters/shore/solve';
 import type { TileAt } from '../../../../../universe/address/place-key';
@@ -40,6 +40,6 @@ export function shoreOf({ land, radiusM, tile, levelM, sea }: ShoreJob): ShoreMa
     const x = i % SHORE_NODES, y = Math.floor(i / SHORE_NODES);
     return smooth(0.45, 0.75, hypot(at(x + 1, y) - at(x - 1, y), at(x, y + 1) - at(x, y - 1)) / (2 * stepM));
   });
-  const map = solveShore(frame, radiusM, sea, bedM, hard, levelM, land.gravity);
+  const line = shoreLine(frame, radiusM), map = solveShore(frame, radiusM, sea, bedM, hard, line, Float32Array.from(line.ways, way => broad(way) - riseM(way) - levelM), levelM, land.gravity);
   return land.datum ? { ...map, figureRiseM: riseM(frame.middle) } : map;
 }

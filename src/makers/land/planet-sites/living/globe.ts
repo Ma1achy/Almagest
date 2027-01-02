@@ -202,7 +202,7 @@ function* groundOf(p: Planet, radiusM: number, { shore, crust, shut, lift }: Cha
   yield;
   if (!crust) return { net, h: yield* continents(p, shore), basins: undefined };
   const h = yield* plates(p, radiusM, crust);
-  return { net, h, basins: basinsOf(h, shut!, crust.n, lift, net) };
+  return { net, h, basins: basinsOf(h, { shut: shut!, h: crust.h }, crust.n, lift, net) };
 }
 export const routesWater = (p: Planet) => p.rivers !== false && wet(p);
 
@@ -232,7 +232,7 @@ export function* groundClimateSteps(p: Planet, radiusM: number, charter: Charter
 
 function drainageGround({ h, basins }: DrainageGround): Ground {
   return { net: netOf(GLOBE_SIDE), h, basins: basins && {
-    ...basins, at: basins.at.slice(), level: basins.level.slice(), salt: basins.salt.slice(), full: basins.full.slice(),
+    ...basins, at: basins.at.slice(), drains: basins.drains.slice(), level: basins.level.slice(), salt: basins.salt.slice(), full: basins.full.slice(),
   } };
 }
 

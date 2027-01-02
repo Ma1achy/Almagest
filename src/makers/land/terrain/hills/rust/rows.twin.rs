@@ -70,9 +70,8 @@ return (if (sampling == false) { (value / wave) } else { (value * frequency) });
 }
 
 #[inline]
-pub fn fbm(mut table: &[f64], mut p: [Wide;3], mut l0: f64, mut a0: f64, mut H: f64, mut texel: f64, mut seed: f64, mut lmin: f64, mut sampling: bool, mut broad: &mut Sum<Wide>) -> Wide {
+pub fn fbm(mut table: &[f64], mut p: [Wide;3], mut l0: f64, mut a0: f64, mut H: f64, mut texel: f64, mut seed: f64, mut lmin: f64, mut sampling: bool, mut sum: &mut Sum) -> Wide {
 let mut q = pow2(-H);
-if true { (broad.heightM = Wide::zero()); }
 let mut s = Wide::zero();
 {let mut o = 0f64;
 let mut l = l0;
@@ -86,18 +85,17 @@ let mut x = coordinate(p[(0f64) as usize], l, f, sampling);
 let mut y = coordinate(p[(1f64) as usize], l, f, sampling);
 let mut z = coordinate(p[(2f64) as usize], l, f, sampling);
 (s += ((w * a) * gradientNoise3D((x + (0.37f64 * o)), (y + (0.71f64 * o)), (z + (0.13f64 * o)), ((seed + (o * 131f64)) as i64 as u32), table)));
-if (true && (l >= broad.shortestM)) { (broad.heightM = s); }
 } }
 if (w < 1f64) { {
 let mut weight = ((1f64 - (w * w)) * 13.63f64);
-(broad.varianceM2 += (((((1f64 - w) * (1f64 - w)) * a) * a) * 1.005f64));
-(broad.slope += (if (sampling == false) { (weight * (slope * slope)) } else { ((weight * slope) * slope) }));
+(sum.varianceM2 += (((((1f64 - w) * (1f64 - w)) * a) * a) * 1.005f64));
+(sum.slope += (if (sampling == false) { (weight * (slope * slope)) } else { ((weight * slope) * slope) }));
 if ((w == 0f64) && (sampling == true)) { {
 let mut n = f64::max(0f64, f64::floor(log2((l / lmin))));
 let mut r = pow2((2f64 * (1f64 - H)));
-(broad.slope += (((13.63f64 * slope) * slope) * (if (f64::abs((r - 1f64)) < 1e-9f64) { n } else { ((r * (whole(r, n) - 1f64)) / (r - 1f64)) })));
+(sum.slope += (((13.63f64 * slope) * slope) * (if (f64::abs((r - 1f64)) < 1e-9f64) { n } else { ((r * (whole(r, n) - 1f64)) / (r - 1f64)) })));
 let mut h = pow2((-2f64 * H));
-(broad.varianceM2 += ((((a * a) * 1.005f64) * h) * (if (f64::abs((h - 1f64)) < 1e-9f64) { n } else { ((whole(h, n) - 1f64) / (h - 1f64)) })));
+(sum.varianceM2 += ((((a * a) * 1.005f64) * h) * (if (f64::abs((h - 1f64)) < 1e-9f64) { n } else { ((whole(h, n) - 1f64) / (h - 1f64)) })));
 break;
 } }
 } }

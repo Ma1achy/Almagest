@@ -5,7 +5,7 @@ import { able, drawNative } from '../../../helpers/native';
 const ROUNDS = 64;
 
 it.runIf(able)('walks the first round through the middle of a pixel, and those after it evenly through all of it', () => {
-  const step = /fn pic_step_aside\([\s\S]*?\n\}/.exec(composeWgsl)![0];
+  const step = [/^fn pic_plastic\(.*$/m, /^fn pic_step_aside\([\s\S]*?\n\}/m].map(law => law.exec(composeWgsl)![0]).join('\n');
   const code = `${step}
 @group(0) @binding(0) var<storage, read_write> out: array<vec2f>;
 @compute @workgroup_size(8) fn main(@builtin(global_invocation_id) id: vec3u) { out[id.x] = pic_step_aside(id.x, 0.37); }`;

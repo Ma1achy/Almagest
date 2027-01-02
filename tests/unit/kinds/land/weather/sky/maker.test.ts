@@ -11,7 +11,7 @@ import { AIR_STRIPS, airStrip, deckAloft, directionOn, GLOBE_WIDE, joinAir, SKET
 import { skyOf } from '../../../../../../src/kinds/land/weather/sky/face';
 import { joinBands, layRange, ranges } from '../../../../../../src/kinds/land/weather/sky/bands';
 import { footprint, trace, untraced, useTraces, type Traces } from '../../../../../../src/kinds/land/weather/sky/traces';
-import { openGlobe, SkyMaker } from '../../../../../../src/kinds/land/weather/sky/maker';
+import { broadly, openGlobe, SkyMaker } from '../../../../../../src/kinds/land/weather/sky/maker';
 import type { SkyPlan } from '../../../../../../src/kinds/land/weather/sky/plan';
 import { atOnce } from '../../../../../../src/makers/cosmos/galaxy/slices';
 import type { Waters } from '../../../../../../src/makers/land/waters/gives';
@@ -223,7 +223,7 @@ it('traces the union once and joins four out-of-order bands to the one-hand page
   for (const size of [36, 72]) {
     const page = { size, halfKm: 5000, aheadKm: 0 };
     const parts = ranges(size, 4), core = open();
-    const cells = parts.map(part => footprint(core, up, page, part));
+    const cells = parts.map(part => footprint(core, up, broadly(up), page, part));
     const needed = untraced(cells, previous, wide);
     if (previous.length) expect(needed.length).toBeLessThan(untraced(cells, [], wide).length);
     previous.push(atOnce(trace(core, needed)));
@@ -242,3 +242,46 @@ it('traces the union once and joins four out-of-order bands to the one-hand page
     expect(Buffer.from(joined.spans.buffer).equals(Buffer.from(one.spans.buffer))).toBe(true);
   }
 }, 60000);
+
+it('lays two pages and the depth toward the star from other hands as one hand lays them', () => {
+  const world = { globe: joinAir(Array.from({ length: AIR_STRIPS }, (_, i) => valueOf(atOnce(airStrip(weather, waters, i)))), 'steady'), hours: 48, spinRadS: 7.29e-5, gravityMS2: 9.81 };
+  const seen = { up: stormy, ahead: stormy, set: 2, sharp: 3, sun: stormy }, wide = 64;
+  const two: SkyPlan = { fineWide: wide, fineReachKm: Math.PI * 6371, pages: [{ halfKm: 700, size: 48, aheadKm: 0, cutKm: 14 }, { halfKm: 1900, size: 40, aheadKm: 0 }], depths: [{ halfKm: 1900, cells: 24, levels: 6, topKm: 18, aheadKm: 0 }] };
+  const open = () => { const core = loadWasm<Core>(wasmUrl); openGlobe(core, world, wide); return core; };
+  const core = open(), cells = two.pages.flatMap(page => ranges(page.size, 2).map(range => footprint(core, stormy, broadly(stormy), page, range)));
+  const traces = [atOnce(trace(core, untraced(cells, [], wide)))];
+  const pages = two.pages.map(page => ({ size: page.size, bands: ranges(page.size, 2).map(range => {
+    const hand = open();
+    useTraces(hand, traces);
+    return atOnce(layRange(hand, stormy, page, range));
+  }) }));
+  const fresh = () => new SkyMaker({ core: loadWasm<Core>(wasmUrl), billows: new Float32Array(4) }, world);
+  const one = atOnce(fresh().make(seen, two)), many = atOnce(fresh().make(seen, two, { pages, flowKmH: one.flowKmH }));
+  expect(many.sheets.map(({ spans }) => spans)).toEqual(one.sheets.map(({ spans }) => spans));
+  expect(many.sheets.map(({ words }) => words)).toEqual(one.sheets.map(sheet => pageBlocks([sheet]).words));
+  expect(many.vols!.map(({ depths }) => depths)).toEqual(one.vols!.map(({ depths }) => depths));
+}, 60000);
+
+it('opens the dated fields once for both sheets without laying any row or depth by hand', async () => {
+  const { prepareSky } = await import('../../../../../../src/kinds/land/weather/sky/prepare');
+  const { spanCount } = await import('../../../../../../src/kinds/land/weather/march/sky');
+  const layer = layerOf(), globe = valueOf(globeOf(weather, waters));
+  let opened = 0;
+  const core = Object.create(layer.core);
+  Object.defineProperty(core, 'sky', { value: (...args: Parameters<Core['sky']>) => { opened++; return layer.core.sky(...args); } });
+  for (const name of ['lay', 'page_rows', 'packed', 'sunvol_build']) Object.defineProperty(core, name, { value: undefined });
+  const made = valueOf(atOnce(prepareSky({ ...layer, core }, { globe, hours: 48, spinRadS: 0.00007, gravityMS2: 9.81 },
+    { up: stormy, ahead: stormy, set: 0, sharp: 0, sun: stormy }, plan)));
+  expect(opened).toBe(1);
+  expect(made.record.extras).toHaveLength(1);
+  const header = new Uint32Array((made.record.extras![0] as Float32Array).buffer);
+  let first = 0;
+  for (const [i, { size }] of plan.pages.entries()) {
+    const at = (8 + 5 * i + 4) * 4, span = first + size ** 2 * 8;
+    expect([...header.slice(at, at + 4)]).toEqual([first, span, size, 0]);
+    first = span + spanCount(size);
+  }
+  expect(header[7]).toBe(first);
+  expect(made.header).toBe(first + 32 ** 2 * 8 / 2);
+  expect(made.grown.heaps?.reachKm).toBe(0.9 * plan.heaps!.halfKm);
+});

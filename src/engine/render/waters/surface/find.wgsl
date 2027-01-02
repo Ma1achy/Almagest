@@ -7,6 +7,7 @@
 // #import ./corner.wgsl
 // #import ./found.wgsl
 // #import ./search.wgsl
+// #import ./turns.wgsl
 // #import ./shore/noise.wgsl
 // #import ./shore/look.wgsl
 // #import ./shore/net.wgsl
@@ -14,6 +15,7 @@
 // #import ./shore/known.wgsl
 // #import ./shore/surf.wgsl
 // #import ./shore/near.wgsl
+// #import ./stood.wgsl
 fn sea_row(row: u32) -> vec4f { return volume_store[row]; }
 fn shore_row(row: u32) -> vec4f { return volume_store[row]; }
 fn wave_row(row: u32) -> vec4f { return volume_store[find.waves + row]; }
@@ -64,10 +66,17 @@ fn water_with(a: Froth, b: Froth) -> Froth { return Froth(max(a.life, b.life), m
 
 const WATER_FILM_M = 0.002;
 const SURF_STEPS = 16u;
+// source: OURS, ESTIMATE, a step goes on for six tenths of a wave, and where no wave comes no further than this many of the even steps
+const SURF_STRIDE = 4.0;
+const SURF_WAVES = 0.6;
 const SURF_MEETS = 4u;
-const SURF_LOOKS = 96u;
-// source: OURS, a breaker near by is looked for with care and one far off, that is a few pixels high, with a third of the looks
-fn surf_looks(farM: f32) -> u32 { return u32(mix(f32(SURF_LOOKS), 32.0, smoothstep(12.0, 90.0, farM))); }
+// source: OURS, MEASURED against steps of 6 mm: a front changes its shape along its crest, so a ray that runs along it meets another front than the one it was told of; each metre along the crest counts as this many towards it
+const SURF_LEANS = 0.6;
+// source: OURS, ESTIMATE, water without a front rises no steeper than this towards a ray
+const SURF_RISES = 0.5;
+const SURF_LATE = 20.0;
+// source: OURS, MEASURED in march.test.ts: a ray low along the crests needs up to 220 looks, one towards a beach some 20
+const SURF_LOOKS = 256u;
 const SURF_CALM = 0u;
 const SURF_BEGIN = 1u;
 const SURF_SEARCH = 2u;
@@ -78,13 +87,14 @@ struct Surfed { alongM: f32, facing: vec3f, sea: Sea }
 fn water_surf(way: vec2f, rise: f32, acrossM: f32, nearestM: f32, farthestM: f32, ray: vec3f) -> Surfed {
   let highM = 1.6 * shoreHighM + 0.65 * seaPlaces[0].significantM;
   let spanM = highM / max(abs(rise), 1e-6);
-  let fromM = max(max(select(-spanM, nearestM, shoreBaseM > 0.0), nearestM), shoreFromM);
+  let beginM = max(max(select(-spanM, nearestM, shoreBaseM > 0.0), nearestM), shoreFromM);
+  let fromM = select(beginM, stoodM, stoodLooks > 0u);
   let toM = min(min(select(spanM, 0.0, shoreBaseM > 0.0), farthestM), shoreToM);
   // source: OURS, a ray that no crest has met over the squares goes on to the open sea beyond them, or over the mean sea to the sky
   let past = select(select(0.0, toM, shoreToM > 0.0), 1e9, shoreBaseM > 0.0);
   // source: OURS, steps grow with their way from the eye, for a crest near by is passed sooner than one far off
   let eyeM = nearestM - 0.45;
-  let ratio = pow(max((toM - eyeM) / (fromM - eyeM), 1.0), 1.0 / f32(SURF_STEPS));
+  let ratio = pow(max((toM - eyeM) / (beginM - eyeM), 1.0), 1.0 / f32(SURF_STEPS));
   // source: OURS, a pixel is as wide at a breaker as the breaker is far, and not as at the still sea behind it, which a level ray meets only at the horizon
   let flatM = 0.05 - nearestM;
   let wideRad = acrossM / flatM;
@@ -93,6 +103,7 @@ fn water_surf(way: vec2f, rise: f32, acrossM: f32, nearestM: f32, farthestM: f32
   let crest = cross(shoreUp, runs);
   var o = Surfed(past, shoreUp, Sea(vec2f(0.0), 0.0, 0.0, 0.0, 0.0, vec2f(0.0)));
   var closing = 1.0;
+  var perM = 1e6;
   var phase = SURF_CALM;
   var openM = fromM;
   var shutM = fromM;
@@ -104,7 +115,7 @@ fn water_surf(way: vec2f, rise: f32, acrossM: f32, nearestM: f32, farthestM: f32
   var endM = fromM;
   var startM = fromM;
   var meets = 0u;
-  var looks = 0u;
+  var looks = stoodLooks;
   var clearM = 0.0;
   var thickPerM = 0.0;
   var deepWas = -1.0;
@@ -114,6 +125,11 @@ fn water_surf(way: vec2f, rise: f32, acrossM: f32, nearestM: f32, farthestM: f32
   var swellToM = fromM;
   var swellFrom = 0.0;
   var swellTo = 0.0;
+  var splitM = 0.0;
+  var strode = false;
+  var readM = 0.0;
+  var readOff = 0.0;
+  var nearing = 0.0;
   var side = 0u;
   var apartM = 0.12;
   var here: Ashore;
@@ -124,8 +140,8 @@ fn water_surf(way: vec2f, rise: f32, acrossM: f32, nearestM: f32, farthestM: f32
     let faces = phase == SURF_FACE;
     var atM = fromM;
     var counts = phase == SURF_BEGIN;
-    if (phase == SURF_SEARCH && !meeting && looks > 0u && openM >= endM - 1e-3) {
-      if (step == SURF_STEPS) {
+    if (phase == SURF_SEARCH && !meeting && looks > stoodLooks && openM >= endM - 1e-3) {
+      if (step == SURF_STEPS || endM >= toM - 1e-3) {
         if (past > 1e8 || (past == 0.0 && shoreToM <= 0.0)) { break; }
         phase = SURF_SOLVE;
         continue;
@@ -133,39 +149,49 @@ fn water_surf(way: vec2f, rise: f32, acrossM: f32, nearestM: f32, farthestM: f32
       step++;
       before = next;
       startM = endM;
-      endM = eyeM + (fromM - eyeM) * pow(ratio, f32(step));
+      let evenM = (startM - eyeM) * (ratio - 1.0);
+      let strideM = SURF_WAVES / max(perM, 1e-6);
+      endM = min(startM + clamp(strideM, evenM, SURF_STRIDE * evenM), toM);
       counts = true;
     }
-    if (counts) { next = shores_beat(endM); }
+    if (counts) {
+      next = shores_beat(endM);
+      // source: OURS, how many waves come to a metre of the ray, by the last step; before the first one a step is even
+      if (step > 0u) { perM = abs(next - before) / max(endM - startM, 1e-3); }
+    }
     if (meeting) { atM = mix(openM, shutM, clamp(openOff / (openOff - shutOff), 0.08, 0.92)); } else if (phase == SURF_SEARCH) {
       let crestM = shores_crest(startM, endM, before, next);
       // source: OURS, before a front the ray goes on no further than the front is away, for its lip and the hollow behind that are narrower than any step
-      atM = select(min(select(endM, crestM, crestM > openM + 1e-3 && crestM < endM), openM + clearM), fromM, looks == 0u);
+      atM = select(min(select(endM, crestM, crestM > openM + 1e-3 && crestM < endM), openM + clearM), fromM, looks == stoodLooks);
     }
     let solves = phase == SURF_SOLVE;
     if (faces || solves) { atM = o.alongM; }
     shoreFootM = wideRad * (flatM + atM);
     // source: OURS, while a ray looks for the surf only the swells count that are long against the metre, or the fortieth of the way from the eye, between two places where they are asked, so that they run on straight between those; where it has met water all waves are read, and the place is solved with them
     let knots = phase == SURF_BEGIN || (phase == SURF_SEARCH && atM > swellToM);
-    if (knots || solves) {
-      let evenM = max(1.0, 0.025 * (atM - eyeM));
+    let evenM = max(1.0, 0.025 * (atM - eyeM));
+    // source: OURS, a stride can be longer than the swell runs on straight, and the shore calms it by how it lay where the stride began, so where a ray went under within one the swell is asked at each place between
+    let splits = meeting && (strode || swellToM - swellFromM > 1.5 * evenM);
+    if (knots || solves || splits) {
       let fromHere = mix(swellFrom, swellTo, (openM - swellFromM) / (swellToM - swellFromM));
-      let askM = select(select(max(atM, openM + evenM), fromM, phase == SURF_BEGIN), atM, solves);
+      let askM = select(select(max(atM, openM + evenM), fromM, phase == SURF_BEGIN), atM, solves || splits);
       let strip = WaterFoot(normalize(way + vec2f(1e-9)) * shoreFootM / clamp(abs(rise), 0.025, 1.0), shoreFootM);
       let longFoot = water_round_foot(max(shoreFootM, 3.0 * evenM));
       sea_ashore(0u, calms.x, calms.y, 0.3 * shoreLongestM);
       let sea = sea_read(0u, seaSlid + way * askM, WaterFoot(select(longFoot.along, strip.along, solves), select(longFoot.acrossM, strip.acrossM, solves)), select(WAVE_HEIGHTS, WAVE_SLOPES | WAVE_HEIGHTS | WAVE_FINE, solves));
-      swellFrom = select(fromHere, sea.heightM, solves);
-      swellFromM = select(openM - f32(phase == SURF_BEGIN), atM - 1.0, solves);
-      swellToM = askM;
-      swellTo = sea.heightM;
+      if (splits) { splitM = sea.heightM; } else {
+        swellFrom = select(fromHere, sea.heightM, solves);
+        swellFromM = select(openM - f32(phase == SURF_BEGIN), atM - 1.0, solves);
+        swellToM = askM;
+        swellTo = sea.heightM;
+      }
       if (solves) { o.sea = sea; }
     }
     if (phase == SURF_BEGIN) {
       phase = SURF_SEARCH;
       continue;
     }
-    shoreRayM = select(shoreBaseM + shore_climb(rise, atM) - mix(swellFrom, swellTo, (atM - swellFromM) / (swellToM - swellFromM)), 1e9, phase == SURF_CALM);
+    shoreRayM = select(shoreBaseM + shore_climb(rise, atM) - select(mix(swellFrom, swellTo, (atM - swellFromM) / (swellToM - swellFromM)), splitM, splits), 1e9, phase == SURF_CALM);
     shoreSeeks = phase == SURF_SEARCH;
     if (faces && side == 0u) { apartM = max(1.5 * shoreFootM, 0.04); }
     shoreAside = apartM * (crest * f32(side == 1u) + runs * f32(side == 2u));
@@ -190,22 +216,36 @@ fn water_surf(way: vec2f, rise: f32, acrossM: f32, nearestM: f32, farthestM: f32
       if (side == 3u) { break; }
       continue;
     }
-    let off = select(shoreRayM - surf.heightM, surf.awayM, surf.front > 0.0 && surf.awayM < 1e8);
+    // source: OURS, the water of a wave's back can be nearer than its front, and the last move goes to the nearer of the two
+    let off = select(1.0, -1.0, surf.under) * min(abs(shoreRayM - surf.heightM), select(1e9, abs(surf.awayM), surf.front > 0.0 && surf.awayM < 1e8));
     if (solves) {
-      // source: OURS, the short waves move the place by their own height over how fast the ray closes in on the water there
-      o.alongM += clamp(off / closing, -0.3, 0.3);
+      // source: OURS, the short waves move the place by their own height over how fast the ray closes in on the water there; where only the mist of a breaker hides it, no water has been met that could be closer
+      if (mistClear >= 0.03) { o.alongM += clamp(off / closing, -0.3, 0.3); }
       phase = SURF_FACE;
       continue;
     }
     looks++;
     if (meeting || surf.under) {
+      // source: OURS, how fast the water nears by the two last readings, for an end that closes in can be old
+      if (meeting && abs(atM - readM) > 1e-4) { nearing = (readOff - off) / (atM - readM); }
+      readM = atM;
+      readOff = off;
       if (surf.under) {
         shutM = atM;
         shutOff = min(off, -1e-4);
+        if (splits) {
+          swellTo = splitM;
+          swellToM = atM;
+        }
       } else {
         openM = atM;
         openOff = max(off, 1e-4);
+        if (splits) {
+          swellFrom = splitM;
+          swellFromM = atM;
+        }
       }
+      if (!meeting) { strode = shutM - openM > 1.0; }
       meets = select(SURF_MEETS, meets - 1u, meeting);
     }
     if (!meeting && surf.mistPerM + thickPerM > 0.0) {
@@ -219,23 +259,34 @@ fn water_surf(way: vec2f, rise: f32, acrossM: f32, nearestM: f32, farthestM: f32
     }
     let hides = mistClear < 0.03;
     let met = meeting && meets == 0u;
-    if (met || hides || looks >= surf_looks(flatM + atM)) {
+    if (met || hides || looks >= SURF_LOOKS) {
       // source: OURS, a sinking ray that has spent its looks before a front has as good as met it; one that climbs skims over its top
       let spent = select(atM, past, rise > 0.0 && clearM > 0.25 * shoreHighM);
       o.alongM = select(select(spent, atM, hides), mix(openM, shutM, openOff / (openOff - shutOff)), met);
       if (o.alongM > 1e8 || (o.alongM == 0.0 && shoreToM <= 0.0)) { break; }
-      closing = select(max(abs(rise), 0.3), max((openOff - shutOff) / max(shutM - openM, 1e-4), 0.3), met);
+      closing = select(max(abs(rise), 0.3), max(nearing, 0.3), met);
       phase = SURF_SOLVE;
       continue;
     }
     if (meeting || surf.under) { continue; }
+    if (looks - stoodLooks >= stretchLooks) {
+      stoodM = atM;
+      stoodLooks = looks;
+      stoodWaits = true;
+      break;
+    }
     thickPerM = surf.mistPerM;
     deepWas = select(-1.0, surf.deepShare, surf.mistPerM > 0.0);
     openM = atM;
     openOff = max(off, 1e-4);
-    let leastM = 0.015 * shoreHighM + 0.002 * (atM - eyeM);
+    // source: OURS, a ray that has used up half its looks goes on in longer steps, for a coarse answer is nearer to the truth than a hole
+    let late = SURF_LATE * smoothstep(0.5, 1.0, f32(looks) / f32(SURF_LOOKS));
+    let leastM = (0.015 * shoreHighM + 0.002 * (atM - eyeM)) * (1.0 + late);
     // source: OURS, MEASURED on a landed wave: a least step longer than this leaps through clots and rims in one row of pixels and not in the next, which combs them into level lines
-    clearM = max(mix(0.3, 1.0, smoothstep(12.0, 90.0, flatM + atM)) * leastM, 0.85 * select(surf.frontM + 0.3 * shoreHighM, min(surf.stepM, SHORE_FACE * shoreHighM), surf.frontM <= 0.0));
+    clearM = max(mix(0.3, 1.0, smoothstep(12.0, 90.0, flatM + atM)) * leastM, 0.85 * select(surf.frontM + 0.3 * shoreHighM, min(surf.stepM / (1.0 + SURF_LEANS * abs(dot(ray, crest))), SHORE_FACE * shoreHighM), surf.frontM <= 0.0));
+    // source: OURS, how far a front is says nothing of the water behind it and at its foot, which a low ray meets first; it may pass over what stands some pixels above it, on a back as round as two heights of the sea
+    let overM = shoreRayM - surf.heightM;
+    if (overM > 0.0) { clearM = min(clearM, max(overM / (SURF_RISES + abs(rise)), 12.0 * sqrt(shoreFootM * shoreHighM))); }
   }
   shoreAside = vec3f(0.0);
   shoreRayM = 1e9;
@@ -250,6 +301,14 @@ fn water_surf(way: vec2f, rise: f32, acrossM: f32, nearestM: f32, farthestM: f32
   return o;
 }
 
+// source: OURS, a face turns from level to where it stands by even steps of its angle, for one that rose by its slope would stand nearly upright in the first of them
+fn water_tilted(up: vec3f, normal: vec3f, share: f32) -> vec3f {
+  let across = normal - dot(normal, up) * up;
+  let wide = length(across);
+  let turn = share * atan2(wide, dot(normal, up));
+  return cos(turn) * up + sin(turn) * across / max(wide, 1e-9);
+}
+
 // source: OURS, a ray that goes through the mist of a breaker and meets no water after it
 fn water_only_mist(up: vec3f, surfaceM: f32) -> array<vec4f, 2> {
   if (mistClear > 0.98) { return array<vec4f, 2>(vec4f(0.0), vec4f(0.0)); }
@@ -258,7 +317,7 @@ fn water_only_mist(up: vec3f, surfaceM: f32) -> array<vec4f, 2> {
   return array<vec4f, 2>(water_found_first(found, up), water_found_second(found));
 }
 
-fn water_find(pixel: vec2u) -> array<vec4f, 2> {
+fn water_find(pixel: vec2u, stood: array<vec4f, 2>) -> array<vec4f, 2> {
   let none = array<vec4f, 2>(vec4f(0.0), vec4f(0.0));
   let mark = water_marked(pixel);
   if (!mark.there) { return none; }
@@ -292,20 +351,36 @@ fn water_find(pixel: vec2u) -> array<vec4f, 2> {
   var surf = up;
   var normal = up;
   if (resolved) {
-    waterPlace(0u, find.tables, first, weights);
-    along = seaPlaces[0].along;
-    across = seaPlaces[0].across;
     let acrossM = surfaceM / view.focalPx;
-    let flatRay = vec2f(dot(frameRay, along), dot(frameRay, across));
+    var flatRay = vec2f(0.0);
     let still = dot(frameRay, up);
-    // source: cloud/ocean-2 render.rs light, no strip is taken longer than forty times its width
-    var foot = WaterFoot(normalize(flatRay + vec2f(1e-9)) * acrossM / clamp(abs(still), 0.025, 1.0), acrossM);
     let flatM = surfaceM;
-    seaSlid = flatRay * slidM;
     shoreFootM = acrossM;
     var breaksM = 0.0;
+    var surfed: Surfed;
+    stretchLooks = find.stretch;
+    if (find.claims > 0u) { water_stands(stood, flatM); }
+    // source: OURS, what a shore takes from the waves and gives back is rounded, so each stretch begins with the waves as they came
+    loop {
+      waterPlace(0u, find.tables, first, weights);
+      seaLeft = vec2f(1.0);
+      along = seaPlaces[0].along;
+      across = seaPlaces[0].across;
+      flatRay = vec2f(dot(frameRay, along), dot(frameRay, across));
+      seaSlid = flatRay * slidM;
+      if (shoreCount == 0u) { break; }
+      surfed = water_surf(flatRay, still, acrossM, 0.05 - flatM, select(1e9, groundM - flatM, groundM > 0.0), frameRay);
+      if (!stoodWaits) { break; }
+      let waits = water_waits(flatM, spectrum.x);
+      if (!water_claims(stretchLooks)) {
+        water_calls();
+        return waits;
+      }
+      water_stands(waits, flatM);
+    }
+    // source: cloud/ocean-2 render.rs light, no strip is taken longer than forty times its width
+    var foot = WaterFoot(normalize(flatRay + vec2f(1e-9)) * acrossM / clamp(abs(still), 0.025, 1.0), acrossM);
     if (shoreCount > 0u) {
-      let surfed = water_surf(flatRay, still, acrossM, 0.05 - flatM, select(1e9, groundM - flatM, groundM > 0.0), frameRay);
       breaksM = surfed.alongM;
       surf = surfed.facing;
       sea = surfed.sea;
@@ -388,8 +463,8 @@ fn water_find(pixel: vec2u) -> array<vec4f, 2> {
   // source: OURS, the waves rise over the even sea that stood until they could be found; the slopes that are not there yet lie in the roughness as their squares do, so that the light the sea sends back is as wide all the way
   if (find.rise < 1.0) {
     surfaceM = mix(mark.surfaceM, surfaceM, find.rise);
-    normal = normalize(mix(up, normal / max(dot(normal, up), 0.02), find.rise));
-    surf = normalize(mix(up, surf, find.rise));
+    normal = water_tilted(up, normal, find.rise);
+    surf = water_tilted(up, surf, find.rise);
     sea.spread = mix(spectrum.x, sea.spread, find.rise * find.rise);
     sea.heightM *= find.rise;
     atM *= find.rise;
@@ -425,7 +500,16 @@ fn water_find(pixel: vec2u) -> array<vec4f, 2> {
 }
 
 @compute @workgroup_size(8, 8) fn findWater(@builtin(global_invocation_id) id: vec3u) {
-  if (id.x >= find.width || id.y >= find.rowCount) { return; }
-  let pixel = vec2u(id.x, find.rowStart + id.y);
-  water_tell(pixel, water_find(pixel));
+  if (id.x >= find.wide || id.y >= find.rowCount) { return; }
+  let pixel = vec2u(find.left + id.x, find.rowStart + id.y);
+  let at = water_row(pixel);
+  let stood = array<vec4f, 2>(volume_store[at], volume_store[at + 1u]);
+  if (find.claims > 0u) {
+    if (!water_waiting(stood[1])) { return; }
+    if (!water_claims(water_stretch(stood[1]))) {
+      water_calls();
+      return;
+    }
+  }
+  water_tell(pixel, water_find(pixel, stood));
 }

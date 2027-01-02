@@ -110,5 +110,5 @@ struct CrossingHit { @location(0) shape: vec4u, @location(1) light: vec4u, @buil
 
 @fragment fn crossingHit(f: Crossing) -> CrossingHit {
   let further = water_to_ball(-f.toEyeM, f.placeM, water_under_ball(vec3f(1.0 - f.uv.x - f.uv.y, f.uv), f.sidesM2));
-  return CrossingHit(bitcast<vec4u>(vec4f(f.uv, 0.0, -f32(f.triangle + 1u))), vec4u(0u), f.pos.z / further);
+  return CrossingHit(bitcast<vec4u>(vec4f(f.uv, length(f.toEyeM) * further, -f32(f.triangle + 1u))), vec4u(0u), f.pos.z / further);
 }

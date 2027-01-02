@@ -24,6 +24,7 @@ struct Torn { rag: vec2f, high: vec2f, patchS: f32, swell: f32 }
 const TORN_M = 0.3;
 struct TornHeld { key: vec3i, held: bool, atM: f32, ends: array<Torn, 2> }
 var<private> tornKept: array<TornHeld, 4>;
+fn shore_forgets() { for (var slot = 0u; slot < 4u; slot++) { tornKept[slot].held = false; } }
 fn shore_torn_at(seed: u32, n: i32, crestM: f32, heightM: f32, t: f32) -> Torn {
   let row = shore_name(n);
   return Torn(
@@ -572,7 +573,8 @@ fn shore_surf(map: ShoreMap, place: ShorePlace, bedM: f32, smoothBedM: f32, full
       let blown = clamp(crest.windOutM / 12.0, 0.0, 1.0);
       let behind = blown * f32(crestV <= 0.0) * shore_smooth(0.0, 0.1, outM / crest.highM) * shore_smooth(0.6, 0.2, -crestV / crest.highM);
       let along = max(shore_smooth(0.14 - 0.12 * blown, 0.29, met.f) * shore_smooth(0.36, 0.31, met.f), behind);
-      o.stepM = min(o.stepM, max(0.8 * (outM - smokeM), 0.2 * smokeM));
+      // source: OURS, off the lip no drops hang at the front, so a ray there need not go by hand's breadths
+      o.stepM = min(o.stepM, max(0.8 * (outM - smokeM), select(0.5 * outM, 0.2 * smokeM, along > 0.0)));
       if (outM < smokeM && along > 0.0) {
         let thrownS = crest.pastS - min(crest.pastS, shore_falls(crest.highM, g)) * shore_lip_part(met.f);
         // source: OURS, wisps wander as they fly, or the even cells of their pattern would show as a comb

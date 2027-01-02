@@ -5,7 +5,6 @@ import type { VolumeStore } from './volume-store';
 import { MEASURE_BLEND_FRAMES } from './work-bounds';
 
 export interface PartMeasure extends VolumeMeasure { readonly hookId: number }
-export interface MeasurePipes { readonly layout: GPUBindGroupLayout; readonly of: readonly GPUComputePipeline[] }
 
 const MATTER_BLOCKS = 2, ANSWER_BYTES = 16, UNIFORM_BYTES = 16;
 interface Going { step: number }
@@ -19,7 +18,16 @@ export class VolumeMeasures {
   private copied?: (answer: Float32Array) => void;
   private closed = false;
 
-  constructor(private readonly device: GPUDevice, private readonly pipes: MeasurePipes, private readonly measures: readonly PartMeasure[], private readonly wake: () => void) {}
+  constructor(private readonly device: GPUDevice, private readonly layout: GPUBindGroupLayout, private readonly measures: readonly PartMeasure[], private readonly wake: () => void) {}
+
+  private pipes?: readonly GPUComputePipeline[];
+  missing: string | undefined = 'the programs that measure it are being made';
+  // source: OURS, a galaxy is drawn with the escape of its light unmeasured until the programs that measure it stand
+  opened(pipes: readonly GPUComputePipeline[] | 'refused'): void {
+    if (pipes === 'refused') this.missing = 'the device refused the programs that measure it';
+    else { this.pipes = pipes; this.missing = undefined; }
+    this.wake();
+  }
 
   get steps(): number { return [...this.going.values()].reduce((sum, { step }) => sum + step, 0); }
 
@@ -28,6 +36,7 @@ export class VolumeMeasures {
   done(colour: string): number { return this.answered.get(colour) ?? 0; }
 
   private next(matter: PackedMatter, volumes: VolumeStore) {
+    if (!this.pipes) return;
     for (const { hookId, keys } of matter.customBlocks) {
       const at = this.measures.findIndex(measure => measure.hookId === hookId), measure = this.measures[at], colour = keys[1];
       const block = colour === undefined ? undefined : volumes.block(colour);
@@ -41,7 +50,7 @@ export class VolumeMeasures {
     for (const { keys } of matter.customBlocks) if (volumes.renewed(keys.slice(0, MATTER_BLOCKS))) this.going.delete(keys[1]!);
     if (this.copied) return;
     const todo = this.next(matter, volumes);
-    if (!todo) return;
+    if (!todo || !this.pipes) return;
     const { at, measure, keys, block } = todo, { pieces, groups } = measure, going = this.going.get(block.key) ?? { step: 0 }, { step } = going;
     this.going.set(block.key, going);
     const sums = step === pieces, left = pieces + MEASURE_BLEND_FRAMES - step;
@@ -49,14 +58,14 @@ export class VolumeMeasures {
     this.uniform ??= this.device.createBuffer({ label: 'Volume measures', size: UNIFORM_BYTES, usage });
     this.device.queue.writeBuffer(this.uniform, 0, Uint32Array.of(volumes.first(keys[0]!), volumes.first(block.key), volumes.first(keys[2]!), step < pieces ? step : left));
     const pass = encoder.beginComputePass({ label: 'Measure volumes' });
-    pass.setBindGroup(0, this.device.createBindGroup({ label: 'Volume measures', layout: this.pipes.layout, entries: [
+    pass.setBindGroup(0, this.device.createBindGroup({ label: 'Volume measures', layout: this.layout, entries: [
       { binding: 0, resource: { buffer: this.uniform } }, { binding: 1, resource: { buffer: store } },
     ] }));
     if (sums) {
-      pass.setPipeline(this.pipes.of[3 * at + 1]!);
+      pass.setPipeline(this.pipes[3 * at + 1]!);
       pass.dispatchWorkgroups(1, 1, 1);
     }
-    pass.setPipeline(this.pipes.of[3 * at + (step < pieces ? 0 : 2)]!);
+    pass.setPipeline(this.pipes[3 * at + (step < pieces ? 0 : 2)]!);
     pass.dispatchWorkgroups(step < pieces ? groups : 1, 1, 1);
     pass.end();
     going.step++;

@@ -68,7 +68,7 @@ export class MistPass {
     const sent = attempt(() => {
       this.bodies = this.buffer(this.bodies, 'Mist bodies', rows.byteLength, GPUBufferUsage.STORAGE);
       device.queue.writeBuffer(this.bodies, 0, rows);
-      const slices = planRowDispatches(width, height, PIXELS_PER_DISPATCH), stride = Math.max(UNIFORM_ALIGN_BYTES, device.limits.minUniformBufferOffsetAlignment);
+      const slices = planRowDispatches(width, height, { pixels: PIXELS_PER_DISPATCH, of: 'the mist' }), stride = Math.max(UNIFORM_ALIGN_BYTES, device.limits.minUniformBufferOffsetAlignment);
       const words = new Uint32Array(slices.length * stride / 4), floats = new Float32Array(words.buffer);
       for (const [i, { rowStart }] of slices.entries()) {
         const at = i * stride / 4;

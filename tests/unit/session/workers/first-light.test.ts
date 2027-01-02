@@ -68,8 +68,9 @@ it('opens a lit galaxy before its star population is made', async () => {
   expect(finished).not.toContain('galaxy/made');
   // source: engine/run/memory/offered.ts, the record of the first galaxy may come with the page and is then made by nobody
   finished.delete('catalogue addresses/record');
-  // source: engine/render/volume/scene/jobs.ts, the spectrum is made once its code is loaded, which may end after the matter
-  await vi.waitFor(() => expect([...finished].sort()).toEqual(['catalogue addresses/age', 'catalogue addresses/ages', 'light-picture/matter', 'light-picture/spectrum']), 20_000);
+  // source: c407833e67, the spectrum of this galaxy comes with the page too, so no hand is asked for it, and the galaxy has its own light by it
+  expect([...finished].sort()).toEqual(['catalogue addresses/age', 'catalogue addresses/ages', 'light-picture/matter']);
+  expect(ownLight(reply, address)?.watts.every(watts => watts > 0)).toBe(true);
 }, 120000);
 
 it('lights the first galaxy of a visit while every hand still holds the web, its spectrum and first stars taken from what comes with the page', async () => {

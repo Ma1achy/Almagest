@@ -16,8 +16,8 @@ fn wave_row(row: u32) -> vec4f { return volume_store[find.waves + row]; }
 
 // source: OURS, the sea of find.wgsl before any of its waves has risen: the mean sea of the corners with its waves in its roughness, for as long as the search for them is being made
 @compute @workgroup_size(8, 8) fn evenWater(@builtin(global_invocation_id) id: vec3u) {
-  if (id.x >= find.width || id.y >= find.rowCount) { return; }
-  let pixel = vec2u(id.x, find.rowStart + id.y);
+  if (id.x >= find.wide || id.y >= find.rowCount) { return; }
+  let pixel = vec2u(find.left + id.x, find.rowStart + id.y);
   let mark = water_marked(pixel);
   let groundM = hits[5u * (pixel.y * find.width + pixel.x)].x;
   let first = mark.spot.first;

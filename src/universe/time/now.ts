@@ -1,5 +1,7 @@
-import { failed, succeeded, unhandled, type Result } from '../../core/result';
-import type { Common, Cosmology } from '../common';
+import { failed, succeeded, type Result } from '../../core/result';
+import type { Common } from '../common';
+import type { Cosmology } from '../cosmology';
+import type { DarkTime, TimeLimitFault } from './limit-words';
 import { FIRST_STARS_GYR, FURTHEST_GYR } from './limit';
 import { ETA_LAW_END, snap } from './epochs';
 import { defaultCosmology } from '../../core/physics/cosmology';
@@ -13,10 +15,6 @@ export const END_OF_LAWS: Now = { eta: ETA_LAW_END, a: 1 / (1 + cosmos.redshiftA
 export const TODAY_COSMIC_GYR = cosmos.ageGyr(0);
 export const COSMIC_MIN_GYR = cosmos.ageGyr(40);
 const known = new Map<number, Now>();
-
-export type TimeLimitFault =
-  | { readonly kind: 'before-beginning'; readonly askedGyr: number }
-  | { readonly kind: 'beyond-law'; readonly law: 'cosmology' | 'galaxy-evolution' | 'stellar-evolution'; readonly askedGyr: number; readonly validFromGyr: number; readonly validToGyr: number };
 
 export function elapsedGyr(time: Moment): number {
   const years = time / YEAR_STEPS;
@@ -68,22 +66,11 @@ export function nowAt(how: Common, time: Moment = 0n, law: Cosmology = cosmos): 
   return age.ok ? succeeded(snappedNow(age.value)) : age;
 }
 
-export type DarkTime = TimeLimitFault | { readonly kind: 'before-first-stars'; readonly askedGyr: number };
-
 export function litNowAt(how: Common, time: Moment, law: Cosmology = cosmos): Result<Now, DarkTime> {
   const ageGyr = cosmicGyrAt(time, how, law);
   if (ageGyr > 0 && ageGyr <= FIRST_STARS_GYR) return failed({ kind: 'before-first-stars', askedGyr: ageGyr });
   const age = checkedCosmicGyr(ageGyr);
   return age.ok ? succeeded(snappedNow(age.value)) : age;
-}
-
-export function timeLimitWords(error: DarkTime): string {
-  switch (error.kind) {
-    case 'before-beginning': return 'That is before the universe began';
-    case 'before-first-stars': return 'The first stars have not formed yet';
-    case 'beyond-law': return `The laws here hold from ${error.validFromGyr.toPrecision(3)} to ${error.validToGyr.toPrecision(3)} billion years`;
-    default: return unhandled(error);
-  }
 }
 
 export function nowIn(how: Common, time: Moment = 0n, law: Cosmology = cosmos): Now {

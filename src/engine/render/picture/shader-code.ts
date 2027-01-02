@@ -16,6 +16,8 @@ import reproject from './reproject.wgsl?raw';
 import earlier from './shown/earlier.wgsl?raw';
 import shown from './shown/shown.wgsl?raw';
 import resolve from './resolve.wgsl?raw';
+import pull from './pull.wgsl?raw';
+import squares from './squares.wgsl?raw';
 import newHits from './new-hits.wgsl?raw';
 import mean from './within-pixel/mean.wgsl?raw';
 import apartRow from './within-pixel/apart.wgsl?raw';
@@ -54,9 +56,9 @@ const solidCode = `const SOLID_POINT_FLAG: u32 = ${SOLID_POINT_FLAG}u;\nconst SO
 export const binCode = () => [apart, webCode('bin_prims'), solidCode, bin].join('\n');
 export const reprojectCode = () => [srgb, radiance, history, earlier, reproject].join('\n');
 const PLAIN_SEA = /\/\/ #place plain_sea\n[\s\S]*?\/\/ #end plain_sea\n/;
-const resolved = (sea: string, binding: number) => [srgb, radiance, history, tight, apartRow, resolve].join('\n')
+const resolved = (sea: string, binding: number) => [srgb, radiance, history, tight, apartRow, pull, resolve].join('\n')
   .replace(PLAIN_SEA, own => sea ? `@group(0) @binding(${binding}) var<storage, read> volume_store: array<vec4f>;\n${sea}\n` : own);
-export const resolveCode = (sea = '') => resolved(sea, 7);
+export const resolveCode = (sea = '') => [resolved(sea, 7), squares].join('\n');
 export const newHitsCode = (sea = '') => [resolved(sea, 8), newHits].join('\n');
 export const carryCode = () => [srgb, radiance, history, earlier, reproject, tight, apartRow, stoodWord, carry].join('\n');
 export const meanCode = () => [srgb, radiance, history, tight, apartRow, surfaceHit, lookHit, stoodWord, mean].join('\n');

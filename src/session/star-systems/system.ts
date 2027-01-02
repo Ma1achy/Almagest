@@ -5,7 +5,8 @@ import { cameraEye, cameraPlace, cameraRotationMatrix, computeAdaptiveNearClipHr
 import { convert, type Frame } from '../../core/physics/frames/coordinates';
 import { commonIn, KINDS, NONE, oldestStar, sameLaws, share, specIn, withLife, type Common } from '../../universe/common';
 import { origins, type Law, type Origin } from '../../universe/web/origins';
-import { elapsedGyr, lawsAt, litNowAt, type DarkTime } from '../../universe/time/now';
+import { elapsedGyr, lawsAt, litNowAt } from '../../universe/time/now';
+import type { DarkTime } from '../../universe/time/limit-words';
 import { succeeded, type Result } from '../../core/result';
 import { galaxySeed, isPlace, placeOf, type StarPlace } from '../../universe/address/index';
 import { seedOf as universeSeed } from '../../core/random/universe';

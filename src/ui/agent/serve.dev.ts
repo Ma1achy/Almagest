@@ -119,6 +119,7 @@ function liveOf(session: BareSession, waits: Waits): Live | undefined {
     failure: () => flat.numbers.error,
     lacks: () => [...flat.host?.hitsLack ?? [], ...flat.scene.volumes.late(performance.now())],
     tables: () => flat.host?.lightTables ?? [],
+    batches: () => flat.host?.lightBatches ?? [],
     holds: () => flat.host?.holds() ?? [],
     passes: () => [flat.host?.passing, flat.answer?.reading.eye.passing].some(passing => !!passing && isUnderWay(passing)),
     watchHolds: starts => flat.host?.watchHolds(starts),

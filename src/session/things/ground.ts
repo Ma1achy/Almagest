@@ -29,7 +29,7 @@ import { EYES, EyeOverGround } from '../../engine/render/camera/flight/over-grou
 import { STILL_TEXEL_PX, TEXEL_PX } from '../../engine/run/level/texels';
 import { texelShare } from '../../kinds/land/planet/land/ground/aslant';
 import { detailShare, fitted, overHorizon, patchOf, texelKm, type GroundView } from '../../kinds/land/planet/land/ground/ask';
-import { UNMADE_KM, boundsKm, choose, chosenPages, lowestKm, onward, unseenUnderWater, type Heights, type Read } from '../../kinds/land/planet/land/ground/choose';
+import { UNMADE_KM, boundsKm, choosing, chosenPages, lowestKm, onward, unseenUnderWater, type Heights, type Read } from '../../kinds/land/planet/land/ground/choose';
 import type { Page } from '../../makers/land/planet-sites/land/pack';
 import { endsOf, unevenOf, type Land } from '../../makers/land/planet-sites/land/ground/relief';
 import { standingWaterM } from '../../makers/land/planet-sites/standing-water';
@@ -63,6 +63,8 @@ const LEAVE_SHARE = 4;
 const CROWDED = .9, MOST_HELD = 1.1;
 // source: scene.ts, the eight words of a corner; a page has two triangles for each square and for each step of its four sides
 const PAGE_BYTES = 4 * (RELIEF_WORDS + SOIL_WORDS + 8 * 6 * (SIDE ** 2 + 4 * SIDE));
+// source: MEASURED in Node, 1,599 pages laid again beside those that came, on the way to rough ground seen from 500 and 12,100 km: 1,260 words of their relief change, along the line they share, and 2,800 go out with what lies between; their corners and their vertices are counted whole
+const BESIDE_BYTES = 4 * (2_800 + SOIL_WORDS + 8 * 6 * (SIDE ** 2 + 4 * SIDE)), BESIDE_SHARE = BESIDE_BYTES / PAGE_BYTES;
 // source: OURS, ground that no eye looks at yet stands eight times as coarse, as much as a flight may blur it (level/forecast.ts)
 const COARSER = 8;
 // source: OURS, the ring round the eye stands until it has gone a fifth of its height
@@ -99,8 +101,8 @@ export interface GroundDelivery { land: Land; radiusM: number; name: PageName; p
 const TOGETHER = 64;
 // source: OURS, a piece of the worker that makes the pictures ends within 8 ms, and the last page begun may take two of them
 const SHARE_MS = 6;
-// source: OURS, what one choice of a few hundred pages takes of an M3 in Node; no picture gives more, however long the one before stood
-const MOST_SHARE_MS = 50;
+// source: MEASURED, low Earth on the built page (2 January 2027, 73efbc1a7a), pictures that stood 5 s gave the choice 50 ms and were held by it; a turn of the display is the most, and between pictures it goes on by itself
+const MOST_SHARE_MS = 16;
 // source: OURS, a picture that takes long for other reasons gives a choice the same part of that time as a quick one does; what the choice itself took is not counted, or its share would feed itself
 export const choiceShareMs = (pictureMs: number, ownMs: number) => Math.min(MOST_SHARE_MS, Math.max(SHARE_MS, SHARE_MS * 60 / 1000 * (pictureMs - ownMs)));
 // source: OURS, a page parted in time takes the place of one wrong by 2 pixels; ground wrong by more is on its way in, and each finer page of it shows at once
@@ -140,6 +142,8 @@ function seen(squares: Float64Array, covered: number) {
   for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) if (isQuarterCovered(covered, x, y, SIDE)) squares[y * SIDE + x] = 0;
   return squares;
 }
+
+interface Reading { readonly pages: Read[]; readonly texelPx: number; readonly readAs: GroundView }
 
 export class FlatGround {
   private readonly table = new PageTable(KEPT);
@@ -426,8 +430,8 @@ export class FlatGround {
       }, slot => this.needsTerms(slot), this.picture, slot => !this.fields[slot]?.stage && !this.terms.changing(slot));
     }
     yield;
-    const { pages: chosen, texelPx, readAs } = room.leftBytes === Infinity || !this.agreed ? this.read(view, most) : this.around(view, most);
-    const pages = [...this.admit(chosen, view, nowS, room, rowsHeld, stoodS), ...this.leaving(chosen, room, most)];
+    const { pages: chosen, texelPx, readAs } = room.leftBytes === Infinity || !this.agreed ? yield* this.reading(view, most) : yield* this.around(view, most);
+    const comes = yield* this.admit(chosen, view, nowS, room, rowsHeld, stoodS), pages = [...comes, ...yield* this.leaving(chosen, room, most)];
     this.wanted = chosen.length;
     this.count = this.beneath = this.lateNow = this.sheets = this.asks = this.sent = 0;
     this.lateNow = held + this.waitsSeen;
@@ -465,8 +469,9 @@ export class FlatGround {
       const stood = pages.filter(({ slot }) => slot >= 0);
       under.cover(stood, slot => table.above(slot), slot => { const { i, j } = table.nameOf(slot); return (i & 1) + 2 * (j & 1); });
       yield* this.agreed.settle(stood.map(({ slot, name }) => ({ slot, name, covered: under.covered[slot]! })), shownTo, nowS, (slot, sheet) => {
-        if (this.places.has(slot)) room.leftBytes -= PAGE_BYTES;
-        this.rowsSpent[!this.places.has(slot) ? 'new' : renewed.has(slot) ? 'renewed' : this.agreed!.moved.has(slot) ? 'passing' : 'beside']++;
+        const is = !this.places.has(slot) ? 'new' : renewed.has(slot) ? 'renewed' : this.agreed!.moved.has(slot) ? 'passing' : 'beside';
+        if (is !== 'new') room.leftBytes -= is === 'beside' ? BESIDE_BYTES : PAGE_BYTES;
+        this.rowsSpent[is]++;
         this.lay(slot, sheet);
       }, this.atOnce ? 'whole' : this.arriving || this.waitingPx > ARRIVING_PX ? 'quick' : 'soft', Math.max(0, room.leftBytes / PAGE_BYTES - this.disturbed), (slot, reaches) => {
         const read = { slot, name: table.nameOf(slot), when: 0 };
@@ -511,13 +516,14 @@ export class FlatGround {
   }
 
   // source: OURS, a page that leaves changes the lines of those beside it, so no more leave at once than a part of what is left of the frame has room for, the finest first; one with none beside it that stays changes nothing
-  private leaving(chosen: readonly Read[], room: RowRoom, mostPages: number): Read[] {
+  private *leaving(chosen: readonly Read[], room: RowRoom, mostPages: number): Generator<void, Read[]> {
     const { table, places, agreed } = this;
     if (room.leftBytes === Infinity || !agreed) return [];
     const wanted = new Set(chosen.map(({ slot }) => slot)), stays = new Set<number>(), touched = new Set<number>(), out: Read[] = [];
     const old = [...places.keys()].filter(slot => !wanted.has(slot)), crowded = chosen.length + old.length > CROWDED * mostPages;
-    const most = Math.max(0, room.leftBytes / PAGE_BYTES - this.disturbed) / (crowded ? 2 : LEAVE_SHARE);
+    const most = Math.max(0, room.leftBytes / PAGE_BYTES - this.disturbed) / BESIDE_SHARE / (crowded ? 2 : LEAVE_SHARE);
     for (const { slot, name } of old.map(slot => ({ slot, name: table.nameOf(slot) })).sort((a, b) => b.name.level - a.name.level)) {
+      yield;
       if (!stays.has(slot)) {
         if (chosen.length + out.length >= MOST_HELD * mostPages) continue;
         const beside = touched.size <= most ? [...new Set([slot, table.above(slot)].flatMap(at => at < 0 ? [] : agreed.beside(at)))].filter(other => wanted.has(other) && !touched.has(other)) : undefined;
@@ -527,11 +533,11 @@ export class FlatGround {
       const above = table.above(slot);
       if (above >= 0 && !wanted.has(above)) stays.add(above);
     }
-    this.disturbed += touched.size;
+    this.disturbed += BESIDE_SHARE * touched.size;
     return out.reverse();
   }
 
-  private admit(pages: Read[], view: GroundView, nowS: number, room: RowRoom, rowsHeld: HeldRows, stoodS: number): Read[] {
+  private *admit(pages: Read[], view: GroundView, nowS: number, room: RowRoom, rowsHeld: HeldRows, stoodS: number): Generator<void, Read[]> {
     const { waits, before } = this, held = new Set<string>(), why = this.why = noWaits();
     this.waitingPx = this.disturbed = this.waitsSeen = 0;
     this.before = { view, nowS };
@@ -572,17 +578,18 @@ export class FlatGround {
       const reservesRoom = !!places.size && !atOnce && !(whole && !agreed!.moving);
       // source: MEASURED in Node, low Earth with 9.6 MB a picture: a wide page beside more fine ones than that holds waited without end, and 1,427 behind it. The first page of a picture comes whatever it changes, and the next pictures pay for it
       const leads = atOnce && !coming.size;
-      if ((!leads && places.size && room.leftBytes - PAGE_BYTES * (1 + beside.size + more.length) < (reservesRoom ? forPassing : 0)) || room.leftBytes < PAGE_BYTES) {
+      if ((!leads && places.size && room.leftBytes - PAGE_BYTES - BESIDE_BYTES * (beside.size + more.length) < (reservesRoom ? forPassing : 0)) || room.leftBytes < PAGE_BYTES) {
         rowsHeld.count++;
         const reservedShare = reservesRoom ? 1 / passingDivisor : 0;
-        rowsHeld.needBytes = Math.min(rowsHeld.needBytes, atOnce ? PAGE_BYTES : PAGE_BYTES * (1 + neighbours.length) / (1 - reservedShare));
+        rowsHeld.needBytes = Math.min(rowsHeld.needBytes, atOnce ? PAGE_BYTES : (PAGE_BYTES + BESIDE_BYTES * neighbours.length) / (1 - reservedShare));
         return false;
       }
       for (const other of more) beside.add(other);
       return room.take(PAGE_BYTES);
     };
-    const later = soon && new Set(this.read(soon).pages.map(({ name }) => nameKey(name)));
+    const later = soon && new Set((yield* this.reading(soon)).pages.map(({ name }) => nameKey(name)));
     for (const { read, key, needPx } of come.sort((a, b) => b.needPx - a.needPx || a.read.name.level - b.read.name.level)) {
+      yield;
       // source: OURS, a page that is on its way in changes all finer ones on it, so those come once it is whole
       const reason: Why | undefined = needPx === Infinity ? undefined : later && !later.has(key) ? 'eyeMovesOn' : needPx < 1 && this.waitsSeen ? 'outOfView' : places.size && agreed && !agreed.whole(table.above(read.slot)) && !(atOnce && coming.has(table.above(read.slot))) ? 'widerNotWhole' : roomFor(read.slot) ? undefined : 'noRoom';
       if (reason) { why[reason]++; held.add(key); if (needPx >= 1) this.waitsSeen++; this.waitingPx = Math.max(this.waitingPx, needPx); table.want(read.slot, this.picture); }
@@ -591,7 +598,7 @@ export class FlatGround {
         if (needPx === Infinity) room.owe(PAGE_BYTES);
       }
     }
-    this.disturbed = beside.size;
+    this.disturbed = BESIDE_SHARE * beside.size;
     if (atOnce) this.paid = new Set([...coming, ...beside]);
     for (const key of waits.keys()) if (!held.has(key)) waits.delete(key);
     for (const key of held) if (!waits.has(key)) waits.set(key, nowS);
@@ -929,26 +936,27 @@ export class FlatGround {
   }
 
   // source: OURS, ground all about the eye stands one level coarser than in the picture, so that an eye that turns finds it there; when the pages do not fit it is the first to become coarser, and then to go
-  private around(view: GroundView, most: number) {
+  private *around(view: GroundView, most: number): Generator<void, Reading> {
     // source: OURS, an eye that has turned comes to rest and then asks by the finer rule, so the ground round it is measured by that one from the first
     const still = this.rests ? 1 : STILL_TEXEL_PX / TEXEL_PX;
     for (let roundCoarser = ROUND_COARSER; roundCoarser <= ROUND_MOST; roundCoarser *= 2) {
-      const read = this.read({ ...view, roundCoarser: still * roundCoarser }, Infinity, undefined, most);
+      const read = yield* this.reading({ ...view, roundCoarser: still * roundCoarser }, Infinity, undefined, most);
       if (read.pages.length <= most) return read;
     }
-    return this.read(view, most);
+    return yield* this.reading(view, most);
   }
 
   // source: OURS, the finer edge is asked for only once every page of the coarser rule stands under an eye at rest, and only where there is room for it beside them
-  private read(view: GroundView, most = ROOM, leastPx?: number, edgeMost = most) {
+  private read(...asked: Parameters<FlatGround['reading']>): Reading { return atOnce(this.reading(...asked)); }
+  private *reading(view: GroundView, most = ROOM, leastPx?: number, edgeMost = most): Generator<void, Reading> {
     if (most < FACES.length) return { pages: [], texelPx: Infinity, readAs: view };
     // source: OURS, pages of a giant have no texels and grow out of the one above by their size, so a finer choice at rest would set them down half grown
     const { table } = this, finest = this.land.planet?.giant ? 4 : undefined;
-    const ask = (texelPx: number) => choose(table, this.heights, 0, this.radiusM / 1000, [readAs], texelPx, Infinity, finest);
+    const ask = (texelPx: number) => choosing(table, this.heights, 0, this.radiusM / 1000, [readAs], texelPx, Infinity, finest);
     const fineEdge = this.edgeRests && !finest && leastPx === undefined;
-    let readAs = fineEdge ? { ...view, fineEdge } : view, texelPx = leastPx ?? (this.rests && !finest ? STILL_TEXEL_PX : TEXEL_PX), pages = ask(texelPx);
-    if (fineEdge && pages.length > edgeMost) { readAs = view; pages = ask(texelPx); }
-    while (pages.length > most) pages = ask(texelPx = fitted(texelPx, pages.length, most));
+    let readAs = fineEdge ? { ...view, fineEdge } : view, texelPx = leastPx ?? (this.rests && !finest ? STILL_TEXEL_PX : TEXEL_PX), pages = yield* ask(texelPx);
+    if (fineEdge && pages.length > edgeMost) { readAs = view; pages = yield* ask(texelPx); }
+    while (pages.length > most) pages = yield* ask(texelPx = fitted(texelPx, pages.length, most));
     return { pages, texelPx, readAs };
   }
 

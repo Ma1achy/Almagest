@@ -14,11 +14,13 @@ import { agesFace, type StarReference } from '../../universe/ages/addressed';
 import type { StarPlace } from '../../universe/address';
 import type { Answer, AnswerFault, PlaceAsked, UniverseAsked } from '../../universe/address/faces';
 import type { CatalogueStar } from '../../universe/ages/gives';
-import { cosmologyIn, specIn } from '../../universe/common';
+import { specIn } from '../../universe/common';
+import { cosmologyIn } from '../../universe/cosmology';
 import { readGalaxyAge } from '../../universe/catalogue/read';
 import { galaxiesOf } from '../../universe/census/causes';
 import type { Address } from '../../universe/interface';
-import { lawsAt, nowAt, timeLimitWords } from '../../universe/time/now';
+import { lawsAt, nowAt } from '../../universe/time/now';
+import { timeLimitWords } from '../../universe/time/limit-words';
 
 async function searchStar(asked: PlaceAsked & UniverseAsked): Promise<Answer<StarReading>> {
   const service = await attemptAsync(() => import('../../search/distance/service'), cause => ({ kind: 'not-loaded', face: 'ages', why: String(cause) } as const));

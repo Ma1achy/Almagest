@@ -64,8 +64,7 @@ export interface SkyBand {
 }
 
 export interface SkyAssembly {
-  readonly size: number;
-  readonly bands: readonly SkyBand[];
+  readonly pages: readonly { readonly size: number; readonly bands: readonly SkyBand[] }[];
   readonly flowKmH: Vector3;
 }
 
@@ -88,7 +87,7 @@ export interface Clouds {
   // source: OURS, the weather of a whole globe is one for every eye over it, so it is read in strips beside one another and handed to each sky
   skyAir?(strip: number): Generator<void, Answer<SkyAirStrip & SkyClimate>>;
   // source: OURS, what every sky of this hand needs and no other hand can give is made while others read the air
-  skyReady?(): Generator<void, void>;
+  skyReady?(): Generator<void, Answer<void>>;
   sky?(seen: SkySeen, air?: readonly SkyAirStrip[], assembly?: SkyAssembly): Generator<void, Answer<VolumeBoundRecord | undefined>>;
   readonly finestM?: number;
   readonly widestM?: number;

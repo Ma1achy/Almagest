@@ -1,10 +1,13 @@
 import { broken } from '../../../core/result';
 import { retire } from '../gpu/memory/retired.gpu';
 import { roomyBuffer, wholeBytes } from '../memory/grown.gpu';
-import { COPY_BYTES, CopyBudget, StoreRoom, TABLE_STEP_BYTES, tableStepBytes } from '../memory/room';
+import { SKY_BUFFER_BYTES, COPY_BYTES, CopyBudget, StoreRoom, TABLE_STEP_BYTES, tableStepBytes } from '../memory/room';
 import { bufferTransfer, writeInPieces, type Transfer } from '../memory/transfer.gpu';
 import type { PlaceCopy, PointPlaces } from './point-places';
-import type { VolumeStore } from './volume-store';
+import type { CustomVolumeGiver } from './contract';
+import type { SkySlot } from './sky-store.gpu';
+import type { SkyWork } from './sky-work.gpu';
+import { vec4sOf, type VolumeStore } from './volume-store';
 
 // source: MEASURED above a sea world on 31 December 2026, 220 MiB of volumes in use. Steps of one eighth of the binding limit keep that table within 256 MiB on the desktop.
 const VOLUME_STEP_BYTES = 64 << 20;
@@ -14,6 +17,12 @@ const movesOf = (copies: readonly PlaceCopy[]) => copies.map(({ from, to, vec4s 
   ({ from: 16 * from, to: 16 * to, bytes: 16 * vec4s }));
 
 export class MatterBuffers {
+  private bound?: { buffer: GPUBuffer; release: (() => void)[] };
+  private chosen?: MatterBuffers['bound'];
+  private readonly moves: { transfer: Transfer; finish(): void }[] = [];
+  get skyLimitBytes() { return this.chosen?.buffer.size ?? SKY_BUFFER_BYTES; }
+  skyWork?: () => SkyWork | undefined;
+  private afterCopies?: (() => void)[];
   prims?: GPUBuffer;
   volumes?: GPUBuffer;
   skies?: GPUBuffer;
@@ -39,6 +48,53 @@ export class MatterBuffers {
 
   constructor(private readonly device: GPUDevice) {}
 
+  chooseSkies(volumes: VolumeStore, clouds: readonly Pick<CustomVolumeGiver, 'blocks'>[]) {
+    const work = this.skyWork?.();
+    if (!work) return;
+    for (const release of this.chosen?.release ?? []) release();
+    this.chosen = undefined;
+    this.moves.length = 0;
+    const slots = new Map<number, SkySlot>(), needed = new Map<string, { slot: SkySlot; words: number }>();
+    const tables = new Map<string, number>();
+    for (const { blocks } of clouds) for (const block of blocks ?? []) {
+      if (!block.sky) continue;
+      tables.set(block.key, vec4sOf(block));
+      for (const part of block.tables ?? []) {
+        const { key, source } = part;
+        tables.set(key, vec4sOf(part));
+        if (!source) continue;
+        const slot = work.slot(source.id);
+        if (slot) {
+          slots.set(source.id, slot);
+          needed.set(key, { slot, words: source.words });
+        }
+      }
+    }
+    const freeBytes = ({ table, buffer }: SkySlot) => {
+      let bytes = buffer.size - 16 * table.vec4s;
+      for (const [key, { slot, words }] of needed) if (slot.table !== table && !table.block(key)) bytes -= 4 * words;
+      return bytes;
+    };
+    const largest = [...slots.values()].sort((a, b) => freeBytes(b) - freeBytes(a))[0];
+    const words = 4 * [...tables.values()].reduce((sum, rows) => sum + rows, 0);
+    const selected = largest && 4 * words > largest.buffer.size && 4 * words <= SKY_BUFFER_BYTES
+      ? work.moreRoom(words) : largest?.store;
+    volumes.useSky(selected?.table);
+    if (!selected) return;
+    const release = [selected.hold()];
+    for (const [id, slot] of slots) {
+      if (slot.table === selected.table) work.get(id, release);
+      else {
+        let words = 0;
+        for (const range of needed.values()) if (range.slot === slot) words += range.words;
+        if (words !== slot.words) continue;
+        const move = work.move(id, selected, release);
+        if (move) this.moves.push(move);
+      }
+    }
+    this.chosen = { buffer: selected.buffer, release };
+  }
+
   get bytes(): number {
     let bytes = 0;
     for (const buffer of this.held()) bytes += buffer?.size ?? 0;
@@ -46,6 +102,8 @@ export class MatterBuffers {
   }
 
   private held() { return new Set([this.prims, this.volumes, this.skies, this.index, this.nextPrims, this.nextVolumes, this.nextSkies, this.nextIndex, this.aside]); }
+
+  get copiesVolumes(): boolean { return this.nextVolumes !== this.volumes; }
 
   due(nowS: number): boolean {
     return this.primitiveRoom.due(nowS) || this.volumeRoom.due(nowS) || this.skyRoom.due(nowS) || this.indexRoom.due(nowS);
@@ -69,7 +127,7 @@ export class MatterBuffers {
     return {
       prims: this.primitiveRoom.target(this.prims?.size ?? 0, 16 * points.vec4s, limit, nowS, tableStepBytes(16 * points.vec4s)),
       volumes: this.volumeRoom.target(this.volumesAnew ? 0 : this.volumes?.size ?? 0, volumeBytes, limit, nowS, step(volumeBytes)),
-      skies: this.skyRoom.target(this.skiesAnew ? 0 : this.skies?.size ?? 0, skyBytes, limit, nowS, step(skyBytes)),
+      skies: this.skyRoom.target(this.skiesAnew ? 0 : this.skies?.size ?? 0, skyBytes, Math.min(limit, SKY_BUFFER_BYTES), nowS, step(skyBytes)),
       index: this.indexRoom.target(Math.max(this.index?.size ?? 0, this.nextIndex?.size ?? 0), indexBytes, limit, nowS, tableStepBytes(indexBytes)),
     };
   }
@@ -84,7 +142,16 @@ export class MatterBuffers {
     const aside = 16 * points.asideNeeds;
     this.nextPrims = this.following('Picture primitives', this.prims, sizes.prims, points.takeMoved(), aside > COPY_BYTES);
     this.nextVolumes = this.following('Volumes', this.volumes, sizes.volumes, this.volumesAnew ? [] : undefined);
-    this.nextSkies = this.following('Skies', this.skies, sizes.skies, this.skiesAnew ? [] : undefined);
+    this.nextSkies = this.chosen?.buffer ?? this.following('Skies', this.bound ? undefined : this.skies, sizes.skies, this.skiesAnew ? [] : undefined);
+    for (const move of this.moves) this.transfers.push(move.transfer);
+    for (const { first, source } of volumes.sky.copies()) {
+      const work = this.skyWork?.(), after = this.afterCopies ??= [];
+      const buffer = work?.get(source.id, after);
+      const firstWord = (work?.slot(source.id)?.firstWord ?? 0) + source.firstWord;
+      if (!buffer || 4 * (firstWord + source.words) > buffer.size) broken('Keep the completed sky until its last picture has been sent');
+      const move = { from: 4 * firstWord, to: 16 * first, bytes: 4 * source.words };
+      this.transfers.push(bufferTransfer(this.device, 'Sky page', buffer, this.nextSkies, [move]));
+    }
     if (!this.nextIndex || this.nextIndex.size < index.byteLength || this.nextIndex.size > sizes.index) {
       const next = this.make('Picture primitive index', sizes.index);
       retire(this.device, this.nextIndex);
@@ -104,6 +171,9 @@ export class MatterBuffers {
       if (!this.transfers[0]!.send(budget)) return false;
       this.transfers.shift();
     }
+    for (const move of this.moves) move.finish();
+    this.moves.length = 0;
+    this.finishCopies();
     const { queue } = this.device, pieces = points.waits ? points.stage(mostBytes, this.nextPrims !== this.prims) : [];
     let left = mostBytes;
     const aside = pieces.filter(piece => piece.aside);
@@ -138,7 +208,10 @@ export class MatterBuffers {
     }
     if (this.prims !== this.nextPrims) retire(this.device, this.prims);
     if (this.volumes !== this.nextVolumes) retire(this.device, this.volumes);
-    if (this.skies !== this.nextSkies) retire(this.device, this.skies);
+    if (this.bound) for (const release of this.bound.release) release();
+    else if (this.skies !== this.nextSkies) retire(this.device, this.skies);
+    this.bound = this.chosen;
+    this.chosen = undefined;
     this.prims = this.nextPrims;
     this.volumes = this.nextVolumes;
     this.skies = this.nextSkies;
@@ -152,7 +225,16 @@ export class MatterBuffers {
   }
 
   destroy(): void {
-    for (const buffer of this.held()) buffer?.destroy();
+    for (const buffer of this.held()) if (buffer !== this.bound?.buffer && buffer !== this.chosen?.buffer) buffer?.destroy();
+    for (const held of [this.bound, this.chosen]) for (const release of held?.release ?? []) release();
+    this.bound = this.chosen = undefined;
     this.transfers.length = 0;
+    this.finishCopies();
+  }
+
+  private finishCopies() {
+    if (!this.afterCopies) return;
+    for (const done of this.afterCopies) done();
+    this.afterCopies = undefined;
   }
 }

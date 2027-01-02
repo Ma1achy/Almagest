@@ -1,6 +1,6 @@
 import type { Vector3 } from '../../../core/math/vec';
 import { lightSpeedUmS, solarLuminosityW } from '../../../core/physics/constants';
-import type { Cosmology } from '../../../universe/common';
+import type { Cosmology } from '../../../universe/cosmology';
 import { planckHz } from '../../../core/physics/light/planck';
 import { bandWidthHz } from '../../../core/physics/light/spectrum/bands';
 import { mpcToMetres } from '../../simulate/web/entries';

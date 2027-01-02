@@ -102,7 +102,6 @@ const ORDER_POINT: u32 = 6u;
 const ORDER_VOL_ENTER: u32 = 7u;
 const ORDER_CUSTOM_ENTER: u32 = 10u;
 
-const FLAG_GRID_STOP = 16u;
 const FLAG_VOLUME_DEPTH: u32 = 32u;
 
 fn pic_frame_rel(v: PictureView, p: vec3f) -> vec3f {
@@ -238,6 +237,14 @@ fn pic_disc_in_pixel(u: f32, v: f32, px: u32, py: u32, radiusPx: f32) -> DiscInP
 
 fn pic_within(distM: f32, window: vec2f) -> bool {
   return distM >= window.x && distM <= window.y;
+}
+
+// source: OURS, the solid that ends a ray is met once, by the march of the whole ray after every body on it: a body whose matter reaches from the eye to the ground of another, as the dust between the planets does, would else end the ray before the air, the clouds and the sea of that other
+fn pic_meets(distM: f32, opaqueM: f32, window: vec2f) -> bool {
+// #only body
+  if (distM >= opaqueM) { return false; }
+// #only end
+  return distM <= opaqueM && pic_within(distM, window);
 }
 
 fn pic_ev_greater(dA: f32, oA: u32, dB: f32, oB: u32) -> bool {
@@ -720,7 +727,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
   if (compose_cfg.hasSurfaceHits != 0u) {
     let sBase = 5u * pixelIdx;
     let s0 = surface_grid[sBase];
-    if (pic_hit(s0.x) && s0.x <= opaqueM && pic_within(s0.x, window) && surfCount < 16u && eventCount < 192u) {
+    if (pic_hit(s0.x) && pic_meets(s0.x, opaqueM, window) && surfCount < 16u && eventCount < 192u) {
       let s1 = surface_grid[sBase + 1u];
       gridSlot = surfCount;
       let s4 = surface_grid[sBase + 4u];
@@ -747,7 +754,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       let v2 = prim_data[off + 2u];
       let v3 = prim_data[off + 3u];
       if (!pic_in_rect(px, py, bitcast<u32>(v2.w), bitcast<u32>(v3.w))) { continue; }
-      if (v0.x > opaqueM || !pic_within(v0.x, window)) { continue; }
+      if (!pic_meets(v0.x, opaqueM, window)) { continue; }
       if (surfCount >= 16u || eventCount >= 192u) { leftOut |= FLAG_LIGHTS_LEFT; continue; }
       let eId = bitcast<u32>(v0.w);
       let sFlags = bitcast<u32>(v1.w);
@@ -764,7 +771,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       let v3 = prim_data[off + 3u];
       let v4 = prim_data[off + 4u];
       let hit = pic_sphere_hit(camRay, v0.xyz, v0.w);
-      if (!(hit.y > hit.x) || hit.x > opaqueM || !pic_within(hit.x, window)) { continue; }
+      if (!(hit.y > hit.x) || !pic_meets(hit.x, opaqueM, window)) { continue; }
       if (surfCount >= 16u || eventCount >= 192u) { leftOut |= FLAG_LIGHTS_LEFT; continue; }
       var refl = v2.xyz;
       if (v4.w > 0.0) {
@@ -787,7 +794,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       let v4 = prim_data[off + 4u];
       let v5 = prim_data[off + 5u];
       let distM = pic_tri_hit(camRay, v0.xyz, v1.xyz, v2.xyz);
-      if (!(distM > 0.0) || distM > opaqueM || !pic_within(distM, window)) { continue; }
+      if (!(distM > 0.0) || !pic_meets(distM, opaqueM, window)) { continue; }
       if (surfCount >= 16u || eventCount >= 192u) { leftOut |= FLAG_LIGHTS_LEFT; continue; }
       let eId = bitcast<u32>(v0.w);
       let sFlags = bitcast<u32>(v3.w);
@@ -1061,7 +1068,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
     }
     if (atEnd) { break; }
     lastM = max(distM, laidM);
-    if (distM <= laidM && (evOrder == ORDER_SURFACE || evOrder == ORDER_POINT)) { continue; }
+    if (distM <= laidM && (evOrder == ORDER_POINT || (evOrder == ORDER_SURFACE && distM < opaqueM))) { continue; }
 
     if (evOrder == ORDER_VOL_EXIT) {
       openVol[evSlot >> 5u] &= ~(1u << (evSlot & 31u));
@@ -1084,7 +1091,6 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
       samples += laid.samples & SAMPLES_MASK;
       leftOut |= laid.flags & FLAGS_COUNTED;
       lives |= pic_round(laid.samples);
-      if ((laid.flags & FLAG_GRID_STOP) != 0u) { gridStop = true; break; }
       laidM = max(laidM, laid.endM);
       lastM = laidM;
       while (pic_slot_cursor < pxPtCount && pic_slot_m(pxPtStart + pic_slot_cursor) <= laidM) { pic_slot_cursor += 1u; }
@@ -1148,7 +1154,7 @@ fn composeTile(@builtin(global_invocation_id) gid: vec3u) {
 // #only body
   let marks = leftOut | veiled | select(0u, FLAG_HAS_MOTION, hasMotion) | select(0u, FLAG_VOLUME_DEPTH, depthOfVolume);
   space_pixels[spaceCell + compose_cfg.spaceRun] = SpacePixel(
-    rad, depthM, trans, pic_pack_ray(samples, pic_lives(), own), motionPx, firstEmitter, marks | select(0u, FLAG_GRID_STOP, gridStop), window.x, window.y, pic_custom_seen,
+    rad, depthM, trans, pic_pack_ray(samples, pic_lives(), own), motionPx, firstEmitter, marks, window.x, window.y, pic_custom_seen,
   );
 // #only end
 

@@ -7,9 +7,12 @@ import { pageOf } from '../../../../../../../src/kinds/land/planet/land/page/wor
 import type { Patch } from '../../../../../../../src/kinds/land/planet/land/ground/patch';
 import { madeList, oldWorld } from '../../../../../../../src/makers/land/planet-sites/made';
 import { CHANNELS, HEIGHT_CHANNELS, Patch as Piece } from '../../../../../../../src/makers/land/surfaces/relief/height';
-import { FIELDS, WORLDS, WORLD_FIELDS, macro } from '../../../../../../../src/makers/land/surfaces/worlds';
+import { FIELDS, WORLDS, macro } from '../../../../../../../src/makers/land/surfaces/worlds';
 import { add, cross, len, scale, sub, unit } from '../../../../../../../src/core/math/vec';
-import { lava, rayed } from '../../../../../../../src/makers/land/surfaces/relief/mare';
+import { atOnce } from '../../../../../../../src/core/workers/steps';
+import { rayed } from '../../../../../../../src/makers/land/surfaces/relief/mare';
+import { eruptionSteps, lavaAt } from '../../../../../../../src/makers/land/surfaces/relief/lavas';
+import { pondLevel } from '../../../../../../../src/makers/land/surfaces/relief/highland';
 import { Colour } from '../../../../../../../src/makers/land/surfaces/colour';
 import { SPECTRA } from '../../../../../../../src/makers/land/surfaces/materials';
 import { soilMixture, soilNames } from '../../../../../../../src/makers/land/planet-sites/made/soils';
@@ -45,7 +48,7 @@ it('gives rays to some tens of young large craters', () => {
 });
 
 it('fills the low floors of basins to a level, where the crust is thin, and leaves the other side nearly bare', () => {
-  const field = new Float64Array(FIELDS), out = { h: 0, c: new Float64Array(CHANNELS) }, N = 60;
+  const field = new Float64Array(FIELDS), out = { h: 0, c: new Float64Array(CHANNELS) }, N = 60, eruptions = atOnce(eruptionSteps(moon));
   const sides = [1, -1].map(side => {
     const middle = scale(unit(moon.axis!), side), patch = new Piece(moon, scale(middle, moon.R), 1.45 * moon.R, moon.R / 200), east = unit(cross([0, 0, 1], middle)), north = cross(middle, east);
     let sea = 0, all = 0, above = 0, flat = 0;
@@ -54,10 +57,10 @@ it('fills the low floors of basins to a level, where the crust is thin, and leav
       if (q > .95) continue;
       const up = add(add(scale(east, x), scale(north, y)), scale(middle, Math.sqrt(1 - q)));
       macro(moon, up, field); patch.at(up, field, out);
-      const isSea = out.c[HEIGHT_CHANNELS.a]! > .3, share = 1 / Math.sqrt(1 - q);
+      const isSea = out.c[HEIGHT_CHANNELS.a]! > .5, share = 1 / Math.sqrt(1 - q);
       all += share; if (isSea) { sea += share;      // what craters younger than the lava threw lies on top of it, three of their radii out
-      const here = scale(up, moon.R), n1 = lava.n1;
-      if (!patch.craters.some(k => k.R > 1e4 && k.n1 < n1 && len(sub(here, k.c)) < 3 * k.R)) { flat += share; if (out.h > (patch.ponds.find(({ k }) => len(sub(here, k.c)) < k.R)?.level ?? field[WORLD_FIELDS.sand]!) + 400) above += share; } }
+      const here = scale(up, moon.R), n1 = lavaAt(eruptions, here, moon.seed).n1;
+      if (!patch.craters.some(k => k.R > 1e4 && k.n1 < n1 && len(sub(here, k.c)) < 3 * k.R)) { flat += share; if (out.h > pondLevel(patch.ponds, here, lavaAt(eruptions, here, moon.seed).levelM) + 400) above += share; } }
     }
     return { sea: sea / all, above: above / flat };
   });

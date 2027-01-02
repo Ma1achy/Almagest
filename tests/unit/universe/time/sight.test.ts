@@ -4,7 +4,8 @@ import { seenAt } from '../../../../src/universe/ages/seen';
 import { commonIn, cosmicSystemKey, NONE } from '../../../../src/universe/common';
 import type { Place } from '../../../../src/universe/interface';
 import { momentFromDeltaGyr } from '../../../../src/universe/time/now';
-import { clockOf, eyeOf, readSight, SIGHT_WORDS, USUAL_SIGHT, writtenSight, type Sight } from '../../../../src/universe/time/sight';
+import { eyeOf, readSight, SIGHT_WORDS, USUAL_SIGHT, writtenSight, type Sight } from '../../../../src/universe/time/sight';
+import { clockOf } from '../../../../src/universe/time/sight-clock';
 import { wallOf } from '../../../../src/universe/time/wall';
 
 const home: Place = { cell: [0, 0, 0], offset: [0, 0, 0] }, far: Place = { cell: [800, -3, 2], offset: [1234.5, -0.25, 1e-7] };

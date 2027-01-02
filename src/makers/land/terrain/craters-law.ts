@@ -109,6 +109,9 @@ export interface Crater {
   sheets: number;
   within?: number;
   lavaN1?: number;
+  hillsM?: number;
+  thin?: number;
+  lavaM?: number;
 }
 
 export const REACH = 3;

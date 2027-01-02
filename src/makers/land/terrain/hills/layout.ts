@@ -9,6 +9,6 @@ export const craterVectors = ['c', 'east', 'north'] as const;
 
 export const sampleFields = [
   'x', 'y', 'z', 'base', 'plainAge', 'soilM', 'h', 'n1', 'fresh', 'rubble', 'bared',
-  'roughM', 'broadM', 'fineM', 'slope',
+  'roughM', 'fineM', 'slope',
 ] as const;
 export const field = Object.fromEntries(sampleFields.map((name, i) => [name, i])) as Record<typeof sampleFields[number], number>;

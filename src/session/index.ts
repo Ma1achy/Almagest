@@ -30,7 +30,7 @@ import { untilLoaded } from './until-loaded';
 import type { LandingWish } from './things/landing';
 import { attempt, failed, succeeded, type Result } from '../core/result';
 import type { RecordFault } from '../universe/interface';
-import { timeLimitWords } from '../universe/time/now';
+import { timeLimitWords } from '../universe/time/limit-words';
 import { heard } from '../core/workers/spawn';
 import type { BareChanges } from './saving/kept-changes';
 import { commonIn, NONE, type Settings } from '../universe/common';
@@ -315,6 +315,7 @@ export class BareSession {
     this.obs.universeSeed = destination.seed;
     Object.assign(this.obs, destination.how);
     this.parts = {
+      skyWriter: async device => (await import('../kinds/land/weather/sky/lay.gpu')).skyWriter(device),
       pictures: async () => {
         const [{ cards, take }, { picturesOf }] = await Promise.all([this.faces(), import('./plug/pictures')]);
         return picturesOf(cards, { seed: destination.seed, how: destination.how }, take);

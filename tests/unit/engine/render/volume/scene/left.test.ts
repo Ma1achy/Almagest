@@ -18,3 +18,15 @@ it('lets go of the matter of a galaxy that left the view, keeps what is seen and
   picture('left', 'seen');
   expect(going()).toEqual(['ahead', 'seen', 'left']);
 });
+
+it('asks for the matter of a galaxy by what it changes in the picture of that moment', () => {
+  const told: (() => number)[] = [];
+  const queue = { request: (...ask: unknown[]) => { told.push(ask[5] as () => number); return new Promise(() => {}); }, peek: () => undefined };
+  const matters = new GalaxyMatters({ seed: 1, how: NONE } as never, vi.fn(), () => 0, queue as never);
+  matters.begin();
+  matters.prepare('dark', 0n, 40);
+  matters.prepare('by day', 0n, 40, 1e-8);
+  expect(told.map(errorPx => errorPx())).toEqual([40, 4e-7]);
+  matters.prepare('by day', 0n, 40, 1);
+  expect(told.map(errorPx => errorPx())).toEqual([40, 40]);
+});

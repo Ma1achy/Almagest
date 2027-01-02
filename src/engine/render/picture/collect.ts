@@ -1,4 +1,7 @@
 import { CloudShares } from './bodies';
+import { NO_FINER, SKY_RADIUS, skyVolume, type FinerRooms } from '../volume/kept-sky/volume';
+import { galaxyOfSystem } from './whole-galaxy';
+import type { SkyWay } from '../volume/kept-sky/passage';
 import { each } from '../../../core/math/geometry/components';
 import { add, len, scale, sub, type Vector3 } from '../../../core/math/vec';
 import { parsecM } from '../../../core/physics/constants';
@@ -72,6 +75,10 @@ export class Collector {
   private starCache?: CachedStars;
   private channelRead?: { bands: FrameLight['bands']; revision: number; answer: Answer<Channels> };
   private readonly pointCache = new RegionPoints();
+  marched = false;
+  skySlots = 0;
+  skyWay: SkyWay = 'live';
+  skyFiner: FinerRooms = NO_FINER;
   sheets?: { readonly revision: number; of(address: string): MadeMap | undefined; comes(address: string): boolean };
   private passes = 0;
 
@@ -245,6 +252,9 @@ export class Collector {
         for (const { light, watts } of s.emitters) if (light) sig += ':' + Math.round(50 * Math.log(Math.max(watts[1], 1e-30)));
       }
     }
+    const sky = this.skyOf(frame);
+    sig += `|K:${sky === undefined ? '' : `${sky}${this.skyWay === 'dark' ? ' dark' : ''}`}`;
+    if (sky !== undefined && this.skyFiner[0]) sig += `|F:${this.skyFiner.join('+')}`;
     if (scene.webLight) sig += `|W:${scene.webLight.revision}`;
     if (this.late.length) sig += `|N:${this.late.reduce((sum, { waitsFor }) => sum + waitsFor.filter(key => scene.volumes.get(key)).length, 0)}`;
     this.lights = hosts.wouldLight(frame);
@@ -253,6 +263,19 @@ export class Collector {
       sig += `|H:${frame.reading?.selectionId ?? 0}`;
     }
     return sig;
+  }
+
+  // source: OURS, all that lies beyond the system the eye is in comes from one sky that is kept by direction
+  inSystem(frame: FlatFrame): boolean { return this.skyOf(frame) !== undefined; }
+  private skyOf({ camera, scene }: FlatFrame): number | undefined {
+    const galaxy = this.marched || this.dark ? undefined : galaxyOfSystem(camera);
+    const at = galaxy === undefined ? -1 : scene.spaces.findIndex(({ frame }) => frame.id === galaxy);
+    return at < 0 ? undefined : at;
+  }
+
+  // source: OURS, what the glow of the galaxies hangs on, without what follows the eye in its trees
+  skyLight({ scene }: FlatFrame): readonly string[] {
+    return (scene.spaces as LuminousSpace[]).flatMap(({ light }) => light ? [[light.address, light.watts[1], light.own ?? 1, light.nebulae ? this.sheets?.revision : '', ...light.parts.map(({ matter }) => matter)].join(':')] : []);
   }
 
   private channels(): Answer<Channels> {
@@ -322,6 +345,10 @@ export class Collector {
       const result = galaxyScene(out, space.light, space.frame.unitPc, i, pointsW.get(space.light.address) ?? [0, 0, 0], { ...this.marchFrom(scene), room }, points);
       if (!result.ok) return result;
     }
+
+    const at = this.skyOf(frame);
+    if (at !== undefined && this.skyWay === 'dark') out.customVolumes.splice(0, Infinity, ...out.customVolumes.filter(({ hookId }) => hookId !== GALAXY_HOOK));
+    if (at !== undefined) out.add(skyVolume(spaces[at]!.frame.id, at, spaces[at]!.frame.unitPc * parsecM, SKY_RADIUS, this.skySlots, this.skyFiner));
 
     out.webLight = scene.webLight;
     const placeOf = (id: string) => spaces.findIndex(space => space.frame.id === id), { stood } = this;

@@ -3,12 +3,13 @@ import { direction, faceOf } from '../../../../core/math/geometry/cube';
 import { add, dot, scale, unit, type Vector3 } from '../../../../core/math/vec';
 import type { SkyAssembly, SkyClimate, SkySeen } from '../../../../engine/render/volume/clouds/gives';
 import { CLOUD_VOX_MAX, type CloudPageInput, type CloudSkyInput, type CloudVolInput, type CloudVoxInput } from '../../../../engine/render/volume/clouds/pack';
-import { joinBands, layBands } from './bands';
+import { joinBands, layBands, takePage } from './bands';
 import { BILLOW_SIDE, BLURRED_SIDE, type Layer } from './layer';
 import type { WeatherGlobe } from './globe';
 import { needsLumps, type DepthPlan, type PagePlan, type SkyPlan, type TowerPlan } from './plan';
 
-const LIVING_WORLD = 0, TOP_KM = 19;
+export const LIVING_WORLD = 0, TOP_KM = 19;
+const LEAST_HEAP_KM = 0.035;
 const SEED_WORDS = 6;
 // source: OURS, one drift for the texture of all clouds within an eighth of a radian, so that a moving eye finds them where they were
 const DRIFT_CELLS = 8;
@@ -62,6 +63,13 @@ export function flow(core: Layer['core'], drift: Vector3) {
   return vectorAt(words(core), 0);
 }
 
+export function along({ up, ahead }: Pick<SkySeen, 'up' | 'ahead'>, km: number, radiusKm: number): Vector3 {
+  const level = add(ahead, up, -dot(ahead, up)), length = Math.hypot(...level);
+  if (!(length > 1e-6) || !km) return up;
+  const turn = km / radiusKm;
+  return unit(add(scale(up, Math.cos(turn)), level, Math.sin(turn) / length));
+}
+
 export class SkyMaker {
   private readonly radiusKm: number;
   private readonly core: Layer['core'];
@@ -71,12 +79,7 @@ export class SkyMaker {
     this.radiusKm = world.globe.radiusM / 1000;
   }
 
-  private along({ up, ahead }: SkySeen, km: number): Vector3 {
-    const level = add(ahead, up, -dot(ahead, up)), length = Math.hypot(...level);
-    if (!(length > 1e-6) || !km) return up;
-    const turn = km / this.radiusKm;
-    return unit(add(scale(up, Math.cos(turn)), level, Math.sin(turn) / length));
-  }
+  private along(seen: SkySeen, km: number): Vector3 { return along(seen, km, this.radiusKm); }
 
   private open(seen: SkySeen, plan: SkyPlan, drift: Vector3) {
     const { core } = this;
@@ -90,7 +93,7 @@ export class SkyMaker {
 
   private grown(centre: Vector3, { halfKm, cells, topKm }: TowerPlan, nearKm: number, farKm: number, storms: boolean): number {
     const { core } = this;
-    madeRecord(core.vox_grow(...centre, halfKm, cells, topKm, nearKm, farKm, storms ? 0 : 0.035, Number(storms)), 'grown clouds');
+    madeRecord(core.vox_grow(...centre, halfKm, cells, topKm, nearKm, farKm, storms ? 0 : LEAST_HEAP_KM, Number(storms)), 'grown clouds');
     return core.size() ? words(core)[0]! : 0;
   }
 
@@ -118,7 +121,7 @@ export class SkyMaker {
 
   private *pages(seen: SkySeen, plans: readonly PagePlan[]): Generator<void, CloudPageInput[]> {
     const { core } = this, laid = plans.map(plan => ({ ...plan, c: this.along(seen, plan.aheadKm) }));
-    for (const { c, halfKm, size } of laid) { madeRecord(core.lay(...c, halfKm, size), 'a page of clouds'); yield; }
+    for (const { c, halfKm, size, cutKm = 0 } of laid) { madeRecord(core.lay(...c, halfKm, size, cutKm), 'a page of clouds'); yield; }
     return laid.map(({ c, halfKm, size }, index) => {
       madeRecord(core.packed(index, 0, size), 'a packed page of clouds');
       const page = new Uint32Array(words(core).buffer);
@@ -133,31 +136,76 @@ export class SkyMaker {
     return { c, halfKm, nx: cells, nz: levels, topKm, depths: words(core) };
   }
 
-  *make(seen: LitSky, plan: SkyPlan, assembly?: SkyAssembly): Generator<void, CloudSkyInput> {
+  private *towers(seen: SkySeen, plan: SkyPlan) {
     const { core } = this;
-    if (assembly) {
-      const page = joinBands(core, seen.up, { ...plan.pages[0]!, size: assembly.size }, assembly.bands);
-      return this.complete(seen, assembly.flowKmH, [page], [], []);
-    }
-    const drift = broadly(seen.up);
-    this.open(seen, plan, drift);
     madeRecord(core.bare(), 'a bare sky');
     madeRecord(core.vox_clear(), 'a bare sky');
     yield;
-    let grown = 0;
     const storms = plan.storms ? this.stormsAbout(seen, plan.storms.reachKm) : [];
-    if (plan.heaps) grown += Number(this.grown(seen.up, plan.heaps, 0.9 * plan.heaps.halfKm, 0, false) >= 0);
+    const heaps = plan.heaps && { c: seen.up, reachKm: 0.9 * plan.heaps.halfKm, leastKm: LEAST_HEAP_KM };
+    if (plan.heaps && heaps) this.grown(heaps.c, plan.heaps, heaps.reachKm, 0, false);
     yield;
-    for (const [i, box] of (plan.storms ? boxesOf(plan.storms, storms) : []).entries()) { grown += Number(this.grown(storms[i]!.at, box, 0, box.halfKm - EDGE_KM, true) >= 0); yield; }
-    const vox = this.voxels(grown);
+    const held = [];
+    for (const [i, box] of (plan.storms ? boxesOf(plan.storms, storms) : []).entries()) {
+      const c = storms[i]!.at, reachKm = box.halfKm - EDGE_KM;
+      this.grown(c, box, 0, reachKm, true);
+      held.push({ c, reachKm });
+      yield;
+    }
+    return { vox: this.voxels(Number(!!heaps) + held.length), grown: { heaps, storms: held } };
+  }
+
+  *unlaid(seen: LitSky, plan: SkyPlan) {
+    const { vox, grown } = yield* this.towers(seen, plan);
+    const sheets = plan.pages.map(({ halfKm, aheadKm, size }) => ({
+      c: this.along(seen, aheadKm), halfKm, size, words: new Uint32Array(), spans: new Float32Array(),
+    }));
+    const vols = this.litDepths(seen, plan).map(({ halfKm, aheadKm, cells, levels, topKm }) => ({
+      c: this.along(seen, aheadKm), halfKm, nx: cells, nz: levels, topKm, depths: new Float32Array(),
+    }));
+    const sky = this.complete(seen, flow(this.core, broadly(seen.up)), sheets, vox, vols);
+    return { sky, grown };
+  }
+
+  private litDepths(seen: LitSky, plan: SkyPlan) {
+    return dot(seen.up, seen.sun) > -0.1 ? plan.depths : [];
+  }
+
+  *make(seen: LitSky, plan: SkyPlan, assembly?: SkyAssembly): Generator<void, CloudSkyInput> {
+    const { core } = this;
+    if (assembly) return yield* this.joined(seen, plan, assembly);
+    const drift = broadly(seen.up);
+    this.open(seen, plan, drift);
+    const { vox } = yield* this.towers(seen, plan);
     const [page] = plan.pages;
     const sheets = page && plan.pages.length === 1 && !plan.depths.length
       ? [yield* layBands(core, this.along(seen, page.aheadKm), page)]
       : yield* this.pages(seen, plan.pages);
-    const lit = dot(seen.up, seen.sun) > -0.1;
+    return this.complete(seen, flow(core, drift), sheets, vox, yield* this.depths(seen, plan));
+  }
+
+  private *depths(seen: LitSky, plan: SkyPlan): Generator<void, CloudVolInput[]> {
     const vols: CloudVolInput[] = [];
-    if (lit) for (const depth of plan.depths) { vols.push(this.depth(seen, depth)); yield; }
-    return this.complete(seen, flow(core, drift), sheets, vox, vols);
+    for (const depth of this.litDepths(seen, plan)) { vols.push(this.depth(seen, depth)); yield; }
+    return vols;
+  }
+
+  private *joined(seen: LitSky, plan: SkyPlan, { pages, flowKmH }: SkyAssembly): Generator<void, CloudSkyInput> {
+    const { core } = this, sheets: CloudPageInput[] = [];
+    const reads = plan.depths.length > 0;
+    if (reads) {
+      openGlobe(core, this.world, plan.fineWide);
+      madeRecord(core.bare(), 'a bare sky');
+      madeRecord(core.vox_clear(), 'a bare sky');
+      yield;
+    }
+    for (const [i, { size, bands }] of pages.entries()) {
+      const page = plan.pages[i]!, sheet = joinBands(core, this.along(seen, page.aheadKm), { ...page, size }, bands);
+      sheets.push(sheet);
+      if (reads) takePage(core, sheet, bands);
+      yield;
+    }
+    return this.complete(seen, flowKmH, sheets, [], yield* this.depths(seen, plan));
   }
 
   private complete(seen: LitSky, flowKmH: Vector3, sheets: CloudPageInput[], vox: CloudVoxInput[], vols: CloudVolInput[]): CloudSkyInput {

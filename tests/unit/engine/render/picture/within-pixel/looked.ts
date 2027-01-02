@@ -5,8 +5,8 @@ import { hitCode } from '../../../../../../src/engine/render/picture/within-pixe
 import { LOOK_PIXEL_BYTES, MEAN_PIXEL_BYTES, meanUniformWords, SHOWN_PIXEL_BYTES } from '../../../../../../src/engine/render/picture/within-pixel/words';
 import { drawNative } from '../../../../helpers/native';
 
-const code = meanCode(), show = code.lastIndexOf('@compute'), take = code.indexOf('@compute');
-const TAKE = code.slice(0, show), SHOW = code.slice(0, take) + code.slice(show);
+const code = meanCode(), at = (entry: string) => code.lastIndexOf('@compute', code.indexOf(`fn ${entry}(`)), take = at('takeLook'), keep = at('keepMean'), show = at('showMean');
+const LAWS = code.slice(0, take), TAKE = code.slice(0, keep), KEEP = LAWS + code.slice(keep, show), SHOW = LAWS + code.slice(show);
 const carry = carryCode(), entries = [...carry.matchAll(/@compute/g)].map(({ index }) => index);
 export const CARRY = carry.slice(0, entries[0]) + carry.slice(carry.indexOf('// source: Ward'));
 const LOOK = hitCode(`
@@ -83,7 +83,7 @@ export class Looked {
     this.means = drawNative(TAKE, bound(), this.size, 2, 4);
     this.carried = carried;
     const seen = drawNative(SHOW, bound(), this.size, 2, 1);
-    this.shown = drawNative(SHOW, bound(), this.size, 2, 5);
+    this.shown = drawNative(KEEP, bound(), this.size, 2, 5);
     return seen.filter((_, i) => i % PICTURE === 0);
   }
 

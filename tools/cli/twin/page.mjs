@@ -225,7 +225,7 @@ export async function bareTwin(flags, define, graphics = keepingDevice(), showTi
   set('ImageData', class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } });
   const readFiles = fetchWithFiles(globalThis.fetch);
   set('fetch', clock ? (...asked) => clock.outside(() => readFiles(...asked)) : readFiles);
-  if (clock) set('performance', { now: clock.now, timeOrigin: performance.timeOrigin, mark() {}, measure() {}, getEntriesByType: () => [], getEntriesByName: () => [] });
+  if (clock) set('performance', { now: clock.now, timeOrigin: performance.timeOrigin, mark() {}, measure() {}, getEntriesByType: () => [], getEntriesByName: () => [], clearResourceTimings() {} });
   set('devicePixelRatio', 1); set('ResizeObserver', class { observe() {} disconnect() {} });
   window.MessageChannel = class {
     constructor() {

@@ -41,6 +41,16 @@ it('asks for the place of one galaxy that has come, gone or grown finer, and for
   }
 });
 
+it('asks for the places of the galaxies once the program that draws them stands, over a world too', () => {
+  for (const world of [false, true]) {
+    const places = new RenewedPlaces(new Set([1])), one = () => { const made = scene(home); if (world) made.hitEmitters.add(1); return made; };
+    places.since(one(), undefined, () => 'yes', () => undefined);
+    const before = places.since(one(), undefined, () => 'yes', () => undefined), stands = places.since(one(), undefined, () => 'yes', () => 'galaxies');
+    expect(before === 'goes on' ? [] : before).toEqual([]);
+    expect(stands).toHaveLength(1);
+  }
+});
+
 it('asks only for the place of a nebula that has come into its galaxy', () => {
   const [, came] = seen([scene({ ...home, inside: [] }), scene({ ...home, inside: [{ key: 'nebula', at: [.5, 0, 10], radius: .05 }] })]);
   expect(came).toHaveLength(1);

@@ -4,7 +4,7 @@ import { len, unit, type Vector3 } from '../../../core/math/vec';
 import { placeParts } from '../../../universe/address/place-key';
 import { catalogueAddress } from '../../../universe/catalogue/address';
 import type { Answer } from '../../../universe/address/faces';
-import { cosmologyIn } from '../../../universe/common';
+import { cosmologyIn } from '../../../universe/cosmology';
 import { firstLightAt } from '../../../universe/time/afterglow';
 import { eyeLuminance, eyeRgbTable } from './background/eye';
 import {

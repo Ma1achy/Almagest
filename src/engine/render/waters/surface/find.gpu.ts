@@ -9,7 +9,10 @@ import { resolveWgslModule } from '../../gpu/wgsl-modules';
 import type { SurfaceHitEncodeStep } from '../../picture/screen.gpu';
 import type { UnitInterval } from '../../../../core/units';
 import { floatBits } from '../../volume/tree';
-import { planRowDispatches, UNIFORM_ALIGN_BYTES, WORKGROUP_2D } from '../../picture/work-bounds';
+import { UNIFORM_ALIGN_BYTES, WORKGROUP_2D } from '../../picture/work-bounds';
+import type { Strip } from '../../things/hits/strips';
+import { around, LOOKS_PER_PASS, stretchIn, waterPasses, type Wet } from './pieces';
+import { TurnCounts } from './turns.gpu';
 import froth from '../foam/froth.wgsl?raw';
 import lace from '../foam/lace.wgsl?raw';
 import store from '../foam/store.wgsl?raw';
@@ -23,6 +26,8 @@ import even from './even.wgsl?raw';
 import find from './find.wgsl?raw';
 import found from './found.wgsl?raw';
 import search from './search.wgsl?raw';
+import stood from './stood.wgsl?raw';
+import asks from './turns.wgsl?raw';
 import rows from './tiles/rows.wgsl?raw';
 import sheets from './tiles/sheets.wgsl?raw';
 import { WaveSheets } from './tiles/sheets.gpu';
@@ -40,9 +45,7 @@ import { NET_LEVELS, NET_M, NET_TEXELS } from '../../../../makers/land/waters/sh
 import { grainIn, netIn, netSide, SURF_TILE_BYTES } from '../../../../makers/land/waters/shore/surf-tiles';
 
 const LABEL = 'Water surface';
-// source: ESTIMATE, a wet pixel took 6 us on an M3 for 1,900 loads of rows; it needs 450 samples of a texture here, and in the surf 930 loads, 300 samples and 1,800 looks of noise: at 4 us a pixel a pass is 16 ms there, and under 100 on a chip six times slower
-const PIXELS_PER_PASS = 4_096;
-const FIND_BYTES = 48;
+const FIND_BYTES = 68;
 const fault = (cause: unknown): AnswerFault => ({ kind: 'outside-law', law: 'waters', says: String(cause) });
 
 const constants = `const GRAIN_CELLS = ${GRAIN_CELLS}.0;\nconst GRAIN_TEXELS = ${GRAIN_TEXELS}.0;\nconst NET_M = ${NET_M}.0;\nconst NET_TEXELS = ${NET_TEXELS}.0;`;
@@ -57,7 +60,7 @@ const shoreParts = (grains: string, nets: string) => ({
   'engine/render/waters/surface/shore/near.wgsl': near,
 });
 
-export const findCode = (tiles = sheets, grains = grain, nets = net) => [constants, flat, waterRows.wgsl(), seaWords('1'), foundWords, shoreWords, resolveWgslModule('engine/render/waters/surface/find.wgsl', {
+export const findCode = (tiles = sheets, grains = grain, nets = net, turns = asks) => [constants, `const LOOKS_PER_PASS = ${LOOKS_PER_PASS}u;`, flat, waterRows.wgsl(), seaWords('1'), foundWords, shoreWords, resolveWgslModule('engine/render/waters/surface/find.wgsl', {
   'core/random/lattice.wgsl': lattice,
   'engine/render/waters/foam/froth.wgsl': froth,
   'engine/render/waters/foam/store.wgsl': store,
@@ -70,6 +73,8 @@ export const findCode = (tiles = sheets, grains = grain, nets = net) => [constan
   'engine/render/waters/surface/level-up.wgsl': levelUp,
   'engine/render/waters/surface/found.wgsl': found,
   'engine/render/waters/surface/search.wgsl': search,
+  'engine/render/waters/surface/turns.wgsl': turns,
+  'engine/render/waters/surface/stood.wgsl': stood,
   ...shoreParts(grains, nets),
   'engine/render/waters/surface/find.wgsl': find,
 })].join('\n');
@@ -89,28 +94,39 @@ export const evenCode = (grains = grain, nets = net) => [constants, flat, waterR
   'engine/render/waters/surface/even.wgsl': even,
 })].join('\n');
 
-async function program(device: GPUDevice, label: string, code: () => string, entryPoint: string): Promise<Compiled<GPUComputePipeline>> {
-  const module = attempt(() => device.createShaderModule({ label, code: code() }),
-    cause => ({ kind: 'pipeline', label, cause, message: 'Could not load the shader of the water surface' } as const));
-  return module.ok ? computePipeline(device, label, { label, layout: 'auto', compute: { module: module.value, entryPoint } }) : module;
+// source: OURS, the bindings of both searches; only the one for the surf has the last six
+function layout(whole: boolean): GPUBindGroupLayoutEntry[] {
+  const visibility = GPUShaderStage.COMPUTE, rows = { visibility, buffer: { type: 'read-only-storage' } } as const, store = { visibility, buffer: { type: 'storage' } } as const;
+  return [{ binding: 0, ...rows }, { binding: 4, visibility, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: FIND_BYTES } }, { binding: 5, ...rows }, { binding: 6, ...store },
+    ...whole ? [{ binding: 7, visibility, texture: { viewDimension: '2d-array' } }, { binding: 8, visibility, sampler: {} }, { binding: 9, visibility, texture: { viewDimension: '3d' } },
+      { binding: 10, visibility, sampler: {} }, { binding: 11, visibility, texture: {} }, { binding: 12, ...store }] as const : []];
 }
 
-interface Strip { readonly width: number; readonly rowStart: number; readonly rowCount: number; readonly frame: number; readonly view: number; readonly triangles: number; readonly laced: boolean; readonly rise: UnitInterval }
-export const findWords = ({ width, rowStart, rowCount, frame, view, triangles, laced, rise }: Strip, first: (key: string) => number) => [width, rowStart, rowCount, frame,
-  first('waters/corners'), first('waters/modes'), first(wavesKey(frame)), laced ? 1 + first(LACE_KEY) : 0, first(placesKey(frame)), triangles, view, floatBits(rise)];
+async function program(device: GPUDevice, label: string, code: () => string, entryPoint: string, whole: boolean): Promise<Compiled<GPUComputePipeline>> {
+  const bindGroupLayout = device.createBindGroupLayout({ label, entries: layout(whole) }), module = attempt(() => device.createShaderModule({ label, code: code() }),
+    cause => ({ kind: 'pipeline', label, cause, message: 'Could not load the shader of the water surface' } as const));
+  return module.ok ? computePipeline(device, label, { label, layout: device.createPipelineLayout({ label, bindGroupLayouts: [bindGroupLayout] }), compute: { module: module.value, entryPoint } }) : module;
+}
 
-export interface StandingWaters { readonly waters: readonly { readonly frame: number; readonly revision: number; readonly isSearched: boolean }[]; readonly laced: boolean }
-export interface FindAsk extends Omit<StandingWaters, 'waters'> { readonly waters: readonly (Omit<StandingWaters['waters'][number], 'isSearched'> & { readonly view: number })[]; readonly views: GPUBuffer; readonly triangles: number; readonly rise: UnitInterval }
+interface Found extends Strip { readonly width: number; readonly frame: number; readonly view: number; readonly triangles: number; readonly laced: boolean; readonly rise: UnitInterval; readonly stretch: number; readonly claims: number; readonly calls: number }
+export const findWords = ({ width, rowStart, rowCount, left, wide, frame, view, triangles, laced, rise, stretch, claims, calls }: Found, first: (key: string) => number) => [width, rowStart, rowCount, frame,
+  first('waters/corners'), first('waters/modes'), first(wavesKey(frame)), laced ? 1 + first(LACE_KEY) : 0, first(placesKey(frame)), triangles, view, floatBits(rise), left, wide, stretch, claims, calls];
+
+export interface StandingWaters { readonly waters: readonly { readonly frame: number; readonly revision: number; readonly isSearched: boolean; readonly shored: boolean }[]; readonly laced: boolean }
+export interface FindAsk extends Omit<StandingWaters, 'waters'> { readonly waters: readonly (Omit<StandingWaters['waters'][number], 'isSearched'> & { readonly view: number })[]; readonly views: GPUBuffer; readonly triangles: number; readonly rise: UnitInterval; readonly wetOf: (frame: number) => Wet }
 
 export class WaterFinder {
   private uniform?: GPUBuffer;
   private readonly grains: { readonly view: GPUTextureView; readonly texture: GPUTexture; readonly sampler: GPUSampler };
   private readonly nets: GPUTexture;
   private filled = false;
+  passes = 0;
+  private readonly turns: TurnCounts;
   private last?: { readonly volumes: GPUBuffer; readonly places: number; readonly width: number };
   private pipeline?: Compiled<GPUComputePipeline>;
   private asked = false;
   constructor(private readonly device: GPUDevice, private readonly even: Compiled<GPUComputePipeline>, private readonly sheets: WaveSheets) {
+    this.turns = new TurnCounts(device);
     const size = [GRAIN_TEXELS, GRAIN_TEXELS, GRAIN_TEXELS], repeat = 'repeat';
     const texture = device.createTexture({ label: LABEL + ', grain', dimension: '3d', format: 'rgba8snorm', size, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.grains = { texture, view: texture.createView(), sampler: device.createSampler({ addressModeU: repeat, addressModeV: repeat, addressModeW: repeat, magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }) };
@@ -132,51 +148,73 @@ export class WaterFinder {
   ask(): void {
     if (this.asked) return;
     this.asked = true;
-    heard(program(this.device, LABEL, findCode, 'findWater').then(made => { this.pipeline = made; }), 'The search for the surface of the water could not be made');
+    heard(program(this.device, LABEL, findCode, 'findWater', true).then(made => { this.pipeline = made; }), 'The search for the surface of the water could not be made');
   }
 
   static async open(device: GPUDevice) {
-    return new WaterFinder(device, await program(device, LABEL + ', even', evenCode, 'evenWater'), await WaveSheets.open(device));
+    return new WaterFinder(device, await program(device, LABEL + ', even', evenCode, 'evenWater', false), await WaveSheets.open(device));
   }
 
   forget(): void { this.last = undefined; }
 
-  get bytes() { return (this.uniform?.size ?? 0) + this.sheets.bytes + SURF_TILE_BYTES; }
+  get bytes() { return (this.uniform?.size ?? 0) + this.sheets.bytes + this.turns.bytes + SURF_TILE_BYTES; }
 
-  encode({ encoder, target: { width, height, buffer: hits }, volumes }: SurfaceHitEncodeStep, { views, waters, triangles, laced, rise }: FindAsk): Answer<void> {
+  encode({ encoder, target: { width, height, buffer: hits }, volumes }: SurfaceHitEncodeStep, { views, waters, triangles, laced, rise, wetOf }: FindAsk): Answer<void> {
     const { device, sheets } = this, whole = this.finds, pipeline = whole ? this.pipeline! : this.even;
     if (!pipeline.ok) return failed(fault(pipeline.error.message));
     if (!sheets.pipeline.ok) return failed(fault(sheets.pipeline.error.message));
     if (!volumes) return failed({ kind: 'part-not-in-yet', what: 'The volumes of the picture' });
-    if (!waters.length) { this.last = undefined; return succeeded(undefined); }
+    if (!waters.length) { this.last = undefined; this.passes = 0; return succeeded(undefined); }
     this.last = { volumes: volumes.buffer, places: volumes.first(placesKey(waters[0]!.frame)), width };
     const laying = sheets.pipeline.value, finding = pipeline.value, sent = attempt(() => {
-      const strips = planRowDispatches(width, height, PIXELS_PER_PASS), stride = Math.max(UNIFORM_ALIGN_BYTES, device.limits.minUniformBufferOffsetAlignment);
-      const words = new Uint32Array(strips.length * waters.length * stride / 4);
-      waters.forEach(({ frame, view }, f) => strips.forEach(({ rowStart, rowCount }, s) => {
-        const at = (f * strips.length + s) * stride / 4;
-        words.set(findWords({ width, rowStart, rowCount, frame, view, triangles, laced, rise }, key => volumes.first(key)), at);
-      }));
+      const stride = Math.max(UNIFORM_ALIGN_BYTES, device.limits.minUniformBufferOffsetAlignment), wets = waters.map(({ frame }) => wetOf(frame)), all = wets.map(wet => waterPasses(wet, width, height));
+      const arounds = all.map((passes, f) => whole && waters[f]!.shored && passes.length ? around(passes.flat()) : undefined), { plan, counts } = this.turns.begin(all.map((passes, f) => ({ frame: waters[f]!.frame, firsts: passes.length, over: arounds[f] }))), pieces = all.flat(2).length + plan.waters.reduce((sum, { turns }) => sum + turns.reduce((many, { claims }) => many + claims.length, 0), 0);
+      this.passes = all.flat().length;
+      sheets.keep(waters.map(({ frame }) => wavesKey(frame)));
+      if (!pieces) return;
+      const words = new Uint32Array(pieces * stride / 4);
+      let at = 0;
+      waters.forEach(({ frame, view }, f) => {
+        const put = (strip: Strip, turn: Pick<Found, 'stretch' | 'claims' | 'calls'>) => { words.set(findWords({ ...strip, ...turn, width, frame, view, triangles, laced, rise }, key => volumes.first(key)), stride / 4 * at++); };
+        const { calls, turns } = plan.waters[f]!, over = arounds[f];
+        for (const piece of all[f]!.flat()) put(piece, { stretch: stretchIn(wets[f]!, piece), claims: 0, calls });
+        if (over) for (const turn of turns) for (const claims of turn.claims) put(over, { stretch: 0, claims, calls: turn.calls });
+      });
       if (!this.uniform || this.uniform.size < words.byteLength) {
         this.uniform?.destroy();
         this.uniform = device.createBuffer({ label: LABEL, size: words.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       }
       device.queue.writeBuffer(this.uniform, 0, words);
-      sheets.keep(waters.map(({ frame }) => wavesKey(frame)));
+      at = 0;
       waters.forEach(({ frame, revision }, f) => {
+        if (!all[f]!.length) return;
         const waves = sheets.view(encoder, laying, volumes, wavesKey(frame), revision);
-        strips.forEach(({ rowCount }, s) => {
+        const bound = device.createBindGroup({ layout: finding.getBindGroupLayout(0), entries: [
+          { binding: 0, resource: { buffer: views } }, { binding: 4, resource: { buffer: this.uniform!, size: FIND_BYTES } },
+          { binding: 5, resource: { buffer: hits } }, { binding: 6, resource: { buffer: volumes.buffer } }, ...whole ? [{ binding: 7, resource: waves }, { binding: 8, resource: sheets.sampler },
+          { binding: 9, resource: this.grains.view }, { binding: 10, resource: this.grains.sampler }, { binding: 11, resource: this.nets.createView() }, { binding: 12, resource: { buffer: counts } }] : [],
+        ] });
+        for (const together of all[f]!) {
           const pass = encoder.beginComputePass({ label: LABEL });
           pass.setPipeline(finding);
-          pass.setBindGroup(0, device.createBindGroup({ layout: finding.getBindGroupLayout(0), entries: [
-            { binding: 0, resource: { buffer: views } }, { binding: 4, resource: { buffer: this.uniform!, offset: (f * strips.length + s) * stride, size: FIND_BYTES } },
-            { binding: 5, resource: { buffer: hits } }, { binding: 6, resource: { buffer: volumes.buffer } }, ...whole ? [{ binding: 7, resource: waves }, { binding: 8, resource: sheets.sampler },
-            { binding: 9, resource: this.grains.view }, { binding: 10, resource: this.grains.sampler }, { binding: 11, resource: this.nets.createView() }] : [],
-          ] }));
-          pass.dispatchWorkgroups(Math.ceil(width / WORKGROUP_2D), Math.ceil(rowCount / WORKGROUP_2D));
+          for (const { rowCount, wide } of together) {
+            pass.setBindGroup(0, bound, [stride * at++]);
+            pass.dispatchWorkgroups(Math.ceil(wide / WORKGROUP_2D), Math.ceil(rowCount / WORKGROUP_2D));
+          }
           pass.end();
-        });
+        }
+        for (const turn of plan.waters[f]!.turns) {
+          const called = this.turns.call(encoder, turn.call);
+          for (const _ of turn.claims) {
+            const pass = encoder.beginComputePass({ label: LABEL + ', later' });
+            pass.setPipeline(finding);
+            pass.setBindGroup(0, bound, [stride * at++]);
+            pass.dispatchWorkgroupsIndirect(called, 4 * turn.call);
+            pass.end();
+          }
+        }
       });
+      if (arounds.some(Boolean)) this.turns.end(encoder, plan);
     }, fault);
     return sent.ok ? succeeded(undefined) : sent;
   }
@@ -199,5 +237,5 @@ export class WaterFinder {
     return { places: last.places, first, rows: await take(first! + WATER_FOUND_ROWS * (y * last.width + x), WATER_FOUND_ROWS) };
   }
 
-  destroy() { this.forget(); this.uniform?.destroy(); this.uniform = undefined; this.grains.texture.destroy(); this.nets.destroy(); this.sheets.destroy(); }
+  destroy() { this.forget(); this.uniform?.destroy(); this.uniform = undefined; this.grains.texture.destroy(); this.nets.destroy(); this.sheets.destroy(); this.turns.destroy(); }
 }
