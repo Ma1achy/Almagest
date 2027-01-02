@@ -7,15 +7,16 @@ import { profileMs } from '../../../../core/tape/profile';
 import { tape } from '../../../../core/tape/writer';
 import { atOnce } from '../../../cosmos/galaxy/slices';
 import { clamp, cross, dot, hash4, mix, noise, sat, scale, add, smooth, unit, slope } from '../../terrain/noise';
-import { warmthAcross, warmthFromAfar, type WarmthFromAfar, worldClimateSteps, routeClimateSteps, solveClimateCycleSteps, gridOf, climateRecordFromPlanet, type ClimateCycle, type FinerMaps, type WorldClimate } from '../../climate';
-import { interpolateCell } from '../../climate/grid';
+import { ClimateGrid, interpolateCell, solveOnGrids, warmthAcross, warmthFromAfar, type WarmthFromAfar, worldClimateSteps, routeClimateSteps, solveClimateCycleSteps, gridOf, climateRecordFromPlanet, type ClimateCycle, type FinerMaps, type WorldClimate } from '../../climate';
 import { vapourShare } from '../../../../core/physics/matter/vapour';
 import { climbOf, FALLS_WITHIN_KM, rainOfClimb, shareOfRain } from '../../../../core/physics/matter/weather/hill-climate';
 import type { Vector3 } from '../../../../core/physics/light/sunlight';
-import { wet, type Planet, type PlanetSort } from './record';
+import { WORLDS, wet, type Planet, type PlanetSort } from './record';
 import { crustOf, smoothAt, ventsAtScale, volcano, type Crust } from './crust';
 import { balance, basinsOf, raised, settle, settledLift, type Basins } from './basins';
 import { flood, netOf, nodesOf, place, readAt, type Net } from './net';
+import { kepler3 } from '../../../../core/physics/orbits/period';
+import { AU, EARTH_KG, EARTH_M, SUN_KG } from '../../../../universe/systems/record';
 import type { RiverRouting } from '../../waters/rivers/runoff';
 
 export const GLOBE_SIDE = 192, CLIMATE_SIDE = 48;
@@ -359,3 +360,13 @@ export function cellOf(d: Vector3): number {
   return (f * BIN_SIDE + q(d[(a + 2) % 3]!)) * BIN_SIDE + q(d[(a + 1) % 3]!);
 }
 void dot; void mix; void slope;
+
+export function* rehearseGround(): Generator<void, object> {
+  const planet = WORLDS.wet;
+  const record = climateRecordFromPlanet(planet, EARTH_M, { lapseKM: lapse(planet), hasWater: wet(planet) });
+  record.sky.yearS = kepler3(AU, SUN_KG + EARTH_KG);
+  const grid = new ClimateGrid(8);
+  yield;
+  yield* solveOnGrids(record, d => broad(large(planet, d), 0, planet), {}, grid, true);
+  return {};
+}

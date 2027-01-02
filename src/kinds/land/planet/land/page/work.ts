@@ -1,4 +1,4 @@
-import { rehearseGround } from '../../../../../makers/land/planet-sites/living/rehearse';
+import { rehearseGround } from '../../../../../makers/land/planet-sites/living/globe';
 import { SIDE } from '../ground/under';
 import { withSheet } from './samples';
 import { showsDistricts } from './districted';

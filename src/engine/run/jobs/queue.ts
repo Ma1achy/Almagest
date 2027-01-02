@@ -14,7 +14,7 @@ import type { WorkShelf } from '../memory/shelf';
 import { pieceBytes, type Memory } from '../memory/usage';
 import { offeredName } from '../memory/offered';
 import { madeBytes } from '../memory/buffers';
-export { arraysOf, madeBytes } from '../memory/buffers';
+export { arraysOf, arraysToGive, madeBytes } from '../memory/buffers';
 
 export interface Piece {
   level: number;
@@ -40,6 +40,8 @@ export interface JobPlan<R = unknown> {
   keep?: string;
   // source: OURS, work that leaves its hand ready and answers nothing else has nothing to keep
   readies?: true;
+  // source: OURS, an answer about a few seconds that will not come back is not kept on disk; the plan says why, for how many seconds it holds and how many bytes it has at least, and tests/unit/engine/run/jobs/dear-work.test.ts holds it to that
+  passes?: { readonly why: string; readonly holdsS: number; readonly leastBytes: number };
   // source: OURS, an answer whose key holds the eye is seldom asked for twice, and has a small share of the shelf to itself
   ofView?: true;
   into?: string;

@@ -13,7 +13,7 @@ const MOST_WORDS = 18 * MILLION, MOST_ROOMY = 4 * MOST_WORDS;
 const LEFT_LYING = MILLION;
 const wordsOf = ({ extras = [] }: VolumeBoundRecord) => extras.reduce((sum, { length }, i) => i === BILLOWS ? sum : sum + length, 0);
 
-/** One sky passes into the next: each ray draws which of the two it reads, and the share of the one that comes grows over the time of every arrival. */
+// source: OURS, one sky passes into the next: each ray draws which of the two it reads, and the share of the one that comes grows over the time of every arrival
 export function skyTurns(worlds = 4) {
   const turns = new BoundedMap<string, Turn>(worlds);
   let billows: Float32Array | undefined;

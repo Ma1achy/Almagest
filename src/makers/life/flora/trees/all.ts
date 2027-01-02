@@ -23,7 +23,7 @@ function withCousins(all: Record<string, TreeSpecies>) {
   hasCousins = true;
   return all;
 }
-/** Every tree by its name; the cousins of six other worlds are made when one of them is asked for, or all are. */
+// source: OURS, the cousins of six other worlds are made when one of them is asked for, or all are
 export const TREES: Readonly<Record<string, TreeSpecies>> = new Proxy<Record<string, TreeSpecies>>({ ...SPECIES, ...BUSHES, ...ALIEN_TREES, ...HOLM_TREES }, {
   get: (all, k) => typeof k !== 'string' ? Reflect.get(all, k) as TreeSpecies : isWild(k) ? wildNamed(k) : (isCousinTree(k) ? withCousins(all) : all)[k]!,
   has: (all, k) => Reflect.has(typeof k === 'string' && isCousinTree(k) ? withCousins(all) : all, k),

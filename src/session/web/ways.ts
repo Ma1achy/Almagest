@@ -1,3 +1,4 @@
+import { catalogueOf } from '../../universe/catalogue/shared';
 import { mat3ToQuat } from '../../core/physics/frames/rotation';
 import { move, universeFrame, UNIVERSE_CELL_PC, type Vec3 } from '../../core/physics/frames/coordinates';
 import { cameraFocalPx, cameraRotationMatrix, defaultCamera, type CameraState } from '../../engine/render/camera/flight/state';
@@ -31,7 +32,7 @@ import { systemFrames } from '../../engine/simulate/worlds/scene';
 import type { GroundBody } from '../../engine/render/level/system';
 import type { Eye } from '../../engine/render/level/world';
 import { HOME } from '../../universe/address/home';
-import { NOW, openCatalogue, placeOf } from '../../universe/catalogue';
+import { NOW, placeOf } from '../../universe/catalogue';
 import { LEAST } from '../../universe/catalogue/hosts';
 import { AU } from '../../universe/systems/record';
 import { makeSystem } from '../../universe/systems/make';
@@ -138,7 +139,7 @@ function extractWebMarks(tree: WebTree, origin: Vec3, chosen: ReturnType<typeof 
 }
 
 function runWebWay(seed: number): WaySummary {
-  const sky = openCatalogue({ seed, fieldRoom: 90e6 });
+  const sky = catalogueOf(seed);
   const root = universeFrame();
   const origin = placeOf(webCentreMpc).cell;
   const space = { frame: root, cell: origin };
@@ -184,7 +185,7 @@ function runWebWay(seed: number): WaySummary {
 }
 
 function runIntoGalaxyWay(seed: number): WaySummary {
-  const sky = openCatalogue({ seed, fieldRoom: 90e6 });
+  const sky = catalogueOf(seed);
   const root = universeFrame();
   const home = galaxyIn(sky, root, HOME);
   if (!home.ok) return summarizeWay('into-galaxy', 0, [], [], 0);
@@ -416,7 +417,7 @@ async function runOrbitToGroundWay(seed: number): Promise<WaySummary> {
 }
 
 function runTurnWay(seed: number): WaySummary {
-  const sky = openCatalogue({ seed, fieldRoom: 90e6 });
+  const sky = catalogueOf(seed);
   const root = universeFrame();
   const origin = placeOf(webCentreMpc).cell;
   const space = { frame: root, cell: origin };

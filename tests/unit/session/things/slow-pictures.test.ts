@@ -11,18 +11,20 @@ import { key, over, patchFrom, rough } from '../../kinds/land/planet/land/ground
 const R = 1e6, FRAME_S = 1 / 60;
 
 it.each([
-  ['pass in over several pictures where they come quickly', FRAME_S, FRAME_S, 0],
-  ['pass in where pictures stand a little shorter than a passing takes', QUICK_S - .001, QUICK_S - .001, 0],
-  ['stand whole at once where pictures stand as long as a passing takes, but for those at the feet', QUICK_S + .001, QUICK_S + .001, 1],
-  ['pass in after one long wait between quick pictures', FRAME_S, .2, 0],
-])('new pages %s', (_, beforeS, pictureS, whole) => {
+  ['pass in over several pictures where they come quickly', FRAME_S, FRAME_S, 0, 20_000],
+  ['pass in where pictures stand a little shorter than a passing takes', QUICK_S - .001, QUICK_S - .001, 0, 20_000],
+  ['stand whole at once where pictures stand as long as a passing takes', QUICK_S + .001, QUICK_S + .001, 1, 20_000],
+  // source: OURS, an eye inside the wide ground is set on top of it, so the ground carries it
+  ['stand whole at once where pictures stand as long as a passing takes, but for those that carry the eye', QUICK_S + .001, QUICK_S + .001, 1, 0],
+  ['pass in after one long wait between quick pictures', FRAME_S, .2, 0, 20_000],
+])('new pages %s', (_, beforeS, pictureS, whole, upM) => {
   const height = rough(R), late: (() => void)[] = [], new3 = new Set<string>();
   let holds = false, nowS = 0;
   const ground = new FlatGround({ seed: 1, gravity: 9.8, oldestGyr: 4 }, R, () => {}, { stop() {}, ask: (job, done) => {
     const name = job as unknown as PageName, answer = () => { done(patchFrom(height, name), 0); };
     if (holds || name.level > 2) late.push(() => { new3.add(key(name)); answer(); }); else answer();
   } } as PageMaker<Patch>);
-  const view = { ...over([1, .2, .1], 20_000, R), focalPx: 260, widthPx: 400, heightPx: 260 }, foot = view.eye.map(x => x / Math.hypot(...view.eye));
+  const view = { ...over([1, .2, .1], upM, R), focalPx: 260, widthPx: 400, heightPx: 260 }, foot = view.eye.map(x => x / Math.hypot(...view.eye));
   const picture = (s: number) => { const shown = ground.select(view, true, nowS += s, new RowRoom(1 << 30)); ground.end(); return shown; };
   for (let n = 0; n < 600; n++) picture(FRAME_S);
   expect(ground.passing).toBe(false);
@@ -37,7 +39,7 @@ it.each([
   }
   expect(far.length).toBeGreaterThan(0);
   expect(feet.length).toBeGreaterThan(0);
-  expect(feet, 'ground at the feet passes softly').not.toContain(true);
+  if (!whole || !upM) expect(feet, 'ground at the feet passes softly').not.toContain(true); else expect(feet).toContain(true);
   if (whole) expect(far.filter(Boolean).length).toBeGreaterThan(0); else expect(far.every(Boolean)).toBe(false);
   ground.close();
 });

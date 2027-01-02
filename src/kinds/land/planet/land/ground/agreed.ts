@@ -32,7 +32,7 @@ const EDGE = 1e-9, NODES = CELLS + 1, FINEST = two(26);
 
 export interface Stored { readonly stage: number; readonly corners: () => Sheet; readonly texels?: Sheet }
 interface Held { readonly content: number; readonly sheet: () => Sheet; ripe: number; joint: number; wholeS: number; passes: boolean; joins: boolean }
-interface Kept { readonly held: Held; sinceS: number; steps: number; overS: number; joinS: number; joinSteps: number; joinOverS: number; movedS: number }
+interface Kept { readonly held: Held; sinceS: number; steps: number; overS: number; joinS: number; joinSteps: number; joinOverS: number; movedS: number; apartM: number }
 type Weights = ReadonlyMap<number, number>;
 interface Standing { readonly slot: number; readonly name: PageName; readonly covered: number }
 interface Along { readonly contents: readonly number[]; readonly shares: Float64Array }
@@ -74,7 +74,7 @@ export class AgreedGround {
     for (const [sheet, own] of [[() => between ??= corners(), false], [texels && (() => texels), true]] as const) {
       if (!sheet) continue;
       const content = contentOf(stage, level, own), had = before.find(({ held }) => held.content === content) ?? before.find(({ held }) => isOwn(held) === own && sameHeights(held.sheet(), sheet()));
-      next.push({ held: { content, sheet, ripe: had?.held.ripe ?? 0, joint: had?.held.joint ?? 0, wholeS: had?.held.wholeS ?? Infinity, passes: had?.held.passes ?? false, joins: had?.held.joins ?? false }, sinceS: had?.sinceS ?? nowS, steps: had?.steps ?? 0, overS: had?.overS ?? FADE, joinS: had?.joinS ?? nowS, joinSteps: had?.joinSteps ?? 0, joinOverS: had?.joinOverS ?? FADE, movedS: had?.movedS ?? nowS });
+      next.push({ held: { content, sheet, ripe: had?.held.ripe ?? 0, joint: had?.held.joint ?? 0, wholeS: had?.held.wholeS ?? Infinity, passes: had?.held.passes ?? false, joins: had?.held.joins ?? false }, sinceS: had?.sinceS ?? nowS, steps: had?.steps ?? 0, overS: had?.overS ?? FADE, joinS: had?.joinS ?? nowS, joinSteps: had?.joinSteps ?? 0, joinOverS: had?.joinOverS ?? FADE, movedS: had?.movedS ?? nowS, apartM: had?.apartM ?? 0 });
     }
     this.stored[slot] = next;
     this.laid[slot] = undefined;
@@ -286,23 +286,24 @@ export class AgreedGround {
     return out;
   }
 
-  private ripen(pages: readonly Standing[], view: GroundView, nowS: number, changed: Set<number>, pace: Pace, most: number, seen: Seen | undefined, stoodS: number) {
+  private ripen(pages: readonly Standing[], view: GroundView, nowS: number, changed: Set<number>, pace: Pace, most: number, seen: Seen | undefined, stoodS: number, feetOverM: number) {
     // source: OURS, what comes and what leaves has changed these already, and they are laid in this frame whatever passes; one with new ground of its own is counted where it comes, and here for the quarter of a page that it changes beside it, measured on a turn
     let forced = 0;
     if (most < Infinity) for (const slot of changed) if (this.standing[slot]) forced += this.laid[slot] ? 1 : 1 / 4;
     const passing = new Map<number, { kept: Kept; ripe: number; joint: number }[]>(), pausedS = nowS - this.lastS;
     this.lastS = nowS;
-    const eyeM = view.eye.map(x => 1000 * x), fadeS = pace === 'soft' ? FADE : QUICK_S;
+    const eyeM = view.eye.map(x => 1000 * x), fadeS = pace === 'soft' ? FADE : QUICK_S, quick = pace === 'whole' || passesUnseen(stoodS, fadeS);
     this.moving = false;
     for (const { slot, name: { face, level, i, j } } of pages) for (const kept of this.stored[slot] ?? []) {
       const { held } = kept;
       if (held.ripe === 1 && held.joint === 1) continue;
       const wide = two(level), mid = onFace(face, (2 * i + 1) / wide - 1, (2 * j + 1) / wide - 1), long = Math.hypot(...mid), half = texelM(this.radiusM, level) * CELLS / 2;
-      // source: OURS, ground under the eye and on the pages beside that carries the eye with it, so there it always passes softly
-      const atOnce = (pace === 'whole' || passesUnseen(stoodS, fadeS)) && Math.hypot(...mid.map((x, k) => x / long * this.radiusM - eyeM[k]! / Math.hypot(...eyeM) * this.radiusM)) > BESIDE_FEET * half;
+      const atFeet = Math.hypot(...mid.map((x, k) => x / long * this.radiusM - eyeM[k]! / Math.hypot(...eyeM) * this.radiusM)) <= BESIDE_FEET * half;
+      // source: OURS, ground under the eye and on the pages beside that carries the eye with it, so there it always passes softly; what rises by less than the feet stand over it carries no one
+      const carries = (apartM: number) => atFeet && apartM >= feetOverM;
       // source: OURS, over as many steps as it moves half pixels, and at once on ground that has only just come itself
       const stepsOver = (is: 'ripe' | 'joint') => {
-        if (atOnce || seen && !seen(slot, is === 'joint' ? LINE_REACHES : 1)) return 0;
+        if (quick && !atFeet || seen && !seen(slot, is === 'joint' ? LINE_REACHES : 1)) return 0;
         const under = this.chain(slot).filter(({ content }) => content < held.content);
         if (!under.some(({ wholeS }) => nowS - wholeS >= fadeS)) return 0;
         const awayM = Math.max(half / CELLS, Math.hypot(...mid.map((x, k) => x / long * this.radiusM - eyeM[k]!)) - half);
@@ -311,13 +312,15 @@ export class AgreedGround {
           if (one[is]) apartM = Math.max(apartM, sheetsApartM(held.sheet(), one.sheet(), level - depthOf(one.content), { i, j }));
           if (one[is] === 1) break;
         }
+        kept.apartM = is === 'ripe' ? apartM : Math.max(kept.apartM, apartM);
+        if (quick && !carries(apartM)) return 0;
         return Math.min(pace === 'soft' ? MOST_STEPS : QUICK_STEPS, Math.round((MOST_FADING - 1) * apartM * view.focalPx / awayM));
       };
       const begins = (is: 'passes' | 'joins', steps: number) => !steps || this.chain(slot).filter(one => one[is]).length < MOST_FADING - 1;
       if (!held.passes && held.ripe < 1) { kept.sinceS = nowS; kept.steps = stepsOver('ripe'); kept.overS = fadeS; held.passes = begins('passes', kept.steps); }
       // source: OURS, on a line the later of its pages passes, so that a page which has long been whole moves nothing
       if (!held.joins && held.joint < 1) { kept.joinS = nowS; kept.joinSteps = stepsOver('joint'); kept.joinOverS = fadeS; held.joins = begins('joins', kept.joinSteps); }
-      const since = (startS: number, steps: number, overS: number) => steps && !(atOnce && pace === 'whole') ? Math.min(1, Math.max(0, Math.floor(steps * (nowS - startS) / overS) / steps)) : 1;
+      const since = (startS: number, steps: number, overS: number) => steps && (pace !== 'whole' || carries(kept.apartM)) ? Math.min(1, Math.max(0, Math.floor(steps * (nowS - startS) / overS) / steps)) : 1;
       const ripe = since(kept.sinceS, kept.steps, kept.overS), joint = Math.min(ripe, since(kept.joinS, kept.joinSteps, kept.joinOverS));
       if (ripe !== held.ripe || joint !== held.joint) passing.set(slot, [...passing.get(slot) ?? [], { kept, ripe, joint }]);
       else if (ripe === 1) { held.passes = false; if (joint === 1) held.joins = false; }
@@ -390,7 +393,7 @@ export class AgreedGround {
     });
   }
 
-  *settle(pages: readonly Standing[], view: GroundView, nowS: number, lay: (slot: number, sheet: Sheet) => void, pace: Pace = 'soft', most = Infinity, seen?: Seen, stoodS = 0): Generator<void, void> {
+  *settle(pages: readonly Standing[], view: GroundView, nowS: number, lay: (slot: number, sheet: Sheet) => void, pace: Pace = 'soft', most = Infinity, seen?: Seen, stoodS = 0, feetOverM = 0): Generator<void, void> {
     const { changed, standing } = this, left = new Set(this.pages.map(({ slot }) => slot)), dirty = new Set<number>();
     const alike = (a: Standing | undefined, b: Standing) => !!a && a.covered === b.covered && a.name.level === b.name.level && a.name.face === b.name.face && a.name.i === b.name.i && a.name.j === b.name.j;
     for (const page of pages) { left.delete(page.slot); if (!alike(standing[page.slot], page)) changed.add(page.slot); }
@@ -409,7 +412,7 @@ export class AgreedGround {
     // source: OURS, where no ground stood before there is nothing to pass from, and waiting for room would only show the wide ground under a fine page
     const room = this.pages.length ? most : Infinity;
     this.pages = pages;
-    this.ripen(pages, view, nowS, changed, pace, room, seen, stoodS);
+    this.ripen(pages, view, nowS, changed, pace, room, seen, stoodS, feetOverM);
     if (changed.size) mark(changed);
     changed.clear();
     if (!dirty.size) return;

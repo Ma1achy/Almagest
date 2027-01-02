@@ -1,3 +1,4 @@
+import { catalogueOf } from '../../universe/catalogue/shared';
 import { defaultCamera } from '../../engine/render/camera/flight/state';
 import { mat3ToQuat } from '../../core/physics/frames/rotation';
 import { universeFrame, UNIVERSE_CELL_PC } from '../../core/physics/frames/coordinates';
@@ -8,7 +9,7 @@ import { webMarkPoints, webMarkWeights } from '../../engine/render/web/sample.de
 import { makeFrame } from '../../engine/render/frame/world';
 import { loadWeb } from '../../session/flight/load.dev';
 import { webCentreMpc } from '../../session/flight/web';
-import { openCatalogue, placeOf } from '../../universe/catalogue/index';
+import { placeOf } from '../../universe/catalogue/index';
 import { TILE_PERIODS_MPC, webSeams } from '../../universe/web/seams.dev';
 import type { Finding } from '../inspect/body-faults.dev';
 import { testCondition } from '../universe/conditions.dev';
@@ -20,7 +21,7 @@ export function surveyWeb({ flags }: Request) {
   const [seed] = (flags.seeds ?? '1:1').split(':').map(Number);
   if (!Number.isSafeInteger(seed) || seed! < 1) usage('Use --seeds with a positive integer seed');
 
-  const sky = openCatalogue({ seed: seed! });
+  const sky = catalogueOf(seed!);
   const origin = placeOf(webCentreMpc).cell;
   const root = universeFrame();
   const space = { frame: root, cell: origin };

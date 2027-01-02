@@ -31,9 +31,9 @@ export function mostWindSea({ radiusM, waterShare, gravityMS2 }: WatersWorld,
 }
 
 // source: OURS, half again the strongest cyclone that the weather makes, 68 m/s on warm water times 1.5 (weather/sky/storms), over an air so dense that the short waves are at their fullest
-const STRONGEST_MS = 150, DENSEST: GasOverLiquid = { densityKgM3: 1000, kinematicViscosityM2S: 1e-5 };
+const STRONGEST_MS = 150, MOST_AIR_KGM3 = 1e3, DENSEST: GasOverLiquid = { densityKgM3: MOST_AIR_KGM3, kinematicViscosityM2S: 1e-5 };
 
-/** True only where no sea, tide, surge, swash, river, lake or pool can lie; false says that the whole reading must tell. */
+// source: OURS, true only where no sea, tide, surge, swash, river, lake or pool can lie; false says that the whole reading must tell
 export function surelyDry(world: WatersWorld, tracksOfWorld?: () => Answer<readonly StormSwellTrack[]>): (dir: Vector3, footprintM: number, at: Moment) => boolean {
   const water = LIQUID_RECORDS.water;
   let wind: ReturnType<typeof mostWindSea> | undefined, highest: { readonly at: Moment; readonly seaM: number } | undefined;

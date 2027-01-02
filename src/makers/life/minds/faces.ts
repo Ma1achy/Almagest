@@ -1,5 +1,5 @@
 import type { Moment } from '../../../universe/time/clock';
-import type { Vec3M } from './math';
+import type { FlatM, Vec3M } from './math';
 
 export interface ClimateReading {
   readonly kelvin: number;
@@ -19,10 +19,9 @@ export interface PlaceGround {
   readonly openShare: number;
   heightM(xM: number, yM: number): number;
   foodShare(xM: number, yM: number): number;
-  /** All open ground feeds alike: its food share is one. */
   readonly feedsEvenly?: true;
   openAt(xM: number, yM: number): boolean;
-  drinkingPlaces?(homeM: Vec3M, reachM: number, time: Moment): readonly DrinkingPlace[];
+  drinkingPlaces?(homeM: FlatM, reachM: number, time: Moment): readonly DrinkingPlace[];
 }
 
 export interface DrinkingPlace {

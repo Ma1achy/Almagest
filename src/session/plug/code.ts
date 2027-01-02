@@ -34,8 +34,8 @@ export function codeAhead(jobs: Pick<Jobs, 'hands' | 'request'>, list: readonly 
   for (const { id, jobs: of } of list) {
     const resting = typeof of === 'object' ? of.resting : undefined;
     if (!resting) continue;
-    const { job, estimateMs, sector } = resting;
-    heard(jobs.request({ id, jobs: { [job]: { estimateMs, sector: () => sector } } }, job, {}, 'preview'), 'Making ahead what ' + id + ' always needs');
+    const { job, estimateMs, sector, alone } = resting;
+    heard(jobs.request({ id, jobs: { [job]: { estimateMs, sector: () => sector, ...alone && { alone: () => alone } } } }, job, {}, 'preview'), 'Making ahead what ' + id + ' always needs');
   }
 }
 

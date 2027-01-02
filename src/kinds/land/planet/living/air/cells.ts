@@ -3,7 +3,8 @@ import { succeeded } from '../../../../../core/result';
 import type { Clouds } from '../../../../../engine/render/volume/clouds/gives';
 import { localEastNorth } from '../../../../../makers/land/weather/math';
 import type { Weather } from '../../../../../makers/land/weather/gives';
-import { waterOn, type Waters } from '../../../../../makers/land/waters/gives';
+import { waterOn } from '../../../../../core/physics/matter/weather/wet';
+import type { Waters } from '../../../../../makers/land/waters/gives';
 import type { Answer, Spot } from '../../../../../universe/address/faces';
 import { VT_INTERIOR } from '../../../../../universe/web/lattice';
 

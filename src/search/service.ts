@@ -1,8 +1,8 @@
+import { catalogueOf } from '../universe/catalogue/shared';
 import type { HuntRequest, Progress } from './hunt/request';
 import type { scan } from './hunt/ranking';
 import { spawn } from '../core/workers/spawn';
 import { nextTurn } from '../core/workers/turn';
-import { openCatalogue } from '../universe/catalogue';
 import { galaxyKey, type StarAt, type Where } from '../names/place/where';
 import type { FieldRequest, addressedFieldService } from './field/service';
 import type { FieldPage } from './field/page';
@@ -86,7 +86,7 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
         case 'open': {
           changes = new UniverseChanges({ seed: m.seed });
           const seed = changes.seed;
-          finder = new Finder(openCatalogue({ seed }), seed, far(seed), undefined, changes);
+          finder = new Finder(catalogueOf(seed), seed, far(seed), undefined, changes);
           more = outside ?? rings(seed);
           pages = undefined;
           return;
@@ -102,7 +102,7 @@ export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
           const how = m.to.how ?? NONE;
           if (!sameSky(how, finder.look?.how ?? NONE)) {
             const seed = finder.seed;
-            finder = new Finder(openCatalogue({ seed, causes: galaxiesOf(how) }), seed, far(seed), undefined, changes);
+            finder = new Finder(catalogueOf(seed, galaxiesOf(how)), seed, far(seed), undefined, changes);
             finder.setScenes(scenes);
           }
           finder.move(m.to);

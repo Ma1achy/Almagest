@@ -60,7 +60,9 @@ export function herdJobs(takeFor: (universe: UniverseAsked) => Take): JobSource[
       if (held) return succeeded(held);
       const adult = adultOf(species);
       if (!adult.ok) return adult;
-      const compiled = compileBody(adult.value), shape = compiled.ok ? shapeOf(adult.value, compiled.value) : undefined;
+      const compiled = compileBody(adult.value);
+      if (!compiled.ok) return failed({ kind: 'part-not-in-yet', what: 'the skin of ' + species + ', ' + compiled.error.kind });
+      const shape = shapeOf(adult.value, compiled.value);
       if (!shape) return failed({ kind: 'part-not-in-yet', what: 'the skin of ' + species });
       const skin = { shape, rootM: adult.value.joints[0]!.restOffsetM[2] };
       skins.set(key, skin);
@@ -81,9 +83,9 @@ export function herdJobs(takeFor: (universe: UniverseAsked) => Take): JobSource[
       const skin = skinOf(species);
       if (!skin.ok && skin.error.kind === 'part-not-in-yet') { notInYet.add(species); continue; }
       if (!skin.ok) return skin;
-      const posed = motion.value.posed(address);
-      if (!posed.ok) return posed;
-      const { body, way, environment, wind, frame } = posed.value, { shape, rootM } = skin.value;
+      const moving = motion.value.of(address);
+      if (!moving.ok) return moving;
+      const { body, way, environment, wind, frame } = moving.value, { shape, rootM } = skin.value;
       if (way.kind !== 'track') return failed({ kind: 'part-not-in-yet', what: 'the way of ' + species });
       const { gravityMps2, airDensityKgM3, seed } = environment, begun = Math.floor(way.xM.length / 3), stood = landHeights(ground.value, frame, STANDS_M)(way.xM[begun]!, way.yM[begun]!);
       if (!stood.ok) return stood;

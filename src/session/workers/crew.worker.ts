@@ -5,7 +5,7 @@ import { attemptAsync, succeeded, type Result } from '../../core/result';
 import { sharedInput, READY, type CrewCall, type CrewNews, type CrewStep, type Fetching, type Waiting } from '../../engine/run/jobs/crew';
 import { galaxyJobs } from '../../engine/render/web/galaxy-work';
 import { searchCatalogueHere } from '../../universe/catalogue/here';
-import { webCatalogue, webTileJobs } from '../../engine/simulate/web/work';
+import { webTileJobs } from '../../engine/simulate/web/work';
 import { slices } from '../../engine/run/memory/slices';
 import { asksJobs } from '../../engine/run/fields/asks';
 import { codeJobs } from '../plug/code';
@@ -13,7 +13,7 @@ import { pluggedJobs, pluggedNews, type Run } from '../plug/jobs';
 
 const scope = self;
 // source: measured in Node for two galaxies of seed 1, a sky of its own took each galaxy 0.6 to 2.1 s of processor to find its record again
-searchCatalogueHere(webCatalogue);
+searchCatalogueHere();
 const receiveInput = sharedInput();
 const tell = (news: Waiting) => { scope.postMessage(news); };
 const ofSystems = pluggedJobs(undefined, tell), newsOfSystems = pluggedNews(), running = new Map<number, Run>();

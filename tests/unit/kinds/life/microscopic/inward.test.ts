@@ -8,7 +8,7 @@ import { STEP } from '../../../../../src/makers/shared/small/ladder';
 import type { Plug } from '../../../../../src/session/plug/contract';
 import { facesFor } from '../../../../../src/session/plug/faces';
 import { plugFaults } from '../../../../../src/session/plug/register';
-import type { Faces, Take } from '../../../../../src/universe/address/faces';
+import type { Faces } from '../../../../../src/universe/address/faces';
 import { NONE } from '../../../../../src/universe/common';
 import { SECOND, steps } from '../../../../../src/universe/time/clock';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
@@ -20,6 +20,7 @@ import { stepAt, walkLadder } from '../../../../../src/kinds/life/microscopic/in
 import { airViscosityPaS, eyeForScale, inwardMotionAt, latticeVibrationAmplitudeM, waterViscosityPaS } from '../../../../../src/kinds/life/microscopic/inward/physics';
 import { inwardDoctor, inwardVerb } from '../../../../../src/kinds/life/microscopic/inward/verb';
 import { anchorOf, inwardWorld, pointUnder, structureShape } from '../../../../../src/kinds/life/microscopic/inward/world';
+import { standIns } from '../../../names/stand-in';
 import inwardPlug from '../../../../../src/kinds/life/microscopic/plug';
 
 const PLACE = '10/273/448/247/0>8/12/3/0/17>A1';
@@ -514,8 +515,7 @@ describe('inward: cells, atoms and nuclei', () => {
     const { openInward } = await import('../../../../../src/kinds/life/microscopic/inward/face');
     const plugs = mockUniversePlugs({ minerals: { quartz: 1 }, wet: 0.2 }), own = facesFor(plugs, { seed: 12, how: NONE })(inwardPlug as never);
     const asked: string[] = [];
-    const sea = (async (face: string) => face === 'waters'
-      ? succeeded({ of: async () => succeeded({ at: () => succeeded({ surfacePresent: true, bodyKind: 'sea' }) }) }) : own(face as never)) as Take;
+    const sea = standIns({ waters: { at: () => succeeded({ surfacePresent: true, bodyKind: 'sea' as const }) } }, undefined, own);
     const inward = openInward(sea, { seed: 12, how: NONE });
     const here = await inward.of({ address: PLACE, moment: MOMENT });
     if (!here.ok) expect.fail(JSON.stringify(here.error));
@@ -528,7 +528,7 @@ describe('inward: cells, atoms and nuclei', () => {
     expect(Math.abs(liquid.value.sound.speedMps.value / 1466 - 1)).toBeLessThan(0.03);
     expect(resolveStuff('liquid methane', PLACE)).toMatchObject({ ok: false, error: { kind: 'part-not-in-yet' } });
 
-    const world = inwardWorld({ seed: 12, how: NONE, cause: () => 0, wake: () => {}, take: (async (face: string) => { asked.push(face); return succeeded(inward); }) as unknown as Take });
+    const world = inwardWorld({ seed: 12, how: NONE, cause: () => 0, wake: () => {}, take: async face => { asked.push(face); return standIns({ inward })(face); } });
     const level = world.levels({ request: { debug: {} } as never, camera: defaultCamera(), bodies: null }).inward!, frame = childFrame(universeFrame('universe'), { id: PLACE, kind: 'body', unitPc: PC_PER_KM / 1000, radius: 1 });
     const eye = { address: PLACE, time: MOMENT, camera: defaultCamera(), frames: flightFrames(12), at: positionAt(frame, [0, 0, 0.02]), sceneOffset: [0, 0, 0] as [number, number, number], focalPx: 800 };
     const drawn = () => [...level.here({ address: PLACE, frame } as never, eye)] as unknown as { reading: { subject: string } }[];
@@ -560,7 +560,7 @@ describe('inward: cells, atoms and nuclei', () => {
   it('stands on a tile of the ground, which gives only its name, and asks nothing before the eye is within half a metre', () => {
     const radiusM = 6e6, asked: string[] = [], half = 2;
     const pointsM = [[-half, -half], [half, -half], [-half, half], [half, half]].map(([x, y]) => [x!, y!, radiusM] as [number, number, number]);
-    const world = inwardWorld({ seed: 12, how: NONE, cause: () => 0, wake: () => {}, take: ((face: string) => { asked.push(face); return new Promise(() => {}); }) as unknown as Take });
+    const world = inwardWorld({ seed: 12, how: NONE, cause: () => 0, wake: () => {}, take: face => { asked.push(face); return new Promise<never>(() => {}); } });
     const level = world.levels({ request: { debug: {} } as never, camera: defaultCamera(), bodies: null }).inward!, frame = childFrame(universeFrame('universe'), { id: PLACE, kind: 'body', unitPc: PC_PER_KM / 1000, radius: radiusM });
     const standing = (heightM: number, tileLevel: number, distanceM = 0) => {
       const eye = { address: PLACE, time: MOMENT, camera: defaultCamera(), frames: flightFrames(12), at: positionAt(frame, [0.1, 0.1, radiusM + heightM]), sceneOffset: [0, 0, 0] as [number, number, number], focalPx: 800 };

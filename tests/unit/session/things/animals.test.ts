@@ -13,6 +13,7 @@ import { failed, succeeded } from '../../../../src/core/result';
 import type { Answer, Take } from '../../../../src/universe/address/faces';
 import { steps } from '../../../../src/universe/time/clock';
 import { placeKey } from '../../../../src/universe/address/place-key';
+import { inWordsOf, standIns } from '../../names/stand-in';
 
 const grown = bodyOf({ id: 'horse', seed: 2, baseId: 'horse', massKg: 460, heightM: 1.62 });
 if (!grown.ok) throw Error(grown.error.kind);
@@ -25,19 +26,19 @@ it('asks the live herds and the motion face for what the picture draws, and says
   const spot = { direction: [1, 0, 0] as [number, number, number], cellM: 1000 };
   const steady = Array.from({ length: 193 }, () => 0);
   const way = { kind: 'track', originMoment: 0n, stepS: 0.5, blockSteps: 64, firstBlock: 0, phase0: 0, xM: steady, yM: steady, yawRad: steady, grazeShare: steady };
-  const faces: Record<string, object> = {
+  const faces = inWordsOf({
     minds: { herds: async () => succeeded({ near: () => succeeded([{ address: tile + '>thing animal/horse/0/0', individual: 7, species: 'horse', atM: [0, 0, 0], doing: 'rest', why: 'midday' }]) }) },
-    motion: { posed: () => succeeded({ body, way, environment: { gravityMps2: 9.81, seed: 3 }, wind: { waves: [] }, frame: { originM: [6e6, 0, 0], axes: [[0, 1, 0], [0, 0, 1], [1, 0, 0]] } }) },
+    motion: { of: () => succeeded({ body, way, environment: { gravityMps2: 9.81, seed: 3 }, wind: { waves: [] }, frame: { originM: [6e6, 0, 0], axes: [[0, 1, 0], [0, 0, 1], [1, 0, 0]] } }) },
     ground: { radiusM: 6e6, at: () => succeeded({ reliefM: 12, figureRiseM: 0 }) },
     bodies: { grown: () => grown },
-  };
-  const [source] = herdJobs(() => (async (name: string) => succeeded({ of: async () => succeeded(faces[name]) })) as Take);
+  });
+  const [source] = herdJobs(() => standIns(faces));
   const feet = async (walked: object, frame: object, errorM: number) => {
     const read = await source!.jobs!.feet!.run!({ universe: { seed: 1, how: {} }, tile, address: 'one', body: body.record, way: walked, frame, from: '0', errorM } as never) as Answer<Underfoot>;
     return read.ok ? read.value : expect.fail(read.error.kind);
   };
   const run = (without?: string) => {
-    const take = (async (name: string) => { asked.push(name); return name === without ? failed({ kind: 'not-in-yet', face: name, asker: 'test' }) : succeeded({ of: async () => succeeded(faces[name]) }); }) as Take;
+    const given = standIns(faces), take: Take = async face => { asked.push(face); return face === without ? failed({ kind: 'not-in-yet', face, asker: 'test' }) : given(face); };
     const [plan] = herdJobs(() => take);
     return plan!.jobs!.herd!.run!({ universe: { seed: 1, how: {} }, tile, block: '0', spot, radiusM: 900, most: 8 } as never);
   };

@@ -3,6 +3,8 @@ import { attempt, failed } from '../../core/result';
 import type { DrawMessage, DrawRequest, GalaxyDraw, WorldPart, WorldParts } from '../../session/galaxy/draw';
 import type { Answer } from '../../universe/address/faces';
 import type { CatalogueAgeAsk, CatalogueRecordAsk, GalaxyAge, RecordAnswer } from '../../universe/catalogue/read';
+import type { PastAsk } from '../../session/workers/catalogue-plan';
+import type { SystemPast } from '../../universe/ages/system';
 import type { Common } from '../../universe/common';
 import { catalogueCauses } from '../../universe/catalogue/causes';
 import { catalogueKey } from '../../universe/catalogue/key';
@@ -17,6 +19,7 @@ export interface DrawSource {
 
 interface Visit {
   star(ask: StarQuestion): Promise<Answer<StarReading>>;
+  past(ask: PastAsk): Promise<Answer<SystemPast>>;
   draw(ask: DrawRequest): DrawSource;
   hosts(): Promise<Answer<ArrayBuffer>>;
   world<P extends keyof WorldParts>(part: P, ask: Omit<WorldPart, 'part'>): Promise<Answer<WorldParts[P]>>;
@@ -59,7 +62,7 @@ export function shareDraws(worker: Worker, seed: number, how: Common) {
       },
     };
   }
-  const visit = { draw: request, star: (star: StarQuestion) => read<StarReading>({ star }), hosts: () => read<ArrayBuffer>('hosts'),
+  const visit = { draw: request, star: (star: StarQuestion) => read<StarReading>({ star }), past: (past: PastAsk) => read<SystemPast>({ past }), hosts: () => read<ArrayBuffer>('hosts'),
     world: <P extends keyof WorldParts>(part: P, ask: Omit<WorldPart, 'part'>) => read<WorldParts[P]>({ world: { ...ask, part } }),
     record: (record: CatalogueRecordAsk) => read<RecordAnswer>({ record }), age: (age: CatalogueAgeAsk) => read<GalaxyAge>({ age }) };
   visits.set(key, visit);

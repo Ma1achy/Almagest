@@ -7,7 +7,7 @@ import type { Answer, AnswerFault } from '../../../universe/address/faces';
 import type { Moment } from '../../../universe/time/clock';
 import { sayFault } from '../../plug/register';
 
-type Where = Pick<HerdAsked, 'universe' | 'tile'>;
+type Where = Pick<HerdAsked, 'universe' | 'changes' | 'tile'>;
 interface Held { steps?: KeptSteps; errorM: number; asked: number }
 
 // source: ESTIMATE, an animal's bones may lie half a pixel from where the solver has them, and none nearer than this is asked for finer steps
@@ -32,13 +32,13 @@ export class AnimalSteps {
     const errorM = errorAt(awayM, focalPx), stretch = stretchOf(moment);
     const now = this.ask(member, where, stretch, errorM);
     this.ask(member, where, stretch + 1n, errorM);
-    return now ?? this.held.get(this.keyOf(member, stretch - 1n))?.steps;
+    return now ?? this.held.get(this.keyOf(member, where, stretch - 1n))?.steps;
   }
 
-  private keyOf(member: HerdMember, stretch: bigint) { return `${member.address} ${stretch}`; }
+  private keyOf(member: HerdMember, { changes }: Where, stretch: bigint) { return `${member.address} ${changes} ${stretch}`; }
 
   private ask(member: HerdMember, where: Where, stretch: bigint, errorM: number): KeptSteps | undefined {
-    const key = this.keyOf(member, stretch), known = this.held.get(key);
+    const key = this.keyOf(member, where, stretch), known = this.held.get(key);
     this.used.add(key);
     if (known && known.asked <= errorM) return known.steps;
     const entry: Held = known ?? { errorM: Infinity, asked: errorM };
@@ -48,7 +48,7 @@ export class AnimalSteps {
     const run = async (): Promise<Answer<KeptSteps>> => {
       const feet: FeetAsked = { ...stretched, frame, ...where }, underfoot = await work().request<Answer<Underfoot>>(herdPlan, 'feet', feet, 'going');
       if (!underfoot.ok) return underfoot;
-      const asked: StepsAsked = { ...stretched, universe: where.universe, environment, wind, underfoot: underfoot.value };
+      const asked: StepsAsked = { ...stretched, universe: where.universe, changes: where.changes, environment, wind, underfoot: underfoot.value };
       return work().request<Answer<KeptSteps>>(herdPlan, 'steps', asked, 'going');
     };
     heard(attemptAsync(run, (why): AnswerFault => ({ kind: 'not-loaded', face: 'motion', why: String(why) })).then(reply => {

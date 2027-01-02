@@ -1,8 +1,8 @@
-import { getBaseBodyDesign } from '../growth/bases';
+import { designWorn } from '../growth/bases';
 import { CELLS_LONG, HAIRS_MOST } from './dress';
 import type { Shape } from './lines';
 
-const flesh = ({ flesh }: Shape) => { const base = flesh && getBaseBodyDesign(flesh.base); return base?.ok ? base.value.flesh : undefined; };
+const flesh = ({ flesh }: Shape) => flesh && designWorn(flesh.base)?.flesh;
 export const shapeCellM = (shape: Shape): number => (flesh(shape)?.cellM ?? shape.longM / CELLS_LONG) * (shape.flesh?.scale ?? 1);
 
 export function roomOfShape(shape: Shape) {

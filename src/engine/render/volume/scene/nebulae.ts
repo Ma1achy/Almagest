@@ -8,6 +8,7 @@ import { SOLAR_OH } from '../../../../core/physics/light/spectrum/abundances';
 import { sayFault, type Answer, type AnswerFault, type UniverseAsked } from '../../../../universe/address/faces';
 import { written, YEAR_STEPS, type Moment } from '../../../../universe/time/clock';
 import { existingWork, hasWorkers, work } from '../../../run/jobs/index';
+import { Setbacks } from '../../../run/jobs/setbacks';
 import { mapSizes } from '../../../run/level/visible';
 import { cameraRotationMatrix } from '../../camera/flight/state';
 import { cameraIn } from '../../camera/flight/view-axes';
@@ -50,7 +51,6 @@ interface Kept {
   readonly opened: number;
   readonly revision: number;
   readonly moment: Moment;
-  wanted?: boolean;
   nebulae?: readonly NebulaNear[];
   darkClouds?: readonly NebulaNear[];
   readonly stop: AbortController;
@@ -99,6 +99,7 @@ export class GalaxyNebulae {
   private readonly kept = new BoundedMap<string, Kept>(GALAXIES_KEPT);
   private stir?: Float32Array;
   private seen = new Set<string>();
+  private readonly setbacks = new Setbacks();
 
   constructor(
     private readonly universe: UniverseAsked,
@@ -117,20 +118,23 @@ export class GalaxyNebulae {
   letGo(address: string): void {
     this.kept.peek(address)?.stop.abort();
     this.kept.delete(address);
+    this.setbacks.over(address);
   }
 
   clear(): void { for (const address of [...this.kept.keys()]) this.letGo(address); }
 
-  private ask<T>(kept: Kept, name: string, job: keyof typeof interstellarJobs.jobs, wish: object, shows: boolean, take: (made: T) => void, lost?: () => void): void {
+  private ask<T>(kept: Kept, name: string, job: keyof typeof interstellarJobs.jobs, wish: object, shows: boolean, take: (made: T) => void, lost?: (why: string) => void): void {
     const queue = this.jobs ?? (hasWorkers() ? existingWork() ?? work() : undefined);
     if (!queue || kept.asked.has(name)) return;
     kept.asked.set(name, { shows });
     heard(attemptAsync(() => queue.request<T & object>(interstellarJobs, job, wish, shows ? 'finer' : 'nearby', kept.stop.signal),
       (why): AnswerFault => ({ kind: 'not-loaded', face: 'nebulae', why: String(why) })).then(made => {
       kept.asked.delete(name);
-      if (!made.ok) lost?.();
       if (made.ok) take(made.value);
-      else if (!kept.stop.signal.aborted) noteFault('The shape of a nebula could not be made; it stays an even ball', sayFault(made.error));
+      else if (!kept.stop.signal.aborted) {
+        lost?.(sayFault(made.error));
+        noteFault('The shape of a nebula could not be made; it stays an even ball', sayFault(made.error));
+      }
       this.wake();
     }), 'The shape of a nebula');
   }
@@ -138,13 +142,15 @@ export class GalaxyNebulae {
   private lightOf(address: string, kept: Kept, nebulae: readonly NebulaNear[], bands: Channels, bandsKey: string, from = 0, watts = new Float32Array(3 * nebulae.length)): void {
     const some = nebulae.slice(from, from + LIT_AT_ONCE), last = from + LIT_AT_ONCE >= nebulae.length, name = 'light ' + bandsKey;
     const wish: NebulaLightAsk = { ...this.place(address, kept), from, nebulae: some, bands: bands.bands, bandsKey };
+    const lost = (why: string) => { kept.lighting.delete(name); this.setbacks.add(address + name, why, this.wake); };
     this.ask<NebulaLightResult>(kept, last ? name : `${name}/${from}`, 'nebula-light', wish, true, ({ result }) => {
-      if (!result.ok) { kept.lighting.delete(name); return; }
+      if (!result.ok) return lost(sayFault(result.error));
       watts.set(result.value, 3 * from);
       if (!last) return this.lightOf(address, kept, nebulae, bands, bandsKey, from + LIT_AT_ONCE, watts);
       kept.lighting.delete(name);
       kept.watts.set(bandsKey, watts);
-    }, () => { kept.lighting.delete(name); });
+      this.setbacks.over(address + name);
+    }, lost);
   }
 
   private place(address: string, { moment, revision }: Kept): GalaxyRegionsAsk {
@@ -235,18 +241,18 @@ export class GalaxyNebulae {
       this.letGo(address);
       this.kept.set(address, kept);
     }
-    if (shaped && !kept.nebulae && !kept.wanted) {
-      const made = kept;
-      made.wanted = true;
+    if (shaped && !kept.nebulae && !kept.asked.has('nebulae') && !this.setbacks.waits(address)) {
+      const made = kept, lost = (why: string) => { this.setbacks.add(address, why, this.wake); };
       this.ask<GalaxyRegionsResult>(made, 'nebulae', 'nebulae', this.place(address, made), true, ({ result }: { result: Answer<readonly NebulaNear[]> }) => {
-        if (!result.ok) return;
+        if (!result.ok) return lost(sayFault(result.error));
+        this.setbacks.over(address);
         made.darkClouds = result.value.filter(isCloud);
         made.nebulae = made.darkClouds.length ? result.value.filter(nebula => !isCloud(nebula)) : result.value;
-      });
+      }, lost);
       if (!this.stir) this.ask<StirMade>(made, 'stir', 'stir', {}, true, ({ words }) => { this.stir = viewed(words); });
     }
     const light = 'light ' + bandsKey, waits = !kept.tried.has(light) || kept.lighting.has(light);
-    if (shaped && kept.nebulae && !kept.watts.has(bandsKey) && !kept.lighting.has(light)) {
+    if (shaped && kept.nebulae && !kept.watts.has(bandsKey) && !kept.lighting.has(light) && !this.setbacks.waits(address + light)) {
       kept.tried.add(light);
       kept.lighting.add(light);
       this.lightOf(address, kept, kept.nebulae, bands, bandsKey);

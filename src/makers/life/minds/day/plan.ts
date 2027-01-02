@@ -16,7 +16,9 @@ import {
   subVec3,
   turnFlatVec3,
   unitFlatVec3,
+  unraised,
   ZERO_VEC3,
+  type FlatM,
   type Vec3M,
 } from '../math';
 import { walkFromMeeting, type ScheduledMeeting, type SolvedMeeting } from './meetings';
@@ -28,10 +30,10 @@ import { windowChance, windowSeedOf, type GroupWindowPlan } from './window';
 // source: 16 s per grazing bout, 0.045 m/s herd creep speed during grazing stays (OLD-exact-minds herd.rs)
 export const FEED_BOUT_S = 16.0;
 
-export interface PlainMemberState {
-  readonly positionM: Vec3M;
-  readonly velocityMps: Vec3M;
-  readonly facingDir: Vec3M;
+export class PlainMemberState {
+  private raisedM?: Vec3M;
+  constructor(private readonly ground: OpenGround, readonly placeM: FlatM, readonly velocityMps: Vec3M, readonly facingDir: Vec3M) {}
+  get positionM(): Vec3M { return this.raisedM ??= this.ground.on(...this.placeM); }
 }
 
 export interface ClosedDayPiece {
@@ -71,7 +73,7 @@ function drawHabits(plan: GroupWindowPlan, slotIndex: number): SlotHabits {
   return {
     lagS: 12.0 * windowChance(seed, 1),
     boutPhaseS: FEED_BOUT_S * windowChance(seed, 2),
-    leavesM: addVec3(plan.fromM, plan.seatsBeforeM[slotIndex] ?? ZERO_VEC3),
+    leavesM: addVec3(unraised(plan.fromM), plan.seatsBeforeM[slotIndex] ?? ZERO_VEC3),
     arrivesM: addVec3(end.positionM, plan.seatsNowM[slotIndex] ?? ZERO_VEC3),
     standFacing: plan.route.lengthM >= 20
       ? turnFlatVec3(end.direction, (windowChance(yawSeed, 1) - 0.5) * 1.1)
@@ -114,7 +116,7 @@ function feedingBiteOffsetM(
     const angle = TAU_RAD * (((k >>> 0) / 4294967296));
     const r = 0.85 * Math.sqrt((streamOf(k, 0x62726164, cand) >>> 0) / 4294967296);
     const delta: Vec3M = [r * cos(angle), r * sin(angle), 0];
-    const probe = addVec3(addVec3(plan.toM, creepBase), delta);
+    const probe = addVec3(addVec3(unraised(plan.toM), creepBase), delta);
     const food = ground.foodAt(probe[0], probe[1], plan.activeChanges);
     if (food > bestFood) {
       bestFood = food;
@@ -196,11 +198,8 @@ export function memberPlainAt(
       const solved = resolveMeeting(plan.meeting), inside = solved.stateAt(plan.meetingSide, slotIndex, time);
       const { positionM, velocityMps } = elapsedS < meetEndS ? inside :
         walkFromMeeting(inside, addVec3(afterBase, seat1), elapsedS - meetEndS, plan.durationS - meetEndS, plan.cruiseSpeedMps);
-      return {
-        positionM: [positionM[0], positionM[1], ground.face.heightM(positionM[0], positionM[1])],
-        velocityMps,
-        facingDir: unitFlatVec3(lengthVec3(velocityMps) > 0.08 ? velocityMps : subVec3(plan.meeting.placeM, positionM)),
-      };
+      return new PlainMemberState(ground, [positionM[0], positionM[1]], velocityMps,
+        unitFlatVec3(lengthVec3(velocityMps) > 0.08 ? velocityMps : subVec3(plan.meeting.placeM, positionM)));
     }
   }
 
@@ -214,11 +213,7 @@ export function memberPlainAt(
         const speed = goneSpeedMps(elapsedS - lagS, directLen, 0.9);
         const dir = unitFlatVec3(direct);
         const xy = mixVec3(startPos, arrivePos, share);
-        return {
-          positionM: [xy[0], xy[1], ground.face.heightM(xy[0], xy[1])],
-          velocityMps: scaleVec3(dir, speed),
-          facingDir: dir,
-        };
+        return new PlainMemberState(ground, [xy[0], xy[1]], scaleVec3(dir, speed), dir);
       }
     }
   } else {
@@ -230,17 +225,13 @@ export function memberPlainAt(
       const narrow = 1 - 0.35 * smoothStep(0, 0.2, share) * (1 - smoothStep(0.8, 1.0, share));
       const seatOffset = scaleVec3(mixVec3(seat0, seat1, easeQuintic(share)), narrow);
       const xy = addVec3(along.positionM, seatOffset);
-      return {
-        positionM: [xy[0], xy[1], ground.face.heightM(xy[0], xy[1])],
-        velocityMps: scaleVec3(along.direction, speed),
-        facingDir: along.direction,
-      };
+      return new PlainMemberState(ground, [xy[0], xy[1]], scaleVec3(along.direction, speed), along.direction);
     }
   }
 
   if (plan.stayActivity !== 'feed' || elapsedS < lagS + plan.travelDurationS) {
     const base = elapsedS < lagS ? startPos : arrivePos;
-    if (own.standing?.baseM !== base) own.standing = { baseM: base, state: { positionM: [base[0], base[1], ground.face.heightM(base[0], base[1])], velocityMps: ZERO_VEC3, facingDir: standFacing } };
+    if (own.standing?.baseM !== base) own.standing = { baseM: base, state: new PlainMemberState(ground, [base[0], base[1]], ZERO_VEC3, standFacing) };
     return own.standing.state;
   }
 
@@ -255,19 +246,16 @@ export function memberPlainAt(
   const goneShare = stepDist > 1e-6 ? goneDistanceM(withinBoutS, stepDist, 0.72) / stepDist : 1;
   const stepSpeed = stepDist > 1e-6 ? goneSpeedMps(withinBoutS, stepDist, 0.72) : 0;
   const stepDir = stepDist > 1e-6 ? unitFlatVec3(stepVec) : (lengthVec3(plan.creepVelocityMps) > 0 ? unitFlatVec3(plan.creepVelocityMps) : standFacing);
-  const xy = addVec3(addVec3(plan.toM, seat1), mixVec3(biteA, biteB, goneShare));
+  const xy = addVec3(addVec3(unraised(plan.toM), seat1), mixVec3(biteA, biteB, goneShare));
 
-  const state = {
-    positionM: [xy[0], xy[1], ground.face.heightM(xy[0], xy[1])],
-    velocityMps: addVec3(plan.creepVelocityMps, stepDir, stepSpeed),
-    facingDir: stepDir,
-  } as const;
+  const state = new PlainMemberState(ground, [xy[0], xy[1]], addVec3(plan.creepVelocityMps, stepDir, stepSpeed), stepDir);
   // source: OURS, once the step to a bite is done the animal stands at it until the next
   if (goneShare === 1 && stepSpeed === 0) own.grazing = { bout: boutIndex, fromS: withinBoutS, state };
   return state;
 }
 
-export function closedPiecesOfWindow(plan: GroupWindowPlan): ClosedDayPiece[] {
+export function closedPiecesOfWindow(plan: GroupWindowPlan, ground: OpenGround): ClosedDayPiece[] {
+  const goalM = ground.on(...plan.toM);
   const pieces: ClosedDayPiece[] = [];
   const travelSteps = BigInt(Math.round(plan.travelDurationS * 1000)) * SECOND / 1000n;
   const arriveAt = plan.start + travelSteps;
@@ -278,8 +266,8 @@ export function closedPiecesOfWindow(plan: GroupWindowPlan): ClosedDayPiece[] {
       end: arriveAt,
       activity: 'travel',
       reason: `moving toward ${plan.stayActivity} ground (${plan.reason})`,
-      fromM: plan.fromM,
-      toM: plan.toM,
+      fromM: ground.on(...plan.fromM),
+      toM: goalM,
     });
   }
 
@@ -291,7 +279,7 @@ export function closedPiecesOfWindow(plan: GroupWindowPlan): ClosedDayPiece[] {
         end: plan.meeting.start,
         activity: plan.stayActivity === 'hunt' || plan.stayActivity === 'mate' || plan.stayActivity === 'trade' || plan.stayActivity === 'quarrel' ? 'feed' : plan.stayActivity,
         reason: `gathering before ${plan.meeting.kind}`,
-        fromM: plan.toM,
+        fromM: goalM,
         toM: plan.meeting.placeM,
       });
     }
@@ -321,8 +309,8 @@ export function closedPiecesOfWindow(plan: GroupWindowPlan): ClosedDayPiece[] {
       activity: plan.stayActivity,
       ...plan.waterStop && { waterStop: plan.waterStop },
       reason: plan.reason,
-      fromM: plan.toM,
-      toM: addVec3(plan.toM, plan.creepVelocityMps, Math.max(0, plan.durationS - plan.travelDurationS)),
+      fromM: goalM,
+      toM: addVec3(goalM, plan.creepVelocityMps, Math.max(0, plan.durationS - plan.travelDurationS)),
     });
   }
   return pieces;

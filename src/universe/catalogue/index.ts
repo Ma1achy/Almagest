@@ -88,7 +88,7 @@ const STEPS = 180, D0_MPC = 0.01, LN_RATIO = log(1.5e6) / STEPS, RATIO = exp(LN_
 const shellMpc = Array.from({ length: STEPS + 2 }, (_, i) => D0_MPC * whole(RATIO, i));
 const SLACK_MPC = 0.25, TURN_RAD = 0.05;
 
-export interface Options { seed?: number; causes?: CatalogueCauses;   hostRoom?: number; fieldRoom?: number }
+export interface Options { seed?: number; causes?: CatalogueCauses;   hostRoom?: number; fieldRoom?: number; fieldMade?: () => void }
 
 export class Sky implements Catalogue {
   readonly law;
@@ -105,7 +105,7 @@ export class Sky implements Catalogue {
   constructor(private readonly o: Options = {}) {
     this.seed = o.seed ?? 1;
     this.room = o.hostRoom ?? 26e6;
-    this.web = new Web(this.seed, o.fieldRoom ?? 30e6);
+    this.web = new Web(this.seed, o.fieldRoom ?? 30e6, o.fieldMade);
     this.law = catalogueCosmology(o.causes);
     this.epochs = new CatalogueEpochs(this.law);
     this.key = catalogueKey(this.seed, o.causes);

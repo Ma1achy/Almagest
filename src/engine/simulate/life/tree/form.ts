@@ -1,3 +1,4 @@
+import { ledger } from '../../../../core/memory/ledger';
 import * as det from '../../../../core/math/det';
 import { broken, failed, succeeded, type Result } from '../../../../core/result';
 import { isWild } from '../../../../makers/life/flora/trees/wild';
@@ -42,10 +43,9 @@ export interface Form { S: Species; K: Skel; puts: (Put | null)[]; bunches: Bunc
 export const grownOf = (k: FormKey): Skel => grow(placedSpecies(k.species), placeOf(k));
 export const placeOf = (k: FormKey): Place => ({ ...(k.as ?? { ...STANDS[k.stand]!, seed: 17 + 31 * k.stand }), g: k.g / 10 });
 const variants = new WeakMap<Species, Shoot[]>();
-const held = new Map<string, Form>();
-const HELD = 240_000;
-let weight = 0;
-const weightOf = (f: Form) => EACH * f.bunches.length + f.K.n;
+// source: heap of a hand after the woods of 300 places on a living world (2 January 2027): 33,966 fallen logs of a few nodes each held 87 MB
+const FORM_BYTES = 2600, PUT_BYTES = 160, NODE_BYTES = 200;
+const held = ledger.map<string, Form>('forms of trees', f => FORM_BYTES + PUT_BYTES * EACH * f.bunches.length + NODE_BYTES * f.K.n);
 function shootsOf(S: Species): Shoot[] {
   let shoots = variants.get(S);
   if (!shoots) variants.set(S, shoots = Array.from({ length: VARIANTS }, (_, i) => shoot(S.shoot, S.leaf, 31 * i + 7)));
@@ -53,7 +53,7 @@ function shootsOf(S: Species): Shoot[] {
 }
 export function formOf(k: FormKey): Form {
   const name = nameOf(k), had = held.get(name);
-  if (had) { held.delete(name); held.set(name, had); return had; }
+  if (had) return had;
   const own = placedSpecies(k.species), S = k.bare && !own.evergreen && tipOf(own) ? { ...own, shoot: { ...own.shoot, extra: undefined } as Species['shoot'] } : own;
   const K = k.log ? lying(k.log) : grow(S, placeOf(k));
   const shoots = shootsOf(S);
@@ -67,14 +67,7 @@ export function formOf(k: FormKey): Form {
     return sky;
   };
   const f: Form = { ...made, get sky() { return opened(); }, get puts() { opened(); return made.puts; } };
-  held.set(name, f);
-  weight += weightOf(f);
-  for (const [old, form] of held) {
-    if (weight <= HELD || form === f) break;
-    held.delete(old);
-    weight -= weightOf(form);
-  }
-  return f;
+  return held.set(name, f);
 }
 
 export function lying(log: NonNullable<FormKey['log']>): Skel {

@@ -12,18 +12,18 @@ export async function addressedPose(asked: PlaceAsked, args: readonly string[], 
   if (!asked.address || !id) return failed({ kind: 'usage', say: 'Give a world address and an individual or species ID.' });
   const motion = await atPlace(take, 'motion', asked);
   if (!motion.ok) return motion;
-  const tell = (motionPose: ReturnType<typeof motion.value.posed>): Result<AddressedPose, PoseFault> => {
+  const tell = (motionPose: Awaited<ReturnType<typeof motion.value.posed>>): Result<AddressedPose, PoseFault> => {
     if (!motionPose.ok) return motionPose;
     const { body, way, environment, wind, heightAt, frame } = motionPose.value;
     const posed = poseBodyOn(body, way, environment, asked.moment, heightAt, { wind });
     return posed.ok ? succeeded({ ...posed.value, frame }) : posed;
   };
-  if (action === 'individual') return tell(motion.value.posed(id));
+  if (action === 'individual') return tell(await motion.value.posed(id));
   const [individual, ageShare, east, north, up, cellM] = rest.map(Number);
   if (rest.length !== 6 || !Number.isSafeInteger(individual) || !Number.isFinite(ageShare) || !Number.isFinite(cellM) ||
       !Number.isFinite(east! + north! + up!) || Math.abs(Math.hypot(east!, north!, up!) - 1) > 1e-6) {
     return failed({ kind: 'usage', say: 'Give a whole individual number, age share, unit direction and cell size in metres.' });
   }
-  return tell(motion.value.at({ species: id, individual: individual!, ageShare: ageShare!,
+  return tell(await motion.value.at({ species: id, individual: individual!, ageShare: ageShare!,
     spot: { direction: [east!, north!, up!], cellM: cellM! } }, { kind: 'still', atM: [0, 0], yawRad: 0 }));
 }

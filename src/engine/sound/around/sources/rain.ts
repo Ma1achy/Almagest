@@ -1,4 +1,4 @@
-import { waterOn } from '../../../../makers/land/waters/gives';
+import { waterOn } from '../../../../core/physics/matter/weather/wet';
 import { sayFault } from '../../../../universe/address/faces';
 import { AS_IT_LIES } from '../../../simulate/matter/surface/solid';
 import { byName } from '../../../../core/random/chain';
@@ -42,6 +42,7 @@ export function rainLayer(here: Around): Layer {
       let law: string, onto: string, heightM = low.value + 0.05;
       const surface: Pick<Sounding['make'], 'stuffs' | 'ground'> = {};
       const water = waters.ok ? waterOn(waters.value, spot) : undefined;
+      if (water && !water.ok) missing.add(sayFault(water.error));
       const flooded = water?.ok && water.value && water.value.surfaceLevelM >= low.value ? water.value : undefined;
       const leaves = !flooded && life.ok ? here.coverWeb?.(20) ?? life.value.web({ ...spot, cellM: 20 }) : undefined;
       if (flooded) { law = 'rain-water'; onto = 'water'; heightM = flooded.surfaceLevelM; }

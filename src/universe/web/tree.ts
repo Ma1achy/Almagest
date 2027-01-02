@@ -21,7 +21,7 @@ const sizeOf = (p: Packed) => p.data.reduce((s, d) => s + d.byteLength, 0);
 export class Web {
   readonly held = new Map<string, Knot>();
   bytes = 0; made = 0; seconds = 0; readonly byLevel = new Array(FINEST + 1).fill(0) as number[];
-  constructor(readonly seed: number, public room = 30e6) {}
+  constructor(readonly seed: number, public room = 30e6, private readonly onMade?: () => void) {}
 
   knot(level: number, cell: Vec3): Knot {
     const k = tileName({ level, cell }), old = this.held.get(k);
@@ -39,10 +39,18 @@ export class Web {
     const box = tileBox(level, cell), p = parentBox(box.lo, box.n), over = parent?.total ?? (yield* aboveSteps(this.seed, level - 1, p.lo, p.n));
     const t0 = profileMs(), made = this.make(level, cell, box, parent, over);
     this.seconds += (profileMs() - t0) / 1000; this.made++; this.byLevel[level]!++;
-    this.held.set(k, made); this.bytes += made.bytes;
+    this.held.set(k, made); this.bytes += made.bytes; this.onMade?.();
     for (const [q, v] of this.held) { if (this.bytes <= this.room || v === made || v === parent) break; this.held.delete(q); this.bytes -= v.bytes; }
     yield;
     return made;
+  }
+  // source: OURS, a fine field serves the tiles of its own cell alone, those above it all that come later
+  letOneGo(room: number): boolean {
+    const held = [...this.held], [key, oldest] = held.find(([, { level }]) => level === FINEST) ?? (this.bytes > room ? held[0] : undefined) ?? [];
+    if (key === undefined || !oldest) return false;
+    this.held.delete(key);
+    this.bytes -= oldest.bytes;
+    return true;
   }
   forget() { this.held.clear(); this.bytes = 0; }
 

@@ -1,4 +1,4 @@
-import { waterOn } from '../../../../makers/land/waters/gives';
+import { waterOn } from '../../../../core/physics/matter/weather/wet';
 import { sayFault } from '../../../../universe/address/faces';
 import { scale, unit } from '../../../../core/math/vec';
 import { byName } from '../../../../core/random/chain';

@@ -156,7 +156,7 @@ export function buildBeingLifeHistory(
   const diedAt = solvedHunt?.decisionAt ?? death.at;
   const deathPlaceM = solvedHunt?.decisionPlaceM
     ?? region.beingAt(span.id, diedAt - SECOND)?.positionM
-    ?? groupHomeOf(region.world, rec, target.groupIndex, pop.groupCount).centerM;
+    ?? region.world.ground.on(...groupHomeOf(region.world, rec, target.groupIndex, pop.groupCount).centerM);
   const actualDiedYear = lastYear;
 
   const lifeMeetings: BeingLifeHistory['meetings'][number][] = [];
@@ -216,7 +216,7 @@ export function buildGroupDayLine(
 
   for (let w = 0; w < countWin; w++) {
     const plan = region.groupWindowPlan(rec, groupIndex, firstWin + BigInt(w));
-    pieces.push(...closedPiecesOfWindow(plan));
+    pieces.push(...closedPiecesOfWindow(plan, region.world.ground));
     if (plan.meeting) meetings.push(plan.meeting);
     const stepsCount = Math.max(2, samplesPerWindow);
     for (let k = 0; k < stepsCount; k++) {

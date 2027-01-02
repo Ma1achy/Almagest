@@ -1,3 +1,4 @@
+import { smoothstep01 } from '../../../core/math/smooth';
 import type { CameraState } from '../camera/flight/state';
 import { convert, PC_PER_KM, type Frame, type Vec3 } from '../../../core/physics/frames/coordinates';
 import { viewAxes } from '../camera/flight/view-axes';
@@ -11,6 +12,9 @@ import type { StarHome } from '../star-life/level';
 
 /** Radius on the picture from which a galaxy is more than its mark, px. source: tools/measure/perf, some tens of galaxies in a filament's picture are as wide, and hundreds from 3 px */
 export const OPEN_PX = 8;
+export const WHOLE_PX = 100;
+// source: OURS, the stars drawn from a galaxy's laws come with its size, so that one that was near once looks as one that was not
+export const fieldShown = (radiusPx: number) => smoothstep01(WHOLE_PX, 2 * WHOLE_PX, radiusPx);
 export const marksFor = (radiusPx: number, perPx2: number) => perPx2 * Math.max(0, radiusPx ** 2 - OPEN_PX ** 2);
 const metresOf = (unitPc: number) => unitPc * 1000 / PC_PER_KM;
 

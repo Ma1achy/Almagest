@@ -7,6 +7,7 @@ import { firstGalaxy, type StartFault } from './start';
 import { profileMs } from '../../core/tape/profile';
 import { PC_PER_KM, type Frame } from '../../core/physics/frames/coordinates';
 import type { Galaxies, OpenGalaxy } from '../../engine/render/level/galaxies';
+import { WHOLE_PX } from '../../engine/render/level/galaxies';
 import { FlatFirstStars, FlatStars } from '../../engine/render/debug-picture/points/stars';
 import { previewStars, galaxyJobs, madeGalaxy, type FirstStars, type GalaxyAsk, type GalaxyMade } from '../../engine/render/web/galaxy-work';
 import { jobKey, type Jobs, type Reason } from '../../engine/run/jobs/queue';
@@ -28,7 +29,6 @@ const KEPT_RECORDS = 600;
 const MOST_AHEAD = 4;
 // source: level/forecast.ts, one and a half times the work of a maker
 const LEAD = 1.5;
-const WHOLE_PX = 100;
 const RETAIN_MS = galaxyJobs.jobs.made.estimateMs;
 
 export interface QueuedGalaxies {

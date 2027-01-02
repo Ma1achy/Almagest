@@ -72,7 +72,7 @@ export function weatherFrom(take: Take): Faces['weather'] {
   } };
 }
 
-/** What falls in a year in each band of latitude, over what the climate gives there: nothing where no climate is solved. */
+// source: OURS, what falls in a year in each band of latitude, over what the climate gives there: nothing where no climate is solved
 export async function* rainTableSteps(take: Take, asked: PlaceAsked): AsyncGenerator<void, Answer<RainTable | undefined>> {
   const causes = await causesOf(take, asked);
   if (!causes.ok) return causes;

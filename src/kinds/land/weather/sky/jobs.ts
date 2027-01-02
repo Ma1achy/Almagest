@@ -22,13 +22,13 @@ export interface MadeAir { readonly result: Answer<SkyAirStrip | undefined> }
 const SLICE_MS = 8;
 // source: measured in node on a shared 2.1 GHz server, 7 s for the first sky and some 90 s for the whole one
 // source: OURS, the block of noise of all clouds is made ahead in one hand, so every sky is laid in that one
-export const LAYER = { job: 'sky-layer', estimateMs: 640, sector: 0.99 } as const;
+export const LAYER = { job: 'sky-layer', estimateMs: 320, sector: 0.99, alone: 'cloud noise' } as const;
 const sector = () => LAYER.sector;
 const skyPlan = { world: worldOf, estimateMs: 15000, keep: 'laid-sky-2 ' + WEATHER_LAW, hungMs: 600000, sliceMs: () => SLICE_MS, sector,
   key: ({ air: omitted, ...asked }: SkyRequest) => JSON.stringify(asked) };
 // source: seed 1 A2 in Node on an M3, 768 of the 4608 places of a globe, .27 ms each, in a hand that was told of its world
 const airPlan = { world: worldOf, estimateMs: 250, keep: 'sky-air-1 ' + WEATHER_LAW, sliceMs: () => SLICE_MS };
-const layerPlan = { estimateMs: LAYER.estimateMs, sector, readies: true as const };
+const layerPlan = { estimateMs: LAYER.estimateMs, sector, alone: () => LAYER.alone, readies: true as const };
 // source: the same, .25 to .6 s to open the weather and the light of a world
 const readyPlan = { world: worldOf, estimateMs: 400, readies: true as const, sliceMs: () => SLICE_MS, sector, remember: true, key: ({ seed, how, address }: ReadyRequest) => JSON.stringify([seed, how, address]) };
 export const skyJobs = { id: 'cloud-volumes', jobs: { sky: skyPlan, 'sky-air': airPlan, 'sky-ready': readyPlan, 'sky-layer': layerPlan } };

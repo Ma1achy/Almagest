@@ -7,7 +7,8 @@ import { attempt, broken } from '../../../core/result';
 import { deadlineAction } from '../../../core/workers/deadline-action';
 import { profileMs } from '../../../core/tape/profile';
 import { handCount } from '../../../core/workers/cores';
-import { arraysOf, SHORT_MS, type Crew, type JobSource, type Opened, type Slice } from './queue';
+import { arraysToGive, SHORT_MS, type Crew, type JobSource, type Opened, type Slice } from './queue';
+import { isKeptHere, keepHere } from '../../../core/memory/kept';
 import { AHEAD_MS } from '../level/forecast';
 
 export { AHEAD_MS };
@@ -233,6 +234,14 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
       const h = hand ?? own ?? (c.behind ? all.filter(isLate).sort((a, b) => load(a) - load(b))[0] : undefined) ?? (local && !local.calls.size ? local : undefined) ?? from.find(x => x.ready && !x.calls.size) ?? from.find(x => !x.calls.size)
         ?? (more || !from.length ? start() : from.reduce((a, b) => weight(b) < weight(a) ? b : a)),
         id = next++;
+      // source: the same page of 2 January 2027, a question without data broke here after the hand had it in its list: nobody answered, and a sound hand was ended for it every 20 s
+      const { shared } = c, given = shared !== undefined && typeof c.data === 'object' && c.data ? c.data as Record<string, object | undefined> : undefined;
+      const input = given?.[shared!];
+      let data = c.data;
+      if (input && h.input === input) {
+        const { [shared!]: omitted, ...rest } = given!;
+        data = rest;
+      }
       if (c.alone !== undefined) h.holds.add(c.alone);
       h.calls.set(id, c);
       if (c.first && h.calls.size > 1) {
@@ -243,13 +252,6 @@ export function workerCrew(make: () => CrewPort, hands = handCount(), nowMs = pr
         });
       }
       if (h.ready && h.calls.size === 1) watch(h);
-      const shared = c.shared;
-      const input = shared && (c.data as Record<string, object>)[shared];
-      let data = c.data;
-      if (input && shared && h.input === input) {
-        const { [shared]: omitted, ...rest } = c.data as Record<string, unknown>;
-        data = rest;
-      }
       const sent = attempt(() => h.worker.postMessage({
         id, source: c.source, job: c.job, data, ...input && { shared }, ...c.through ? { through: true } : c.pause && { slices: true },
       } satisfies CrewCall, c.move ?? []), cause => ({ kind: 'send', cause } as const));
@@ -321,7 +323,7 @@ export function answer(
       const owner = sources.find(k => k.id === source), work = owner?.jobs?.[job];
       if (!work) return { reply: { id, error: `No job '${job}' of '${source}'` }, move: [] };
       const start = profileMs(), made = prepared?.(owner!, job, data) ?? work.run(data);
-      return { reply: { id, made, ms: profileMs() - start, atMs: performance.timeOrigin + start, workedFromMs: performance.timeOrigin + start, ...weighed(made) }, move: arraysOf(made) };
+      return { reply: { id, made, ms: profileMs() - start, atMs: performance.timeOrigin + start, workedFromMs: performance.timeOrigin + start, ...weighed(made) }, move: arraysToGive(made) };
     } catch (e) { return { reply: { id, error: e instanceof Error ? e.stack ?? e.message : String(e) }, move: [] }; }
   };
 }
@@ -332,10 +334,12 @@ export function answerJobs(sources: readonly JobSource[], prepared?: Parameters<
     const start = profileMs(), result = run(call), { reply } = result;
     if ('made' in reply && reply.made instanceof Promise) {
       try {
-        reply.made = await reply.made;
+        const made: object = await reply.made;
+        if (isKeptHere(reply.made)) keepHere(made);
+        reply.made = made;
         reply.ms = profileMs() - start;
         Object.assign(reply, weighed(reply.made));
-        result.move = arraysOf(reply.made);
+        result.move = arraysToGive(reply.made);
       } catch (error) {
         return { reply: { id: call.id, error: String(error) }, move: [] };
       }

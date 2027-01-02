@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse, usage, devices } from '../../../src/ui/verbs.mjs';
 import { handPage, startHand } from './hand-page.mjs';
-import { checkShots, findShot, shotFlight, shotList, shotNamed, shotStart } from './shots.mjs';
+import { checkShots, findShot, shotFlight, shotList, shotNamed, shotStart, universeOf } from './shots.mjs';
 import { onlySession, restingBrowser } from '../rest.mjs';
 
 export const settings = {
@@ -15,7 +15,8 @@ export const settings = {
 export async function start(ask, connected) {
   const { name } = ask;
   const shot = !connected && (name === 'go' || name === 'look') ? findShot(ask.args.join(' ')) : undefined;
-  const flags = shot?.address ? { ...shotStart(shot), ...ask.flags } : ask.flags;
+  const scene = !connected && name === 'open' && ask.flags.scene ? findShot(ask.flags.scene) : undefined;
+  const flags = shot?.address ? { ...shotStart(shot), ...ask.flags } : scene?.address ? { ...universeOf(scene), ...ask.flags } : ask.flags;
   if (!connected && name === 'shots') {
     if (flags.on && flags.on !== 'twin') usage('Use --on twin with shots');
     return { on: 'twin', close() {}, run: request => runShots(request) };

@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../core/memory/cache';
 import { dearly } from '../../core/tape/dear';
 import { cohesiveLimitM, hillFraction } from '../../core/physics/orbits/roche';
 import { stuffById } from '../../core/physics/matter/substances/face';
@@ -9,11 +10,11 @@ import { elapsedGyr } from '../time/now';
 import { balance, life } from '../systems/bodies';
 import { acos } from '../systems/chance';
 import { datedFrom } from '../systems/dated';
-import { makeSystem } from '../systems/make';
+import { keepFormed, makeSystem } from '../systems/make';
 import { eccentricAnomaly, meanTurnFromEccentric } from '../../core/physics/orbits/ellipse';
 import { surfaceAt } from '../systems/air/planet';
 import { bodyAlbedo } from '../systems/air/albedo';
-import { AU, bodyOf, luminosity, massOf, ownSeed, stars, starsUnder, STEFAN, SUN_KG, SUN_M, type Body, type Orbit, type Spec, type StarSystem } from '../systems/record';
+import { AU, bodyOf, luminosity, massOf, ownSeed, specKey, stars, starsUnder, STEFAN, SUN_KG, SUN_M, type Body, type Orbit, type Spec, type StarSystem } from '../systems/record';
 import { gravityM3KgS2 as G, kepler3 } from '../../core/physics/orbits/period';
 import { leavings } from '../systems/stars/remnant';
 import { lobe } from '../../core/physics/orbits/roche';
@@ -47,6 +48,11 @@ export interface SystemAgeState {
 interface Weight { readonly from: Moment; readonly fromGyr: number; readonly massKg: number; readonly sudden: boolean }
 interface Rail { readonly from: Moment; readonly fromGyr: number; readonly orbit: Orbit; readonly hostKg: number }
 interface MoonWay { readonly planet: string; readonly perGyr: number; readonly a65: number }
+// source: OURS, all that is worked out of a system at once, without what is read from it again; it goes between threads
+export interface SystemPast {
+  readonly today: StarSystem; readonly changes: readonly SystemChange[]; readonly knownFromGyr: number; readonly knownToGyr: number; readonly whyNot: { readonly before: string; readonly after: string };
+  readonly weights: ReadonlyMap<string, readonly Weight[]>; readonly rails: ReadonlyMap<string, readonly Rail[]>; readonly moons: ReadonlyMap<string, MoonWay>; readonly ends: ReadonlyMap<string, SystemChange>;
+}
 const indexAt = (all: readonly { readonly from: Moment }[], moment: Moment) => { let i = all.length - 1; while (i > 0 && all[i]!.from > moment) i--; return i; };
 const share = (x: number) => x - Math.floor(x);
 const turned = (o: Orbit, periodS: number, t: Moment) => share(phase(t, rate(periodS)) + o.phase);
@@ -71,15 +77,25 @@ export class SystemLife {
   readonly changes: readonly SystemChange[];
   readonly knownFromGyr: number;
   private readonly knownToGyr: number;
-  private readonly whyNot: { before: string; after: string };
-  private readonly weights = new Map<string, readonly Weight[]>();
-  private readonly rails = new Map<string, readonly Rail[]>();
-  private readonly moons = new Map<string, MoonWay>();
-  private readonly ends = new Map<string, SystemChange>();
+  private readonly whyNot: SystemPast['whyNot'];
+  private readonly weights: Map<string, readonly Weight[]>;
+  private readonly rails: Map<string, readonly Rail[]>;
+  private readonly moons: Map<string, MoonWay>;
+  private readonly ends: Map<string, SystemChange>;
 
-  constructor(readonly spec: Spec) {
-    this.formation = new SystemFormation(spec);
-    const s = this.today = makeSystem(spec), sources = stars(s), dead = sources.filter(b => b.gone), changes: SystemChange[] = [];
+  constructor(readonly spec: Spec, told?: SystemPast) {
+    const s = this.today = told?.today ?? makeSystem(spec);
+    this.formation = new SystemFormation(s.spec);
+    this.weights = new Map(told?.weights);
+    this.rails = new Map(told?.rails);
+    this.moons = new Map(told?.moons);
+    this.ends = new Map(told?.ends);
+    if (told) {
+      keepFormed(s);
+      ({ changes: this.changes, knownFromGyr: this.knownFromGyr, knownToGyr: this.knownToGyr, whyNot: this.whyNot } = told);
+      return;
+    }
+    const sources = stars(s), dead = sources.filter(b => b.gone), changes: SystemChange[] = [];
     const change = (kind: SystemChangeKind, ageGyr: number, body: string, why: string) => { if (ageGyr <= STELLAR_LAW_END_GYR) changes.push({ kind, ageGyr, moment: this.momentOf(ageGyr), body, why }); };
     if (spec.fed || spec.birth || spec.compact || sources.some(b => b.feeds)) {
       const what = 'the past and future of a system whose gas falls from one body to another, or that was kept as a record of one moment';
@@ -117,6 +133,11 @@ export class SystemLife {
     }
     for (const m of s.bodies) if (m.kind === 'moon' && m.orbit && m.about) this.moonFrom(m, bodyOf(s, m.about)!);
     this.changes = [...changes.filter(c => c.ageGyr <= knownToGyr), ...this.ends.values()].sort((a, b) => a.ageGyr - b.ageGyr || (a.body < b.body ? -1 : 1));
+  }
+
+  get past(): SystemPast {
+    const { today, changes, knownFromGyr, knownToGyr, whyNot, weights, rails, moons, ends } = this;
+    return { today, changes, knownFromGyr, knownToGyr, whyNot, weights, rails, moons, ends };
   }
 
   momentOf(ageGyr: number): Moment { return momentFromDeltaGyr(ageGyr - this.spec.age); }
@@ -290,9 +311,26 @@ function ringOf(planet: Body, moon: Body): Body['ring'] {
 }
 
 const MOST_KEPT = 64, kept = new Map<string, SystemLife>();
+// source: OURS, the life of a system is asked for by the spec that the system itself carries as well
+const ofToday = new WeakMap<Spec, SystemLife>();
+// source: ESTIMATE, the star that one goes to and those so near that their worlds are drawn as well
+const MOST_TOLD = 16;
+const told = new BoundedMap<string, SystemPast>(MOST_TOLD);
+export interface PastNote { readonly spec: Spec; readonly past: SystemPast }
+export const takePast = ({ spec, past }: PastNote): void => { told.set(specKey(spec), past); };
+export const knowsPast = (spec: Spec): boolean => ofToday.has(spec) || kept.has(specKey(spec)) || told.has(specKey(spec));
+
 export function lifeOfSystem(spec: Spec): SystemLife {
-  const key = JSON.stringify(spec);
+  const own = ofToday.get(spec);
+  if (own) return own;
+  const key = specKey(spec);
   let one = kept.get(key);
-  if (!one) { if (kept.size >= MOST_KEPT) kept.clear(); kept.set(key, one = dearly('ages of a system', key, () => new SystemLife(spec))); }
+  if (!one) {
+    const past = told.get(key);
+    one = past ? new SystemLife(spec, past) : dearly('ages of a system', key, () => new SystemLife(spec));
+    if (kept.size >= MOST_KEPT) kept.clear();
+    kept.set(key, one);
+    ofToday.set(one.today.spec, one);
+  }
   return one;
 }

@@ -128,9 +128,9 @@ export class FlatStars {
   }
 
   // source: stellar/field.ts, whose own law says which of them stand and gives the light of the others to the glow; a cut by the room for marks would change with every turn of the eye
-  drawField(out: FlatScene, frame: number, camera: CameraState) {
-    if (!USE_GAS_FIELD) return;
+  drawField(out: FlatScene, frame: number, camera: CameraState, lightShown: UnitInterval = 1) {
+    if (!USE_GAS_FIELD || !lightShown) return;
     const count = this.field.project(this.data, camera, this.reserved);
-    starList(out, frame, this.field.list, count, 0xffffb99e, undefined, undefined, 0, stellarFrustum(stellarView(camera)));
+    starList(out, frame, this.field.list, count, 0xffffb99e, undefined, undefined, 0, stellarFrustum(stellarView(camera)), lightShown);
   }
 }

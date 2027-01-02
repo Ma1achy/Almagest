@@ -1,6 +1,6 @@
 import { draw } from '../../../../core/random/chain';
 import { seconds, steps, YEAR_S } from '../../../../universe/time/clock';
-import { MOST_FLASHES_PER_KM2_H } from '../../../land/weather/sky/storms/lightning';
+import { MOST_FLASHES_PER_KM2_H } from '../../../../core/physics/matter/weather/storm-flashes';
 import { seenOn } from '../../../land/local-ground/effects/lying';
 import { FUEL_PROFILES, type FuelProfile } from '../../fire/fuels';
 import { fuelMoisturePct, HOUR_S, regrowthShare, spreadFire, type Burn, type FireHour } from '../fire';

@@ -1,3 +1,4 @@
+import { catalogueOf } from '../../../universe/catalogue/shared';
 import { BoundedMap } from '../../../core/memory/cache';
 import { len, unit, type Vector3 } from '../../../core/math/vec';
 import { placeParts } from '../../../universe/address/place-key';
@@ -19,7 +20,6 @@ import { gasRecordFromAddress, gasRecordNear, type PrimordialGasRecord } from '.
 import { youngSceneFromAddress, youngSceneNear, type YoungGalaxySceneRecord } from './gas/young/record';
 import { PRIMORDIAL_VIEWS, type PrimordialContext } from './picture';
 import { DARK, darkLook, flight } from './web/flight';
-import { held } from './web/map';
 import { boostAt, type WebView } from './web/view';
 import type { Row } from './view-blocks';
 
@@ -152,7 +152,7 @@ export function resolveEarlyGalaxyScene(
   eyeZ: number,
   address?: string,
 ): Answer<YoungGalaxySceneRecord> {
-  const sky = held(seed).sky;
+  const sky = catalogueOf(seed);
   const targetZ = Math.max(1.5, eyeZ);
   if (address) {
     const parts = placeParts(address);
@@ -170,7 +170,7 @@ export function resolveBubbleRecord(
   eyeZ: number,
   address?: string,
 ): Answer<PrimordialGasRecord> {
-  const sky = held(seed).sky;
+  const sky = catalogueOf(seed);
   const bubbleZ = Math.max(6, Math.min(22, eyeZ || 11));
   return address
     ? gasRecordFromAddress(sky, seed, address, bubbleZ)

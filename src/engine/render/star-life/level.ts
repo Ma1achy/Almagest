@@ -7,7 +7,7 @@ import { pictureMode } from '../picture/mode';
 import type { TreeCell } from '../../../universe/web/octree';
 import type { BareAnswer, BareRequest } from '../frame/choice';
 import { FlatStars, type FlatFirstStars } from '../debug-picture/points/stars';
-import { marksFor, type GalaxyDot, type OpenGalaxy } from '../level/galaxies';
+import { fieldShown, marksFor, type GalaxyDot, type OpenGalaxy } from '../level/galaxies';
 import { treePicture } from '../volume/scene/look';
 import { treeBudget } from '../volume/tree/budget';
 import type { Cell, WorldLevel } from '../level/world';
@@ -92,7 +92,7 @@ export function stars({ debug }: Pick<BareRequest, 'debug'>, selected: StarSelec
         const most = Math.floor(marksFor(of.radiusPx, selected.each));
         stars.drawCatalogue(out, out.space(galaxy.frame), most, of.camera, shown);
         if (lit && stars instanceof FlatStars) stars.drawNear(out, out.space(galaxy.frame));
-        if (stars instanceof FlatStars) stars.drawField(out, out.space(galaxy.frame), of.camera);
+        if (stars instanceof FlatStars) stars.drawField(out, out.space(galaxy.frame), of.camera, shown * fieldShown(of.radiusPx));
       }
       of.marks += out.marks.count - first;
       selected.marks += out.marks.count - first;

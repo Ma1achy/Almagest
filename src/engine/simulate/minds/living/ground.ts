@@ -2,7 +2,8 @@ import { add, dot, scale, unit, type Vector3 } from '../../../../core/math/vec';
 import { PlaneGrid } from '../../../../core/memory/plane-grid';
 import { eastNorthAt } from '../../../../makers/land/waters/compass';
 import { landHeightM } from '../../motion/contact-ground';
-import { waterOn, type Waters } from '../../../../makers/land/waters/gives';
+import { waterOn } from '../../../../core/physics/matter/weather/wet';
+import type { Waters } from '../../../../makers/land/waters/gives';
 import type { DrinkingPlace, PlaceGround } from '../../../../makers/life/minds/faces';
 import type { Answer, AnswerFault, Faces, Spot } from '../../../../universe/address/faces';
 

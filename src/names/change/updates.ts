@@ -1,3 +1,4 @@
+import { AS_MADE } from './gives';
 import { commonIn, setCommon, type Common, type Settings } from '../../universe/common';
 import {
   addedId, addressKey, addressScope, bodyAddrKey, cloneAddress, groundTileKey,
@@ -75,7 +76,7 @@ export class UniverseChanges {
   get state(): string {
     if (this.named?.version === this.revision) return this.named.state;
     const text = JSON.stringify([this.own, this.over].map(index => [...index.all].sort(([a], [b]) => a < b ? -1 : 1)));
-    const letters = Array.from(text, letter => letter.codePointAt(0)!), state = this.own.size + this.over.size ? [1, 2].map(from => letters.reduce((h, letter) => mix(h, letter), from)).join('/') : 'as made';
+    const letters = Array.from(text, letter => letter.codePointAt(0)!), state = this.own.size + this.over.size ? [1, 2].map(from => letters.reduce((h, letter) => mix(h, letter), from)).join('/') : AS_MADE;
     this.named = { version: this.revision, state };
     return state;
   }

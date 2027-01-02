@@ -1,7 +1,7 @@
 import type { CompiledBody } from '../../../shared/motion/record';
 import type { Bone, Line, Shape } from './lines';
 import type { BaseBodyDesign } from '../growth/bases';
-import { getBaseBodyDesign } from '../growth/bases';
+import { designWorn } from '../growth/bases';
 import type { BoneSegment, CoatSpec, GrownBody, Vec3 } from '../growth/types';
 
 const apartM = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -67,8 +67,8 @@ export function shapeOf(body: GrownBody, { indexById, joints }: CompiledBody): S
   const girth = Math.min(1.5, Math.max(0.8, Math.sqrt(body.totalMassKg / density / Math.max(1e-12, volumeM3(bare)))));
   const lines = bare.map(line => line.role === 'trunk' || line.role === 'neck' || line.role === 'leg' || line.role === 'tail' ? { ...line,
     wideM: line.wideM.map((w, k) => w * fuller(line, girth, k)), deepM: line.deepM.map((d, k) => d * fuller(line, girth, k)) } : line);
-  const base = getBaseBodyDesign(body.baseId), fleshed = base.ok ? base.value.flesh : undefined;
-  const flesh = fleshed && base.ok && { base: body.baseId, scale: +(trunkM(body) / baseTrunkM(base.value)).toFixed(5),
+  const base = designWorn(body.baseId);
+  const flesh = base?.flesh && { base: body.baseId, scale: +(trunkM(body) / baseTrunkM(base)).toFixed(5),
     joints: joints.map(({ record: { id }, restWorldM: [x, y, z] }, index) => [id, index, [+x.toFixed(5), +y.toFixed(5), +z.toFixed(5)]] as const) };
   return { ...flesh && { flesh }, id: `${body.speciesId}|${body.baseId}`, longM: Math.max(body.lengthM, body.heightM), lines, eyes: eyesOf(body, lines), coat: skinOfCoat(body.coat) };
 }

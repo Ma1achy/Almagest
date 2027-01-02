@@ -10,16 +10,16 @@ export interface MotionFrame {
   readonly originM: Vec3;
   readonly axes: readonly [Vec3, Vec3, Vec3];
 }
-export interface MotionOnGround extends BodyMotion {
+export interface MotionInAir extends BodyMotion {
   readonly frame: MotionFrame;
   readonly environment: EnvironmentSpec;
   readonly wind: WindField;
-  heightAt(xM: number, yM: number): Answer<number>;
 }
+export interface MotionOnGround extends MotionInAir { heightAt(xM: number, yM: number): Answer<number> }
 export interface Motion {
-  of(individual: string): Answer<BodyMotion>;
-  at(individual: BodyAsked, way: MotionWay): Answer<MotionOnGround>;
-  posed(individual: string): Answer<MotionOnGround>;
+  of(individual: string): Answer<MotionInAir>;
+  at(individual: BodyAsked, way: MotionWay): Promise<Answer<MotionOnGround>>;
+  posed(individual: string): Promise<Answer<MotionOnGround>>;
 }
 
 declare module '../../../universe/address/faces' {

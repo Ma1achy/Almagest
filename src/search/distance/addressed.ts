@@ -4,7 +4,8 @@ import { BoundedMap } from '../../core/memory/cache';
 import { failed, succeeded } from '../../core/result';
 import type { Answer, PlaceAsked, UniverseAsked } from '../../universe/address/faces';
 import { placeParts } from '../../universe/address/place-key';
-import { openCatalogue, type Sky } from '../../universe/catalogue';
+import type { Sky } from '../../universe/catalogue';
+import { catalogueOf } from '../../universe/catalogue/shared';
 import { catalogueAddress } from '../../universe/catalogue/address';
 import { galaxiesOf } from '../../universe/census/causes';
 import { cosmologyIn } from '../../universe/common';
@@ -19,11 +20,10 @@ import { isComposed } from '../../makers/cosmos/galaxy/scene/galaxy-spec';
 export type StarQuestion = PlaceAsked & UniverseAsked;
 export type StarReading = { star: LocatedStar; unitPc: number; unproven?: true };
 
-const skies = new BoundedMap<string, Sky>(3);
 const catalogues = new BoundedMap<string, FarStars>(3);
 
 export function skyAt(seed: number, how: UniverseAsked['how']): Sky {
-  return skies.getOrMake(JSON.stringify([seed, how]), () => openCatalogue({ seed, causes: galaxiesOf(how) }));
+  return catalogueOf(seed, galaxiesOf(how));
 }
 
 export function catalogueAt(seed: number, how: UniverseAsked['how'], now?: Now, moment?: PlaceAsked['moment']) {

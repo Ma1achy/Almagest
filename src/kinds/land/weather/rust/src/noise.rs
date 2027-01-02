@@ -27,56 +27,79 @@ pub fn soft(a: f32, v: f32) -> f32 {
 
 pub struct Block(Vec<[f32; 4]>);
 pub const BN: usize = 128;
+const CELL_SIDE: usize = 16;
+const TEXELS: usize = BN / CELL_SIDE;
+
+fn wrapped(x: i32, y: i32, z: i32) -> usize {
+    let w = |a: i32| a.rem_euclid(CELL_SIDE as i32) as usize;
+    (w(z) * CELL_SIDE + w(y)) * CELL_SIDE + w(x)
+}
+fn drawn(seed: u32, of: impl Fn(f32) -> f32) -> Vec<[f32; 3]> {
+    let n = CELL_SIDE as i32;
+    (0..n * n * n)
+        .map(|i| {
+            let h = hash(i % n, i / n % n, i / (n * n), seed);
+            [h & 1023, h >> 10 & 1023, h >> 20 & 1023].map(|v| of(v as f32))
+        })
+        .collect()
+}
+
 impl Block {
+    /// source: cloud/planet-clouds-4; each lattice cell draws its point and its slopes once, for all the texels round it
     pub fn get() -> &'static Block {
         static B: std::sync::OnceLock<Block> = std::sync::OnceLock::new();
         B.get_or_init(|| {
             let n = BN;
             let mut v = vec![[0f32; 4]; n * n * n];
             let p = crate::math::P(v.as_mut_ptr() as *mut f32);
-            const M: i32 = 16;
+            let points = drawn(900, |v| v / 1023.0);
+            let slopes = [950, 951, 952].map(|seed| drawn(seed, |v| v * (2.0 / 1023.0) - 1.0));
+            let eased = |t: f32| t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+            let mixed = |a: f32, b: f32, t: f32| a + (b - a) * t;
             crate::math::par(n, |k| {
                 let o = p.slice(k * n * n * 4, n * n * 4);
-                let w = |a: i32| a.rem_euclid(M);
                 for j in 0..n {
-                    for i in 0..n {
-                        let q = [i as f32 / 8.0, j as f32 / 8.0, k as f32 / 8.0];
-                        let c = [q[0] as i32, q[1] as i32, q[2] as i32];
-                        let mut d = 9f32;
-                        for dz in -1..=1 {
-                            for dy in -1..=1 {
-                                for dx in -1..=1 {
-                                    let h = hash(w(c[0] + dx), w(c[1] + dy), w(c[2] + dz), 900);
-                                    let u = (c[0] + dx) as f32 + (h & 1023) as f32 / 1023.0 - q[0];
-                                    let v = (c[1] + dy) as f32 + ((h >> 10) & 1023) as f32 / 1023.0 - q[1];
-                                    let z = (c[2] + dz) as f32 + ((h >> 20) & 1023) as f32 / 1023.0 - q[2];
-                                    d = d.min(u * u + v * v + z * z);
+                    for cell in 0..CELL_SIDE {
+                        let c = [cell as i32, (j / TEXELS) as i32, (k / TEXELS) as i32];
+                        let (y, z) = (j as f32 / 8.0, k as f32 / 8.0);
+                        let (fy, fz) = (y - c[1] as f32, z - c[2] as f32);
+                        let near: [[f32; 3]; 27] = std::array::from_fn(|m| {
+                            let at = [m % 3, m / 3 % 3, m / 9].map(|d| d as i32 - 1);
+                            let of = points[wrapped(c[0] + at[0], c[1] + at[1], c[2] + at[2])];
+                            let [px, py, pz] = [0, 1, 2].map(|a| (c[a] + at[a]) as f32 + of[a]);
+                            [px, (py - y) * (py - y), (pz - z) * (pz - z)]
+                        });
+                        let corners: [[[f32; 3]; 8]; 3] = std::array::from_fn(|t| {
+                            std::array::from_fn(|m| {
+                                let at = [m & 1, m >> 1 & 1, m >> 2];
+                                let of = slopes[t][wrapped(c[0] + at[0] as i32, c[1] + at[1] as i32, c[2] + at[2] as i32)];
+                                [of[0], of[1] * (fy - at[1] as f32), of[2] * (fz - at[2] as f32)]
+                            })
+                        });
+                        let (v, w) = (eased(fy), eased(fz));
+                        for step in 0..TEXELS {
+                            let i = cell * TEXELS + step;
+                            let x = i as f32 / 8.0;
+                            let mut d = 9f32;
+                            for [px, yy, zz] in &near {
+                                let away = (px - x) * (px - x) + yy + zz;
+                                if away < d {
+                                    d = away;
                                 }
                             }
-                        }
-                        let t = [0.0, 1.0, 2.0];
-                        let f = [q[0] - c[0] as f32, q[1] - c[1] as f32, q[2] - c[2] as f32];
-                        let s = |t: f32| t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
-                        let l = |a: f32, b: f32, t: f32| a + (b - a) * t;
-                        let e = (j * n + i) * 4;
-                        o[e] = 0.55 - d.sqrt();
-                        for a in 0..3 {
-                            let z = t[a] as u32;
-                            let gv = |x: i32, y: i32, zz: i32| {
-                                gradient(
-                                    hash(w(c[0] + x), w(c[1] + y), w(c[2] + zz), 950 + z),
-                                    f[0] - x as f32,
-                                    f[1] - y as f32,
-                                    f[2] - zz as f32,
-                                )
-                            };
-                            let (u, v, q_) = (s(f[0]), s(f[1]), s(f[2]));
-                            o[e + 1 + a] = 3.52
-                                * l(
-                                    l(l(gv(0, 0, 0), gv(1, 0, 0), u), l(gv(0, 1, 0), gv(1, 1, 0), u), v),
-                                    l(l(gv(0, 0, 1), gv(1, 0, 1), u), l(gv(0, 1, 1), gv(1, 1, 1), u), v),
-                                    q_,
-                                );
+                            let fx = x - c[0] as f32;
+                            let u = eased(fx);
+                            let e = (j * n + i) * 4;
+                            o[e] = 0.55 - d.sqrt();
+                            for (a, corner) in corners.iter().enumerate() {
+                                let g = |m: usize| corner[m][0] * (fx - (m & 1) as f32) + corner[m][1] + corner[m][2];
+                                o[e + 1 + a] = 3.52
+                                    * mixed(
+                                        mixed(mixed(g(0), g(1), u), mixed(g(2), g(3), u), v),
+                                        mixed(mixed(g(4), g(5), u), mixed(g(6), g(7), u), v),
+                                        w,
+                                    );
+                            }
                         }
                     }
                 }

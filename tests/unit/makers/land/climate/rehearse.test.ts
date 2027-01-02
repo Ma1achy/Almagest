@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { rehearseGround } from '../../../../../src/makers/land/planet-sites/living/rehearse';
+import { rehearseGround } from '../../../../../src/makers/land/planet-sites/living/globe';
 import { towerOf } from '../../../../../src/makers/land/climate/tower';
 import { gridOf } from '../../../../../src/makers/land/climate/grid';
 import { MONTHS } from '../../../../../src/makers/land/climate';

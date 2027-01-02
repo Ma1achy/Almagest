@@ -20,11 +20,11 @@ import { placeKey } from '../../../../../src/universe/address/place-key';
 import { standIns } from '../../../names/stand-in';
 import { valueOf } from '../../../names/value';
 
-const sea = vi.hoisted(() => ({ take: undefined as unknown }));
+const sea = vi.hoisted((): { take?: Take } => ({}));
 vi.mock('../../../../../src/engine/run/jobs', () => ({
   hasWorkers: () => true,
   work: () => ({ request: async (source: typeof reefJobs, job: 'grow' | 'wet', request: ReefRequest | WetAsk) => job === 'wet'
-    ? (await import('../../../../../src/session/waters/ahead-jobs')).waterJobs(() => sea.take as Take).jobs.wet.run(request as WetAsk) : source.jobs[job].run(request as ReefRequest) }),
+    ? (await import('../../../../../src/session/waters/ahead-jobs')).waterJobs(() => sea.take!).jobs.wet.run(request as WetAsk) : source.jobs[job].run(request as ReefRequest) }),
 }));
 
 it('places seeded sea growth and a moving school through the standing host on an inhabited bed', async () => {
@@ -60,8 +60,8 @@ it('places seeded sea growth and a moving school through the standing host on an
     const source = world.levels({ request: { pictureBands: {} } } as WorldAsk).reef!;
     expect([...source.here(parent, eye)]).toEqual([]);
     await watersReady;
-    const site = [...source.here(parent, eye)][0]!;
-    expect(site).toBeDefined();
+    // the sea answers first, then the job of its wet places
+    const site = await vi.waitFor(() => { const [found] = source.here(parent, eye); expect(found).toBeDefined(); return found!; });
     const out = new FlatScene();
     const habitatReady = next();
     expect(source.flat(site, eye, out, 10, 0)).toEqual([site.address]);

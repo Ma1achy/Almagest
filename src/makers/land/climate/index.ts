@@ -1,6 +1,7 @@
 export { climateRecordFromPlanet, type ClimateRecord } from '../../../universe/systems/air/climate/record';
 export { skyOf, type ClimateSky } from '../../../universe/systems/air/climate/sky';
-export { gridOf } from './grid';
+export { ClimateGrid, gridOf, interpolateCell } from './grid';
+export { solveOnGrids } from './solve';
 export { MONTHS, monthlySun, sunsOfMonth } from './solve/state';
 export { CLIMATE_ZONES } from './zones';
 export {

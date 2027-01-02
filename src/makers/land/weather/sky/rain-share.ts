@@ -20,7 +20,7 @@ const kept = new WeakMap<WeatherWorld['sky'], Shares>();
 // source: world-fields/weather/rain-job.ts tells the table of a world; near.ts keeps four worlds a hand
 const tables = new BoundedMap<string, RainTable>(4), names = new WeakMap<WeatherWorld['sky'], string>();
 export const takeRain = (table: RainTable): void => { tables.set(table.of, table); };
-/** Says of which world this sky is, so that a table made elsewhere is known for its own. */
+// source: OURS, says of which world this sky is, so that a table made elsewhere is known for its own
 export const nameRain = (sky: WeatherWorld['sky'], of: string): void => { names.set(sky, of); };
 
 function sharesOf({ sky }: WeatherWorld, climate: ClimateMean): Shares {

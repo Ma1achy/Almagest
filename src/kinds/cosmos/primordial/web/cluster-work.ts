@@ -1,13 +1,14 @@
+import { catalogueOf } from '../../../../universe/catalogue/shared';
 import { succeeded } from '../../../../core/result';
 import type { JobSource } from '../../../../engine/run/jobs/queue';
 import { loadDeepFieldBackground } from '../background/deep-field';
 import { catalogueCauses } from '../../../../universe/catalogue/causes';
 import { clusterJobs, type ClusterRegion } from './clusters';
-import { halosInSteps, held, type ClusterHalo } from './map';
+import { halosInSteps, type ClusterHalo } from './map';
 
 function* regionSteps({ seed, how, cornerMpc, wideMpc, redshift }: ClusterRegion) {
   const causes = catalogueCauses(how);
-  const { sky } = held(seed, causes);
+  const sky = catalogueOf(seed, causes);
   const found = yield* halosInSteps(sky, cornerMpc, wideMpc, redshift, causes);
   if (!found.ok) return found;
   return succeeded(found.value.slice(0, 32).map((halo): ClusterHalo => ({
@@ -25,5 +26,5 @@ function regionOf(region: ClusterRegion) {
 
 export const clusterWork = { ...clusterJobs, jobs: {
   region: { ...clusterJobs.jobs.region, run: regionOf, steps: regionSteps },
-  mean: { ...clusterJobs.jobs.mean, run: (seed: number) => loadDeepFieldBackground(held(seed).sky) },
+  mean: { ...clusterJobs.jobs.mean, run: (seed: number) => loadDeepFieldBackground(catalogueOf(seed)) },
 } } satisfies JobSource;

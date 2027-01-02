@@ -1,4 +1,3 @@
-import { BoundedMap } from '../../core/memory/cache';
 import { failed, succeeded, unhandled, type Result } from '../../core/result';
 import type { VerbAsk, VerbFault } from '../plug/contract';
 import { catalogueAddress } from '../../universe/catalogue/address';
@@ -8,8 +7,8 @@ import { momentFromDeltaGyr } from '../../universe/ages/cosmic-time';
 import { stateAt, type AgeAddress, type AgeFault } from '../../universe/ages/face';
 import { kinOf, type Kin } from '../../universe/ages/galaxy';
 import { seenAt } from '../../universe/ages/seen';
-import { catalogueKey } from '../../universe/catalogue/key';
-import { openCatalogue, type Sky } from '../../universe/catalogue';
+import type { Sky } from '../../universe/catalogue';
+import { catalogueOf } from '../../universe/catalogue/shared';
 import { read, written, type Moment } from '../../universe/time/clock';
 import { elapsedGyr, timeLimitWords } from '../../universe/time/now';
 import { NONE, type Common } from '../../universe/common';
@@ -19,13 +18,7 @@ import { observationEye } from './observer';
 import { ageReading } from './reading';
 
 const MOST_GYR = 290;
-const skies = new BoundedMap<string, Sky>(4);
-function skyOf(seed: number, how: Common): Sky {
-  const causes = galaxiesOf(how), key = catalogueKey(seed, causes);
-  let sky = skies.get(key);
-  if (!sky) skies.set(key, sky = openCatalogue({ seed, causes }));
-  return sky;
-}
+const skyOf = (seed: number, how: Common): Sky => catalogueOf(seed, galaxiesOf(how));
 export function galaxyAt(seed: number, address: string, how: Common = NONE): Kin | null {
   const at = catalogueAddress(address), kin = at.ok && kinOf(skyOf(seed, how), at.value);
   return kin && kin.ok ? kin.value : null;

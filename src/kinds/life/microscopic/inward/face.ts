@@ -1,4 +1,5 @@
-import { waterOn } from '../../../../makers/land/waters/gives';
+import { waterOn } from '../../../../core/physics/matter/weather/wet';
+import type { WaterReading } from '../../../../makers/land/waters/face';
 import { direction } from '../../../../core/math/geometry/cube';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import type { Answer, AnswerFault, Face, PlaceAsked, Spot, Take, UniverseAsked } from '../../../../universe/address/faces';
@@ -70,15 +71,15 @@ export function openInward(take: Take, universe: UniverseAsked): Face<Inward> {
       }
 
       const watersFace = await take('waters');
-      const waters = watersFace.ok ? await watersFace.value.of(bodyAsked) : undefined;
-      const covered = (spot: Spot): boolean | undefined => {
-        const here = waters?.ok ? waterOn(waters.value, spot) : undefined;
-        return here?.ok ? here.value !== undefined : undefined;
+      const waters = watersFace.ok ? await watersFace.value.of(bodyAsked) : watersFace;
+      if (!waters.ok && !['nothing-there', 'part-not-in-yet', 'not-in-yet'].includes(waters.error.kind)) return waters;
+      const waterAt = (spot: Spot): Answer<WaterReading | 'dry' | 'untold'> => {
+        const here = waters.ok ? waterOn(waters.value, spot) : waters;
+        if (here.ok) return succeeded(here.value ?? 'dry');
+        return here.error.kind === 'nothing-there' || here.error.kind === 'part-not-in-yet' || here.error.kind === 'not-in-yet' ? succeeded('untold') : here;
       };
-      const liquidAt = (spot: Spot): string => {
-        const here = waters?.ok ? waterOn(waters.value, spot) : undefined;
-        return `liquid ${here?.ok && here.value?.liquid ? here.value.liquid : 'water'}`;
-      };
+      const isWet = (water: WaterReading | 'dry' | 'untold', soaked: boolean) => water === 'untold' ? soaked : water !== 'dry';
+      const liquidOf = (water: WaterReading | 'dry' | 'untold'): string => 'liquid ' + (typeof water === 'object' && water.liquid ? water.liquid : 'water');
       const stuffOf = (id: string): Answer<InwardStuff> => id.startsWith('liquid ') ? resolveStuff(id, asked.address) : substances.value.stuff({ id });
 
       const thingSubject = thing ? subjectFromThingId(thing) : undefined;
@@ -95,7 +96,8 @@ export function openInward(take: Take, universe: UniverseAsked): Face<Inward> {
         let groundStuffId: string | undefined;
         let groundSubject: InwardSubject = overrideSubject ?? 'rock';
         let microbesPerMl = 0;
-        const causes: string[] = [];
+        const causes: string[] = [], water = waterAt(spot);
+        if (!water.ok) return water;
 
         if (minerals?.ok) {
           const rock = minerals.value.at(spot);
@@ -121,7 +123,7 @@ export function openInward(take: Take, universe: UniverseAsked): Face<Inward> {
           if (!mineralShares || !Object.keys(mineralShares).length) {
             mineralShares = sampledGround.value.minerals;
           }
-          if (!overrideSubject && (covered(spot) ?? sampledGround.value.wet >= 0.98)) {
+          if (!overrideSubject && isWet(water.value, sampledGround.value.wet >= 0.98)) {
             groundSubject = 'water';
           }
           causes.push(`ground warmth ${temperatureK.toFixed(1)} K`);
@@ -140,7 +142,7 @@ export function openInward(take: Take, universe: UniverseAsked): Face<Inward> {
           }
         }
 
-        let stuffId = (overrideSubject ?? groundSubject) === 'water' ? liquidAt(spot) : overrideSubject ? defaultStuffIdForSubject(overrideSubject) : groundSubject === 'ice' ? defaultStuffIdForSubject(groundSubject) : (groundStuffId ?? defaultStuffIdForSubject(groundSubject));
+        let stuffId = (overrideSubject ?? groundSubject) === 'water' ? liquidOf(water.value) : overrideSubject ? defaultStuffIdForSubject(overrideSubject) : groundSubject === 'ice' ? defaultStuffIdForSubject(groundSubject) : (groundStuffId ?? defaultStuffIdForSubject(groundSubject));
         if (overrideSubject === 'skin' && thing) {
           const bodiesFace = await take('bodies');
           if (bodiesFace.ok) {
@@ -208,6 +210,8 @@ export function openInward(take: Take, universe: UniverseAsked): Face<Inward> {
           }
           const unitDir: [number, number, number] = [spot.direction[0] / dirLen, spot.direction[1] / dirLen, spot.direction[2] / dirLen];
           const cleanSpot: Spot = { ...spot, direction: unitDir };
+          const water = waterAt(cleanSpot);
+          if (!water.ok) return water;
           const mineralAt = minerals?.ok ? minerals.value.at(cleanSpot) : undefined;
           const groundAt = substances.value.at(cleanSpot);
           const webAt = life?.ok ? life.value.web(cleanSpot) : undefined;
@@ -229,7 +233,7 @@ export function openInward(take: Take, universe: UniverseAsked): Face<Inward> {
 
           let subject: InwardSubject = thingSubject ?? 'rock';
           if (!thingSubject) {
-            if (covered(cleanSpot) ?? (groundAt.ok && groundAt.value.wet >= 0.98)) subject = 'water';
+            if (isWet(water.value, groundAt.ok && groundAt.value.wet >= 0.98)) subject = 'water';
             else if (mineralAt?.ok && mineralAt.value.ices.totalShare > 0.5) subject = 'ice';
             else if (mineralAt?.ok && mineralAt.value.formation.weathering > 0.25 && mineralAt.value.soil.organicShare > 0.005) subject = 'soil';
             else subject = 'rock';
@@ -239,7 +243,7 @@ export function openInward(take: Take, universe: UniverseAsked): Face<Inward> {
             : undefined;
           const wantedStuff = thingSubject && thingSubject !== 'water'
             ? defaultStuffIdForSubject(thingSubject)
-            : subject === 'water' ? liquidAt(cleanSpot) : topMineral && subject !== 'ice'
+            : subject === 'water' ? liquidOf(water.value) : topMineral && subject !== 'ice'
               ? stuffIdFromMineralKey(topMineral)
               : defaultStuffIdForSubject(subject);
           let stuffRes = stuffOf(wantedStuff);

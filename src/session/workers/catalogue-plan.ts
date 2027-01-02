@@ -15,6 +15,8 @@ import type { Address, PickFault, Place, RecordFault, Wish } from '../../univers
 import type { CatalogueCauses } from '../../universe/catalogue/cosmology';
 import type { HostTile } from '../../universe/catalogue/hosts';
 import type { Now } from '../../universe/time/now';
+import type { PastNote, SystemPast } from '../../universe/ages/system';
+import { specKey, type Spec } from '../../universe/systems/record';
 import type { galaxyIn } from '../galaxy/frame';
 
 export interface CatalogueAsk { seed: number; causes?: CatalogueCauses; how?: Common }
@@ -29,6 +31,10 @@ type FoundGalaxy = ReturnType<typeof galaxyIn>;
 export type GalaxyAnswer = Exclude<FoundGalaxy, { ok: true }> | { readonly ok: true; readonly value: Extract<FoundGalaxy, { ok: true }>['value'] & { readonly hosts?: HostTile } };
 export const HOSTS_TOPIC = 'galaxy hosts';
 export interface HostsNote extends Pick<CatalogueAsk, 'seed' | 'causes'> { readonly tile: HostTile }
+
+export interface PastAsk { spec: Spec }
+export const PAST_TOPIC = 'past of a system';
+export const pastNote = ({ spec }: PastAsk, past: SystemPast) => ({ topic: PAST_TOPIC, name: specKey(spec), value: { spec, past } satisfies PastNote });
 
 export interface RootAsk { question: StarQuestion; draw?: GalaxyDraw; young?: readonly (Regions | null)[] }
 export interface PointAsk { question: StarQuestion; draw?: GalaxyDraw; root?: StellarRoot; record?: GalaxyDraw['record'] }
@@ -66,6 +72,8 @@ export const catalogueJobs = { id: 'catalogue addresses', jobs: {
   // source: ESTIMATE, the same way as to the root, and the clusters of the galaxy besides
   starsNear: { estimateMs: 8000, sliceMs: () => 100, key: nearKey, shared: 'draw', remember: true, keep: 'stars-near-1' },
   stellarDraw: { estimateMs: 6000, sliceMs: () => 100, key: ({ question }: TreeAsk) => JSON.stringify(question), shared: 'draw', remember: true },
+  // source: MEASURED, seed 1 on GitHub's Linux (2 January 2027, 25e8d5a73), 34 and 51 ms each, and three threads made it for one world
+  past: { estimateMs: 40, key: ({ spec }: PastAsk) => specKey(spec), tells: (ask: PastAsk, made: object) => pastNote(ask, made as SystemPast) },
   savedHosts: { estimateMs: 40 },
   population: { estimateMs: 40, remember: true },
 } } satisfies Plan;

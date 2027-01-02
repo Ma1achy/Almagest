@@ -1,7 +1,8 @@
 import { stabilityN2 } from './scorer';
 import { extinctionPerKm } from '../../../../core/physics/light/dust/extinction';
 import { waveLayers } from './wave-ice';
-import { flashesPerKm2H, MOST_STORM_RAIN_MMH } from './storms/lightning';
+import { MOST_STORM_RAIN_MMH } from '../../../../core/physics/matter/weather/storm-flashes';
+import { flashesPerKm2H } from './storms/lightning';
 import { flowingSky } from './flow';
 import {
   clamp01,

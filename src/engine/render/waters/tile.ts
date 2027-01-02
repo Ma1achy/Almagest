@@ -10,9 +10,8 @@ import { BOUNDS_WORDS } from '../ground/relief';
 import type { GroundSamples } from '../matter/gives';
 
 // source: OURS, a reading works out its tides, sounds and words when they are asked for, and sending or weighing a tile would ask for them all
-const DRAWN = ['surfacePresent', 'bodyKind', 'depthM', 'surfaceLevelM', 'stillLevelM', 'bedHeightM', 'figureRiseM', 'levelUp', 'flowSpeedMS', 'liquidRecord', 'iceCoverShare', 'iceThicknessM', 'ice', 'wave', 'column'] as const satisfies readonly (keyof WaterReading)[];
-export type DrawnWater = Pick<WaterReading, typeof DRAWN[number]>;
-const drawnOf = (water: WaterReading) => Object.fromEntries(DRAWN.flatMap(name => water[name] === undefined ? [] : [[name, water[name]]])) as unknown as DrawnWater;
+export type DrawnWater = Pick<WaterReading, 'surfacePresent' | 'bodyKind' | 'depthM' | 'surfaceLevelM' | 'stillLevelM' | 'bedHeightM' | 'figureRiseM' | 'levelUp' | 'flowSpeedMS' | 'liquidRecord' | 'iceCoverShare' | 'iceThicknessM' | 'ice' | 'wave' | 'column'>;
+const drawnOf = ({ surfacePresent, bodyKind, depthM, surfaceLevelM, stillLevelM, bedHeightM, figureRiseM, levelUp, flowSpeedMS, liquidRecord, iceCoverShare, iceThicknessM, ice, wave, column }: WaterReading): DrawnWater => ({ surfacePresent, bodyKind, depthM, surfaceLevelM, stillLevelM, bedHeightM, figureRiseM, levelUp, flowSpeedMS, liquidRecord, iceCoverShare, iceThicknessM, ice, wave, column });
 
 export interface WaterCorner {
   readonly reading: DrawnWater;

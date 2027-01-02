@@ -2,6 +2,7 @@ import { BoundedMap } from '../../../core/memory/cache';
 import { failed, succeeded } from '../../../core/result';
 import { populationFromWeb } from '../../../makers/life/minds/census';
 import type { Life } from '../../../makers/life/biospheres/gives';
+import type { Happenings } from '../../../makers/shared/happenings/gives';
 import type { MindsSummary } from '../../../makers/life/biospheres/minds';
 import type { SpeciesPopulation } from '../../../makers/life/minds/yield';
 import type { LiveHerds, MindNow, Minds } from '../../../makers/life/minds/gives';
@@ -15,8 +16,12 @@ import { herdsAt, livedTiles, watchedSpan, type LivedTiles } from './living/herd
 import { watchOver, type Watches } from './living/told';
 import { regionRecords } from './region-records';
 
+type Calendars = BoundedMap<string, Promise<Answer<Happenings>>>;
+// source: OURS, a herd looks over five watches of six hours and the tiles of a world look over the same ones; each is a reading of the whole world at another date
+const KEPT_WATCHES = 8;
+
 export function openMinds(take: Take, { seed }: UniverseAsked): Face<Minds> {
-  const lived = livedTiles(), watches = new BoundedMap<string, Watches>(4);
+  const lived = livedTiles(), watches = new BoundedMap<string, Watches>(4), calendars: Calendars = new BoundedMap(KEPT_WATCHES);
   // source: OURS, the herds of a tile at a moment are asked for by the job, by the way of each animal and by its feet
   const sown = new BoundedMap<string, { readonly life: Life; readonly herds: Promise<Answer<LiveHerds>> }>(4);
   return { async of(asked): Promise<Answer<Minds>> {
@@ -30,7 +35,7 @@ export function openMinds(take: Take, { seed }: UniverseAsked): Face<Minds> {
       async herds() {
         const key = asked.address + '@' + asked.moment, known = sown.get(key);
         if (known?.life === life.value) return known.herds;
-        const herds = tileHerds(take, seed, asked, life.value, lived, watches.getOrMake(asked.address, () => new Map()));
+        const herds = tileHerds(take, seed, asked, life.value, lived, watches.getOrMake(asked.address, () => new Map()), calendars);
         sown.set(key, { life: life.value, herds });
         const made = await herds;
         if (!made.ok) sown.delete(key);
@@ -52,7 +57,7 @@ export function openMinds(take: Take, { seed }: UniverseAsked): Face<Minds> {
   } };
 }
 
-async function tileHerds(take: Take, seed: number, asked: PlaceAsked, life: Life, lived: LivedTiles, watches: Watches): Promise<Answer<LiveHerds>> {
+async function tileHerds(take: Take, seed: number, asked: PlaceAsked, life: Life, lived: LivedTiles, watches: Watches, calendars: Calendars): Promise<Answer<LiveHerds>> {
   const parts = placeParts(asked.address);
   if (!parts.ok || !parts.value.ground) return failed({ kind: 'outside-law', law: 'live herds', says: 'Give the address of an animal census tile.' });
   const inventory = await inventoryAt(take, asked, life, parts.value.ground);
@@ -64,7 +69,12 @@ async function tileHerds(take: Take, seed: number, asked: PlaceAsked, life: Life
   const { spot, areaM2 } = inventory.value, span = watchedSpan(life, climate.value, spot, asked.moment);
   if (!span.ok) return span;
   const { galaxy, star, body } = parts.value, world = placeKey({ galaxy, star, body }), frame = tileFrame(spot.direction, ground.value.radiusM);
-  const watched = await watchOver(before => atPlace(take, 'happenings', { address: world, moment: before }), frame, ground.value.radiusM, Math.sqrt(areaM2), span.value, watches);
+  const calendarAt = async (before: PlaceAsked['moment']) => {
+    const key = world + '@' + before, calendar = await calendars.getOrMake(key, () => atPlace(take, 'happenings', { address: world, moment: before }));
+    if (!calendar.ok) calendars.delete(key);
+    return calendar;
+  };
+  const watched = await watchOver(calendarAt, frame, ground.value.radiusM, Math.sqrt(areaM2), span.value, watches);
   if (!watched.ok) return watched;
   const herds = herdsAt(seed, inventory.value, { life, ground: ground.value, waters: waters.value, climate: climate.value }, asked.moment, watches, lived);
   if (!herds.ok) return herds;

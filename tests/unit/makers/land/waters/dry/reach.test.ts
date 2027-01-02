@@ -6,7 +6,8 @@ import { globeOf } from '../../../../../../src/makers/land/planet-sites/living/g
 import { WORLDS } from '../../../../../../src/makers/land/planet-sites/living/record';
 import { add, scale, unit } from '../../../../../../src/makers/land/terrain/noise';
 import { openWaters, type WatersWorld } from '../../../../../../src/makers/land/waters/face';
-import { waterOn, type Waters } from '../../../../../../src/makers/land/waters/gives';
+import { waterOn } from '../../../../../../src/core/physics/matter/weather/wet';
+import type { Waters } from '../../../../../../src/makers/land/waters/gives';
 import { directionOfRiver, riverHalfWidthM, RIVER_STRIDE } from '../../../../../../src/makers/land/waters/rivers/inland';
 import { eastNorthAt } from '../../../../../../src/makers/land/waters/compass';
 

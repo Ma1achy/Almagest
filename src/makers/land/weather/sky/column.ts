@@ -97,8 +97,9 @@ export function weatherAt(world: WeatherWorld, climate: ClimateMean | undefined,
   return strokes.ok ? succeeded({ ...sample.value, strokes: strokes.value }) : strokes;
 }
 
+interface WindOfColumn { readonly wind: WindSample; readonly storms: readonly StormRecord[]; readonly climateSample: ClimateMeanSample; readonly stormOut: ReturnType<typeof stormVelocityAt> }
 // source: OURS, a reader of the wind alone gets the very wind of the whole column, to the last digit
-export function windOfColumn(world: WeatherWorld, climate: ClimateMean | undefined, dir: Vector3, altitudeM: number, moment: Moment, options: WeatherOptions = {}) {
+export function windOfColumn(world: WeatherWorld, climate: ClimateMean | undefined, dir: Vector3, altitudeM: number, moment: Moment, options: WeatherOptions = {}): Result<WindOfColumn, WeatherError> {
   const place = properPlace(world, dir, altitudeM);
   if (!place.ok) return place;
   if (!climate) return failed({ kind: 'climate-not-in-yet' } as const);

@@ -1,4 +1,4 @@
-import { catalogueJobs, type CatalogueAsk, type GalaxyAnswer } from '../workers/catalogue-plan';
+import { catalogueJobs, type CatalogueAsk, type GalaxyAnswer, type PastAsk } from '../workers/catalogue-plan';
 import type { StarQuestion } from '../../search/distance/addressed';
 import { readCatalogueRecord, readGalaxyAge, type CatalogueAgeAsk, type CatalogueRecordAsk } from '../../universe/catalogue/read';
 import { catalogueKey } from '../../universe/catalogue/key';
@@ -24,7 +24,7 @@ export interface GalaxyDraw extends StellarDraw { record: GalaxyRecord }
 export interface WorldRequest { planet: Planet; radiusM: number }
 export interface WorldParts { globe: Globe; charter: Charter; crust: Crust; 'dry-climate': WorldClimate }
 export type WorldPart = { readonly of?: string } & { [P in keyof WorldParts]: { part: P } }[keyof WorldParts] & WorldRequest & { land?: Land };
-export interface DrawMessage { draw: DrawRequest | 'hosts' | { star: StarQuestion } | { world: WorldPart } | { record: CatalogueRecordAsk } | { age: CatalogueAgeAsk }; port: MessagePort }
+export interface DrawMessage { draw: DrawRequest | 'hosts' | { star: StarQuestion } | { past: PastAsk } | { world: WorldPart } | { record: CatalogueRecordAsk } | { age: CatalogueAgeAsk }; port: MessagePort }
 const unavailable = (cause: unknown) => ({ kind: 'not-loaded' as const, face: 'star-tree', why: String(cause) });
 
 export async function galaxyDraw(sky: Sky, jobs: Jobs, { address, etaMpc }: DrawRequest): Promise<Answer<GalaxyDraw>> {
@@ -53,6 +53,7 @@ export async function sendDraw(catalogue: CatalogueAsk, jobs: Jobs, { draw, port
   const reply = draw === 'hosts'
     ? await attemptAsync(() => jobs.request<ArrayBuffer>(catalogueJobs, 'savedHosts', catalogue, 'screen'), unavailable)
     : 'star' in draw ? await sendStar(jobs, draw.star)
+    : 'past' in draw ? await sendPast(jobs, draw.past)
     : 'world' in draw ? await sendWorld(jobs, draw.world)
     : 'record' in draw ? succeeded(await readCatalogueRecord(draw.record))
     : 'age' in draw ? succeeded(await readGalaxyAge(draw.age))
@@ -80,6 +81,11 @@ async function sendWorld(jobs: Jobs, { part, planet, radiusM, land, of }: WorldP
 async function sendStar(jobs: Jobs, question: StarQuestion) {
   const reader = await attemptAsync(() => import('../workers/stars'), unavailable);
   return reader.ok ? reader.value.crewStar(jobs, question) : reader;
+}
+
+async function sendPast(jobs: Jobs, asked: PastAsk) {
+  const reader = await attemptAsync(() => import('../ages/past'), unavailable);
+  return reader.ok ? reader.value.pastSoon(jobs, asked) : reader;
 }
 
 export function galaxyWorkKey({ seed, causes, how }: CatalogueAsk) {

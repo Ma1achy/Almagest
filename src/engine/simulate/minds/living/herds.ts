@@ -85,7 +85,7 @@ export function herdsAt(seed: number, inventory: AnimalInventory, { life, ground
   const { region, land, told } = made.value;
 
   const living = new Map<string, BeingId>();
-  const placesOf = (population: SpeciesPopulation) => region.plannedPlacesAt(local(moment), [population]).map(({ id, positionM: [xM, yM], shoulderHeightM }) => {
+  const placesOf = (population: SpeciesPopulation) => region.plannedPlacesAt(local(moment), [population]).map(({ id, placeM: [xM, yM], shoulderHeightM }) => {
     const address = memberAddress(inventory.address, id, id.groupIndex, id.slotIndex);
     living.set(address, id);
     return { address, id, xM, yM, tallM: shoulderHeightM };

@@ -1,11 +1,11 @@
 import type { Moment } from '../../../../universe/time/clock';
 import type { DrinkingPlace } from '../faces';
-import { hypot2, type Vec3M } from '../math';
+import { hypot2, type FlatM } from '../math';
 import type { MindChange } from '../memory/store';
 import type { OpenGround } from '../open-ground';
 
 export function drinkingPlaceOf(
-  ground: OpenGround, home: { readonly centerM: Vec3M; readonly radiusM: number }, time: Moment,
+  ground: OpenGround, home: { readonly centerM: FlatM; readonly radiusM: number }, time: Moment,
   changes: readonly MindChange[], partInDay: number, activeParts: readonly number[], waterShare: number,
 ): DrinkingPlace | undefined {
   const { face } = ground;

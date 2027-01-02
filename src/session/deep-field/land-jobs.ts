@@ -28,7 +28,8 @@ interface MadeLand { readonly result: Answer<WorldLand> }
 // source: the same star told, .12 to .29 s of every hand that reads its world went into the past of it again
 const land = { estimateMs: 60, keep: 'world-land-1', remember: true, tells: (asked: LandRequest, made: object) => {
   const { result } = made as MadeLand;
-  return result.ok ? { topic: LAND_TOPIC, name: landKey(asked), value: { of: landKey(asked), land: result.value } satisfies LandNote } : undefined;
+  if (!result.ok) return;
+  return { topic: LAND_TOPIC, name: landKey(asked), value: { of: landKey(asked), land: result.value } satisfies LandNote };
 } } as const;
 // source: seed 1 star 11/0/0/0/39 in Node on a shared Mac, 40 to 220 ms of processor time a world
 const mean = { estimateMs: 130, keep: 'ground-mean-2', remember: true, key: ({ land: of, radiusM }: MeanRequest) => JSON.stringify([of, radiusM]) } as const;

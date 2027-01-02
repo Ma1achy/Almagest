@@ -1,7 +1,8 @@
+import { AS_MADE } from '../../../names/change/gives';
 import { add, dot, len, scale, sub, type Vector3 } from '../../../core/math/vec';
 import { mat3ToQuat } from '../../../core/physics/frames/rotation';
 import { convert, PC_PER_KM, type Frame, type Vec3 } from '../../../core/physics/frames/coordinates';
-import { attemptAsync } from '../../../core/result';
+import { attemptAsync, succeeded, type Result } from '../../../core/result';
 import { heard } from '../../../core/workers/spawn';
 import type { OpenWorld, WorldHost } from '../../../engine/render/level/open-world';
 import type { Cell, Extent, WorldLevel } from '../../../engine/render/level/world';
@@ -48,13 +49,14 @@ const LEVEL = 'body-motion/herds';
 const DAY = 86400n * SECOND;
 const blockOf = (moment: Moment) => (moment - ((moment % BLOCK) + BLOCK) % BLOCK) / BLOCK;
 
-function alive(member: HerdMember, frameId: string): Alive | undefined {
+function alive(member: HerdMember, frameId: string): Result<Alive, Extract<ReturnType<typeof animalAt>, { ok: false }>['error']> {
   const { shape, size, individual, restM, frame: { axes: [east, north, up] } } = member;
   const turn = mat3ToQuat([east[0], north[0], up[0], east[1], north[1], up[1], east[2], north[2], up[2]]);
-  const pose = (moment: Moment, out: Float32Array) => { if (one?.steps) jointsKept(one.steps, restM, moment, out); };
+  const pose = (moment: Moment, out: Float32Array) => { if (one.steps) jointsKept(one.steps, restM, moment, out); };
   const made = animalAt(individual, { frame: frameId, offset: [0, 0, 0], turn }, { design: shape.id, pose: '', grown: shape }, { size, moves: { joints: restM.length / 3, pose } });
-  const one: Alive | undefined = made.ok ? { member, item: made.value } : undefined;
-  return one;
+  if (!made.ok) return made;
+  const one: Alive = { member, item: made.value };
+  return succeeded(one);
 }
 
 const onWorld = ({ frame: { originM, axes: [east, north, up] } }: HerdMember, [x, y, z]: readonly [number, number, number]): Vector3 =>
@@ -69,12 +71,25 @@ function placeOf({ member, steps }: Alive, moment: Moment): Vector3 {
 export function animalWorld(host: WorldHost): OpenWorld {
   const blocks = new Map<string, { result?: Answer<readonly Alive[]>; used: boolean }>(), shown = new Map<string, { readonly block: bigint; readonly animals: readonly Alive[] }>(), faults = new Set<string>(), bodiless = new Set<string>(), seen = new Set<string>(), told = new Map<string, HerdMember>(), stepped = new AnimalSteps(() => host.wake());
   const { seed, how } = host, opened = new Map<string, bigint>();
+  let changes = AS_MADE;
+  // source: OURS, a world that nobody changed is asked for at once, and one with changes again as soon as they are read
+  async function readChanges(watched: boolean): Promise<void> {
+    const face = await host.take('changes');
+    if (!face.ok) return;
+    if (!watched) face.value.moved?.(() => { heard(readChanges(true), 'The changes that animals live with'); });
+    const now = await face.value.of({ address: '', moment: 0n });
+    if (!now.ok || now.value.state === changes) return;
+    changes = now.value.state;
+    opened.clear();
+    host.wake();
+  }
+  heard(readChanges(false), 'The changes that animals live with');
   // source: ESTIMATE, one animal asked for from afar opens the life, weather and happenings of its world once a day on the hand that keeps them
   function open(world: string, tile: string, direction: Vector3, moment: Moment) {
     const day = moment / DAY;
     if (opened.get(world) === day) return;
     opened.set(world, day);
-    const asked: HerdAsked = { universe: { seed, how }, tile, block: String(blockOf(moment)), spot: { direction, cellM: EYE_CELL_M }, radiusM: SEEN_M, most: 1 };
+    const asked: HerdAsked = { universe: { seed, how }, changes, tile, block: String(blockOf(moment)), spot: { direction, cellM: EYE_CELL_M }, radiusM: SEEN_M, most: 1 };
     heard(work().request<Answer<Herd>>(herdPlan, 'herd', asked, 'nearby'), 'Life of ' + world);
   }
   let nowS: number | undefined, tookS = LEAST_LEAD_S;
@@ -87,7 +102,7 @@ export function animalWorld(host: WorldHost): OpenWorld {
     return speedMS;
   }
   function herd(asked: HerdAsked, frameId: string, errand: Errand) {
-    const key = JSON.stringify([asked.tile, asked.block, asked.most, asked.spot.direction]), known = blocks.get(key);
+    const key = JSON.stringify([asked.changes, asked.tile, asked.block, asked.most, asked.spot.direction]), known = blocks.get(key);
     if (known) { known.used = true; return known.result; }
     const entry: { result?: Answer<readonly Alive[]>; used: boolean } = { used: true };
     blocks.set(key, entry);
@@ -96,14 +111,19 @@ export function animalWorld(host: WorldHost): OpenWorld {
       const answer = reply.ok ? reply.value : reply;
       if (askedS !== undefined && nowS !== undefined) tookS = Math.max(LEAST_LEAD_S, 0.5 * tookS, nowS - askedS);
       if (answer.ok) for (const species of answer.value.notInYet) bodiless.add(species);
-      entry.result = answer.ok ? { ok: true, value: answer.value.members.flatMap(member => alive(member, frameId) ?? []) } : answer;
+      entry.result = answer.ok ? succeeded(answer.value.members.flatMap(member => {
+        const one = alive(member, frameId);
+        if (one.ok) return one.value;
+        faults.add(member.address + ' ' + one.error.kind);
+        return [];
+      })) : answer;
       host.wake();
     }), 'Herds of ' + asked.tile);
     return undefined;
   }
   function near(tile: string, frameId: string, eyeM: Vector3) {
     const cell = eyeM.map(x => Math.round(x / EYE_CELL_M) * EYE_CELL_M) as Vector3, direction = scale(cell, 1 / len(cell));
-    return (block: bigint, most: number, errand: Errand) => herd({ universe: { seed, how }, tile, block: String(block), spot: { direction, cellM: EYE_CELL_M }, radiusM: SEEN_M + EYE_CELL_M, most }, frameId, errand);
+    return (block: bigint, most: number, errand: Errand) => herd({ universe: { seed, how }, changes, tile, block: String(block), spot: { direction, cellM: EYE_CELL_M }, radiusM: SEEN_M + EYE_CELL_M, most }, frameId, errand);
   }
   // source: OURS, the herds of a place to come are known by its seed and the date of the arrival, so they are asked for on the way there, in the words of the picture that will want them
   function foreseen({ camera, frames, bodies }: EyeThen): (() => void)[] {
@@ -155,9 +175,10 @@ export function animalWorld(host: WorldHost): OpenWorld {
       if (made) shown.set(address, { block, animals: made });
       if (now?.ok) ask(block + 1n, MOST, 'nearby');
       if (now && !now.ok && now.error.kind !== 'nothing-there') faults.add(address + ' ' + sayFault(now.error));
+      if (early && !early.ok && early.error.kind !== 'nothing-there') faults.add(address + ' ' + sayFault(early.error));
       const items = (made ?? held ?? []).flatMap(one => {
         const { member, item } = one, awayM = len(sub(placeOf(one, eye.time), eyeM));
-        one.steps = stepped.at(member, { universe: { seed, how }, tile: address }, eye.time, awayM, eye.focalPx) ?? one.steps;
+        one.steps = stepped.at(member, { universe: { seed, how }, changes, tile: address }, eye.time, awayM, eye.focalPx) ?? one.steps;
         if (!one.steps) return [];
         told.set(member.address, member);
         return { ...item, place: { ...item.place, offset: scale(placeOf(one, eye.time), 1 / metres) as Vec3 } };

@@ -1,3 +1,4 @@
+import { catalogueOf } from '../../universe/catalogue/shared';
 import { BoundedMap } from '../../core/memory/cache';
 import { broken } from '../../core/result';
 import { noteFault } from '../../core/workers/spawn';
@@ -9,7 +10,6 @@ import { lives } from '../../session/star-systems/scene';
 import { causeLevel } from '../../makers/land/planet-sites/living/ground/slope-warmth';
 import { growthOf } from '../../makers/life/flora/sites/grown';
 import { recall } from '../../universe/census/formation';
-import { openCatalogue } from '../../universe/catalogue/index';
 import type { TileAt } from '../../universe/address/place-key';
 import { read, type Moment } from '../../universe/time/clock';
 import { cosmologyIn, NONE, sameCosmology, specIn, withLife, type Common, type Cosmology } from '../../universe/common';
@@ -72,7 +72,7 @@ export class FieldSource {
   constructor(readonly seed: number, private readonly initial: Common = NONE, private readonly now = nowIn(initial), private readonly moment: Moment = 0n,
     private readonly changes?: UniverseChanges) {
     this.cosmos = cosmologyIn(initial);
-    this.sky = openCatalogue({ seed, causes: galaxiesOf(initial) });
+    this.sky = catalogueOf(seed, galaxiesOf(initial));
     this.how = lawsAt(initial, now);
     this.far = new FarStars(this.sky, seed, initial, now);
     if (sameCosmology(initial, NONE)) {

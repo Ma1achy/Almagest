@@ -201,6 +201,10 @@ function company(c: Chance, p: Body, j: number, host: number, watts: number, dis
 
 export const keptAs = (s: Spec) => variableSystem(s) ? '' : JSON.stringify([s.seed, s.mass, s.age, s.metals, s.stars ?? null, s.light ?? null]);
 export const makeSystem = (spec: Spec): StarSystem => formSystem(spec);
+// source: OURS, a system carries the spec with the stuff it was made of, and whoever asks by that very spec is given the system that carries it
+const formedBy = new WeakMap<Spec, StarSystem>();
+export const keepFormed = (system: StarSystem): void => { formedBy.set(system.spec, system); };
+export const systemOf = (spec: Spec): StarSystem => formedBy.get(spec) ?? formSystem(spec);
 export function formSystem(spec: Spec, birth?: SystemBirth): StarSystem {
   return dearly('births of a system', [spec.seed, spec.mass, spec.age, spec.metals].join('/'), () => formed(spec, birth));
 }
@@ -215,6 +219,7 @@ function formed(spec: Spec, birth?: SystemBirth): StarSystem {
   const close = pairs.filter(p => p.orbit.a < AU && p.members.every(m => bodies.some(b => b.id === m))), taken = new Set(close.flatMap(p => p.members)), hosts = [...close.map(p => p.id), ...bodies.filter(b => !taken.has(b.id)).map(b => b.id)].sort((a, b) => massOf(s, b) - massOf(s, a));
   const elements = spec.elements ?? enrich(solar, spec.metals);
   s.spec = { ...spec, elements };
+  keepFormed(s);
   const discs: NonNullable<StarSystem['discs']> = s.discs = {};
   let count = 0; const far = lasting(spec).planets;
   for (const [h, id] of hosts.entries()) {

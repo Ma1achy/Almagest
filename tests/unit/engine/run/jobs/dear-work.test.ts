@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { galaxyJobs } from '../../../../../src/engine/render/web/galaxy-work';
 import { DEPOSIT_WORDS, SOIL_NODES } from '../../../../../src/engine/render/matter/surface/soil';
-import { DEAR_MS, Jobs, type JobSource } from '../../../../../src/engine/run/jobs/queue';
+import { DEAR_MS, jobKey, Jobs, type JobSource } from '../../../../../src/engine/run/jobs/queue';
 import { webTileJobs } from '../../../../../src/engine/simulate/web/work';
 import { groundJobs } from '../../../../../src/kinds/land/planet/land/page/work';
 import { planetPlan } from '../../../../../src/kinds/land/planet/requests';
@@ -20,8 +20,29 @@ async function sources(): Promise<JobSource[]> {
 
 it('keeps on disk whatever takes longer than 20 ms to make again; the list of what does not only shrinks', async () => {
   const again = (await sources()).flatMap(({ id, jobs = {} }) => Object.entries(jobs)
-    .filter(([, plan]) => plan.estimateMs > DEAR_MS && !plan.keep && !plan.readies && !(plan.into && jobs[plan.into]?.keep)).map(([job]) => `${id}/${job}`)).sort();
+    .filter(([, plan]) => plan.estimateMs > DEAR_MS && !plan.keep && !plan.readies && !plan.passes && !(plan.into && jobs[plan.into]?.keep)).map(([job]) => `${id}/${job}`)).sort();
   expect(again, 'Give the job `keep`, or let its answer depend on its question alone so that it can be kept').toEqual([...MADE_AGAIN]);
+});
+
+// source: ESTIMATE, a disk that takes two kilobytes for each second that passes is full of moments that nobody asks for again: 7 MB an hour for one animal
+const LONGEST_S = 3600, LEAST_BYTES_PER_S = 2000;
+const universe = { seed: 11, how: NONE }, living = { universe, changes: 'as made', tile: '10/263/248/270/0>0/0/0/0/24222>C5>ground 0/13/1/1' };
+const PASSING: Readonly<Record<string, readonly [now: object, later: object]>> = {
+  'body-motion/herd': [{ ...living, block: '1' }, { ...living, block: '2' }],
+  'body-motion/steps': [{ ...living, address: 'a', from: '0', errorM: 1 }, { ...living, address: 'a', from: '4', errorM: 1 }],
+};
+
+it('lists every answer that passes with its moment and is not kept: short, large, and asked for by its moment and the changes of its world', async () => {
+  const passing = (await sources()).flatMap(source => Object.entries(source.jobs ?? {}).flatMap(([job, { passes }]) => passes ? [{ name: `${source.id}/${job}`, source, job, passes }] : []));
+  expect(passing.map(({ name }) => name).sort()).toEqual(Object.keys(PASSING).sort());
+  for (const { name, source, job, passes: { why, holdsS, leastBytes } } of passing) {
+    const [now, later] = PASSING[name]!;
+    expect(why.length, name).toBeGreaterThan(20);
+    expect(holdsS, name).toBeLessThan(LONGEST_S);
+    expect(leastBytes / holdsS, name).toBeGreaterThan(LEAST_BYTES_PER_S);
+    expect(jobKey(source, job, later), name).not.toBe(jobKey(source, job, now));
+    expect(jobKey(source, job, { ...now, changes: 'one taken' }), name).not.toBe(jobKey(source, job, now));
+  }
 });
 
 it('takes retained ground, water, air, reef and web results without opening a worker', async () => {

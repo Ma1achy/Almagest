@@ -30,6 +30,7 @@ import { CAST_TAKE_SAYS, castTakes } from './code/cast-takes.mjs';
 import { HOARD_SAYS, hoardPlaces } from './code/hoards.mjs';
 import { BARE_CALL_SAYS, bareCallPlaces } from './code/bare-calls.mjs';
 import { LIMIT_SAYS, limitPlaces } from './architecture/limits.mjs';
+import { CATALOGUE_SAYS, cataloguePlaces } from './architecture/catalogues.mjs';
 import { COSMOLOGY_SAYS, cosmologyPlaces } from './architecture/cosmology.mjs';
 import { WORLD_RECIPE_SAYS, worldRecipePlaces } from './architecture/world-recipe.mjs';
 import { REGISTRY_SAYS, registryPlaces } from './architecture/registries.mjs';
@@ -95,6 +96,7 @@ export const SAYS = {
   unchecked: 'The type check passes over this place, so a name that is not there stops the page and nobody says so before. Take the marker out and mend what the check then says.',
   timer: 'A timer hides a missing event or polls for work. Answer on the completion promise, message or animation frame instead.',
   ...ENGINE_SAYS,
+  ...CATALOGUE_SAYS,
   ...COSMOLOGY_SAYS,
   ...LIMIT_SAYS,
   ...HOARD_SAYS, ...ASKED_NAME_SAYS, ...CAST_TAKE_SAYS,
@@ -307,7 +309,7 @@ export function places(files, bare = barePage(files), tables = files) {
       if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);
     }
   }
-  return out.concat(hoardPlaces(files), registryPlaces(files), fallbackPlaces(files), bareCallPlaces(files), hookPlaces(files), programPlaces(files), limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), machineryPlaces(files), systemPlaces(files), worldRecipePlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), threadPlaces(files), failurePlaces(files), marchPlaces(files), operatorPlaces(files), apartPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
+  return out.concat(hoardPlaces(files), registryPlaces(files), fallbackPlaces(files), bareCallPlaces(files), hookPlaces(files), programPlaces(files), limitPlaces(files), lightLawPlaces(files), mathPlaces(files), cosmologyPlaces(files), cataloguePlaces(files), machineryPlaces(files), systemPlaces(files), worldRecipePlaces(files), physicsPlaces(files), makerPlaces(files), enginePlaces(files), suffixPlaces(files, resolved), threadPlaces(files), failurePlaces(files), marchPlaces(files), operatorPlaces(files), apartPlaces(files), stuffPlaces(files), plugPlaces(tables, imports, resolved), bare.violations, worldOfKinds(files).violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */

@@ -9,7 +9,8 @@ import { conditionsDoor, measuredWorldLife, type WorldLife } from '../../makers/
 import type { ConditionsFault } from '../../makers/life/biospheres/habitat/conditions';
 import { burialWindows, type BurialWindow } from '../../makers/life/biospheres/habitat/fuels';
 import { lifeStageAt, type LifeChange } from '../../makers/life/biospheres/habitat/world';
-import type { Answer, Faces, PlaceAsked, Take } from '../../universe/address/faces';
+import { noteFault } from '../../core/workers/spawn';
+import { sayFault, type Answer, type Faces, type PlaceAsked, type Take } from '../../universe/address/faces';
 import type { Common } from '../../universe/common';
 import { worldSeed, type Body, type StarSystem } from '../../universe/systems/record';
 import type { Moment } from '../../universe/time/clock';
@@ -19,7 +20,9 @@ import { habitatAt, type DatedHabitat } from './habitat';
 // source: OURS, the land of a world at its date holds its planet, and a hand is told of it; only a world without one is worked out here
 export async function planetAt(take: Take, asked: PlaceAsked, system: StarSystem, body: Body): Promise<ReturnType<typeof planetOf>> {
   const land = await atPlace(take, 'world-land', asked);
-  return (land.ok ? land.value.recipe?.planet : undefined) ?? planetOf(system, body, asked.moment);
+  if (land.ok) return land.value.recipe?.planet ?? planetOf(system, body, asked.moment);
+  if (land.error.kind !== 'nothing-there' && land.error.kind !== 'not-in-yet') noteFault('Could not read the land of a world. Its planet is worked out here', sayFault(land.error));
+  return planetOf(system, body, asked.moment);
 }
 
 export async function datedHabitat(take: Take, asked: PlaceAsked, how: Common, edits: readonly LifeChange[],

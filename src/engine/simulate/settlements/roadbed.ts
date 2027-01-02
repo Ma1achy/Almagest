@@ -1,4 +1,4 @@
-import { waterOn } from '../../../makers/land/waters/gives';
+import { waterOn } from '../../../core/physics/matter/weather/wet';
 import { succeeded } from '../../../core/result';
 import type { RegionalWay } from '../../../makers/built/settlements/routes';
 import { greatCircleDistanceM } from '../../../makers/built/ways/ground-sample';

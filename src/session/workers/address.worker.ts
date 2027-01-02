@@ -195,6 +195,7 @@ const open = answering(async ({ data }: MessageEvent<Destination>) => {
     const shows = pictureNow(picture.request.bodies ?? bodies, camera, frames);
     galaxies.shows = shows;
     const channels = request.pictureBands && channelsOf(request.pictureBands), skies = daySkies(picture.request.bodies ?? bodies, camera, frames);
+    if (channels && !channels.ok) noteFault('Could not read the bands of the picture', sayFault(channels.error));
     galaxies.outshone = channels?.ok ? pxPerM => outshinesGalaxy(skies, channels.value, pxPerM) : undefined;
     const lookRound = () => { web.look(cameraPlace(camera, frames), { ahead, epoch: epoch.value, nowS: request.nowS, seen: { camera, frames }, now: shows,
       about: frames.scene.kind !== 'universe' && (camera.mode ?? 'orbit') === 'orbit' ? { frame: frames.scene, cell: [0, 0, 0], offset: [...camera.panGal] } : undefined }); };

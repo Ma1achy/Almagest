@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../../core/memory/cache';
 import { toBall } from '../../../../../makers/cosmos/strange/radius';
 import { nextTurn } from '../../../../../core/workers/turn';
 import { len, unit } from '../../../../../core/math/vec';
@@ -41,9 +42,14 @@ export const airUnder = (weather: Weather, material: Air, { gravity, giant }: Pi
     dust: { opticalDepth: sky.dust.opticalDepth, mixedDepthM: wind.mixedDepthM } });
 };
 
+interface Inside { readonly filled: AirCells; readonly lit: Lighting; readonly boundary: Boundary }
+const KEPT_INSIDES = 4;
+
 export async function airOver({ recipe, seed, lighting, cells, state }: AirMakings): Promise<Answer<AirField>> {
   const program = await transportProgram();
   if (!program.ok) return program;
+  // source: OURS, the first air of a place, its optics and its dress are made one after another in one hand from the same cells of cloud; seed 1 A2 in Node, .17 and .11 s saved in the second and third
+  const insides = new BoundedMap<string, Inside>(KEPT_INSIDES);
   return succeeded({ at(spot): Answer<AirColumn> {
     const length = len(spot.direction), heightM = spot.heightM ?? 0;
     if (!(length > 0 && heightM >= 0 && spot.cellM > 0 && Number.isFinite(length + heightM + spot.cellM)))
@@ -55,14 +61,18 @@ export async function airOver({ recipe, seed, lighting, cells, state }: AirMakin
     const world = { ...recipe, pressure: pressurePa, warmth: temperatureK };
     const scaleM = gasScaleM(air, world.gravity);
     const topM = airTopM(scaleM, radiusM);
-    const filling = function* (): Generator<void, Answer<{ readonly filled: AirCells; readonly lit: Lighting; readonly boundary: Boundary }>> {
+    const filling = function* (): Generator<void, Answer<Inside>> {
+      const key = [...point.direction, point.cellM, heightM].join(' '), known = insides.get(key);
+      if (known) return succeeded(known);
       const lit = lighting(point);
       if (!lit.ok) return lit;
       yield;
       const filled = yield* cells(point, radiusM);
       if (!filled.ok) return filled;
       const { lamps, albedo, oxygenCdM2 } = lit.value;
-      return succeeded({ filled: filled.value, lit: lit.value, boundary: { ...lamps[0]!, radiusM, albedo, oxygenCdM2, dust, inland } });
+      const made = { filled: filled.value, lit: lit.value, boundary: { ...lamps[0]!, radiusM, albedo, oxygenCdM2, dust, inland } };
+      insides.set(key, made);
+      return succeeded(made);
     };
     const optics = function* (): Generator<void, Answer<AirOptics>> {
       const inside = yield* filling();

@@ -2,7 +2,7 @@ import { profileMs } from '../../../core/tape/profile';
 import { broken } from '../../../core/result';
 import { nextTurn } from '../../../core/workers/turn';
 import { answerJobs, THROUGH_MS, weighed, type answer, type CrewCall, type CrewReply, type CrewStep, type Paused, type Waiting } from '../jobs/crew';
-import { arraysOf, Until, type JobSource, type Steps } from '../jobs/queue';
+import { arraysToGive, Until, type JobSource, type Steps } from '../jobs/queue';
 
 type Result = { reply: CrewReply | Paused; move: Transferable[] };
 
@@ -70,7 +70,7 @@ export function slices(sources: readonly JobSource[], prepared?: Parameters<type
         going.delete(id);
         stopped.delete(id);
       }
-      if (next.done) return { reply: { id, ms, workedFromMs: performance.timeOrigin + fromMs, made: next.value, ...weighed(next.value) }, move: arraysOf(next.value) };
+      if (next.done) return { reply: { id, ms, workedFromMs: performance.timeOrigin + fromMs, made: next.value, ...weighed(next.value) }, move: arraysToGive(next.value) };
       waiting.set(id, { work, ms, fromMs, sliceMs, through });
       return { reply: { id, paused: true, ...next.value && { part: next.value } }, move: [] };
     } catch (error) {

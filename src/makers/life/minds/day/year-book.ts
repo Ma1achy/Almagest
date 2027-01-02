@@ -3,7 +3,7 @@ import { streamOf } from '../../../../core/stream/index';
 import { cos, sin } from '../../../../core/math/det';
 import { SECOND, words, type Moment } from '../../../../universe/time/clock';
 import { isFemaleBeing, lifeInSlotAtYear, type BeingId } from './lives';
-import { addVec3, mixVec3, TAU_RAD, turnFlatVec3, type Vec3M } from '../math';
+import { addVec3, mixVec3, TAU_RAD, turnFlatVec3, unraised, type FlatM, type Vec3M } from '../math';
 import { meetingDurationSeconds, type MeetingKind, type MeetingParticipant, type ScheduledMeeting } from './meetings';
 import type { OpenGround } from '../open-ground';
 import type { MindRecord } from '../record';
@@ -25,7 +25,8 @@ export interface SlotYearHolder {
   readonly until: Moment | null;
   readonly huntedAt: ScheduledMeeting | null;
 }
-export interface GroupHome { readonly centerM: Vec3M; readonly radiusM: number }
+// source: MEASURED 2 January 2027, two heights of three that a tile of herds read were those of homes and goals, and nobody asked for them: a plan is flat, and a height is read where an animal stands
+export interface GroupHome { readonly centerM: FlatM; readonly radiusM: number }
 export interface YearBook {
   readonly year: bigint;
   readonly births: readonly BirthEntry[];
@@ -47,16 +48,16 @@ export function groupHomeOf({ seed, ground }: MindWorld, record: MindRecord, gro
   const spreadM = Math.min(0.32 * ground.face.sideM, Math.max(400, record.bonds.homeRadiusM * 1.4));
   const angle = TAU_RAD * (groupIndex / Math.max(1, groupCount) + share(speciesSeed));
   const radial = groupCount === 1 ? 0.25 : 0.65 + 0.3 * share(streamOf(speciesSeed, 0x686f6d65, groupIndex));
-  return { centerM: ground.nearestOpen([spreadM * radial * cos(angle), spreadM * radial * sin(angle), 0]), radiusM: record.bonds.homeRadiusM };
+  return { centerM: ground.nearestOpen([spreadM * radial * cos(angle), spreadM * radial * sin(angle)]), radiusM: record.bonds.homeRadiusM };
 }
 
-function openNear(ground: OpenGround, centreM: Vec3M, radiusM: number, seed: number, changes: Parameters<OpenGround['isOpenAt']>[2]): Vec3M {
+function openNear(ground: OpenGround, centreM: FlatM | Vec3M, radiusM: number, seed: number, changes: Parameters<OpenGround['isOpenAt']>[2]): Vec3M {
   for (let attempt = 0; attempt < 40; attempt++) {
     const angle = TAU_RAD * share(streamOf(seed, 0x6f70656e, attempt * 2)), away = radiusM * Math.sqrt(share(streamOf(seed, 0x6f70656e, attempt * 2 + 1)));
     const x = centreM[0] + away * cos(angle), y = centreM[1] + away * sin(angle);
     if (ground.isOpenAt(x, y, changes)) return ground.on(x, y);
   }
-  return ground.nearestOpen(centreM, changes);
+  return ground.on(...ground.nearestOpen(centreM, changes));
 }
 
 interface Holder { pop: SpeciesPopulation; group: number; slot: number; id: BeingId; diedYear: bigint }
@@ -186,7 +187,7 @@ export function buildYearBook(world: MindWorld, populations: readonly SpeciesPop
       const denAngle = TAU_RAD * share(streamOf(huntSeed, 0x64656e30, 0));
       return { placeM, gatherBM: placeM,
         gatherAM: openNear(ground, addVec3(placeM, [HUNT_DEN_M * cos(denAngle), HUNT_DEN_M * sin(denAngle), 0]), 7, huntSeed ^ 0x444, changes),
-        afterPlaceAM: caught ? placeM : openNear(ground, mixVec3(placeM, homeOf(hunter).centerM, 0.35), 140, huntSeed ^ 0x333, changes),
+        afterPlaceAM: caught ? placeM : openNear(ground, mixVec3(placeM, unraised(homeOf(hunter).centerM), 0.35), 140, huntSeed ^ 0x333, changes),
         afterPlaceBM: openNear(ground, addVec3(placeM, turnFlatVec3([150, 0, 0], denAngle + 0.5 * TAU_RAD)), 90, huntSeed ^ 0x222, changes) };
     }, hunter, victim);
   };
@@ -213,7 +214,7 @@ export function buildYearBook(world: MindWorld, populations: readonly SpeciesPop
       sideA: side(a, ROLES[kind][0]), sideB: side(b, ROLES[kind][1]), outcome,
       goods: kind === 'market' ? market?.goods ?? [...new Set([...goods(a), ...goods(b)])] : [] }, () => {
       const [homeA, homeB] = [homeOf(a), homeOf(b)];
-      const placeM = market ? ground.on(market.placeM[0], market.placeM[1]) : openNear(ground, mixVec3(homeA.centerM, homeB.centerM, 0.5), spreadM, meetSeed ^ 0x44, changes);
+      const placeM = market ? ground.on(market.placeM[0], market.placeM[1]) : openNear(ground, mixVec3(unraised(homeA.centerM), unraised(homeB.centerM), 0.5), spreadM, meetSeed ^ 0x44, changes);
       const angle = TAU_RAD * share(streamOf(meetSeed, 0x61786973, 0)), axis: Vec3M = [cos(angle), sin(angle), 0];
       const camp = (h: Holder, sign: number) => ground.on(...flat(addVec3(placeM, axis, sign * CAMP_SPACINGS * h.pop.record.body.spacingM)));
       return { placeM, gatherAM: camp(a, -1), gatherBM: camp(b, 1),

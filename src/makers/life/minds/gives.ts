@@ -10,7 +10,6 @@ import type { AnimalInventory } from './inventory';
 
 export interface MindNow { readonly address: string; readonly individual: number; readonly species: string; readonly atM: Vec3; readonly doing: string; readonly why: string }
 export interface MindMovement { readonly individual: BodyAsked; readonly way: MotionWay }
-/** Which kinds are wanted; the days of the others are not planned. */
 export interface Wanted { of(species: string): boolean }
 export interface LiveHerds {
   near(spot: Spot, radiusM: number, most: number, wanted?: Wanted): Answer<readonly MindNow[]>;

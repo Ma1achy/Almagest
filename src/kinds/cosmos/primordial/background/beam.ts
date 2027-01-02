@@ -1,10 +1,10 @@
 // source: cloud/early-universe lightcone.py, scenes.py (_deep)
+import { catalogueOf } from '../../../../universe/catalogue/shared';
 import { NOW, placeOf } from '../../../../universe/catalogue/index';
 import { defaultCosmology } from '../../../../core/physics/cosmology';
 import { dimming, readEntries, spectrumAt, type Seen } from '../../../../universe/sky/index';
 import { DEEP, DEEP_CAMERA, WEIGHT, neutralAt } from '../deep';
 import { discRows } from '../web/flight';
-import { held } from '../web/map';
 import { clumps, through } from '../gas/young/stars';
 
 const SECONDS = 206264.8, NJY = 3630.78, PX = DEEP.arcsec / DEEP.wide;
@@ -21,6 +21,6 @@ export function discsOf(s: Seen): number[][] {
   return [body, ...k.map(c => { const u = c[0]! / kpc * size, v = c[1]! / kpc * size * q; return [px + (u * ca - v * sa) / DEEP.wide, py + (u * sa + v * ca) / (DEEP.wide * 9 / 16), Math.max(c[3]! / kpc * size, .5), 1, 0, ...f.map((w, b) => w * c[4]! / all * share * blue[b]!)]; })];
 }
 export function beamOf({ seed, from, to }: { seed: number; from: number; to: number }): { rows: Float32Array<ArrayBuffer> } {
-  const apex = placeOf([0, 0, 0]), half = DEEP.arcsec / 2 * Math.hypot(1, 9 / 16) * 1.03 / SECONDS, e = held(seed).sky.look({ ...NOW, s: 1, apex, axis: [1, 0, 0], cosHalf: Math.cos(half), chi: [from, to], cut: { flux: DEEP.faint } });
+  const apex = placeOf([0, 0, 0]), half = DEEP.arcsec / 2 * Math.hypot(1, 9 / 16) * 1.03 / SECONDS, e = catalogueOf(seed).look({ ...NOW, s: 1, apex, axis: [1, 0, 0], cosHalf: Math.cos(half), chi: [from, to], cut: { flux: DEEP.faint } });
   return { rows: discRows(DEEP_CAMERA, readEntries(e, apex, 1e5).flatMap(discsOf), DEEP.wide) };
 }

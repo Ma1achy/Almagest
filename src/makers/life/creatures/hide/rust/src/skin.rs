@@ -71,7 +71,7 @@ impl<'a> Near<'a> {
     // source: the corners of a tetrahedron give the slope of a field from four values
     pub fn slope(&self, p: V, e: f32) -> V { [[1.0, -1.0, -1.0], [-1.0, -1.0, 1.0], [-1.0, 1.0, -1.0], [1.0, 1.0, 1.0]].iter().fold([0.0; 3], |sum, &to| mad(sum, to, self.field(mad(p, to, e)))) }
 }
-/// Numbers written for every point: place 3, normal 3, run of the skin 3, three strands with (number, share, along, x, y) 15, four bones and shares 8.
+// source: OURS, written for every point: place 3, normal 3, run of the skin 3, three strands with (number, share, along, x, y) 15, four bones and shares 8
 pub const REC: usize = 32;
 fn facing(q: &St) -> V { [q.s[1] * q.u[2] - q.s[2] * q.u[1], q.s[2] * q.u[0] - q.s[0] * q.u[2], q.s[0] * q.u[1] - q.s[1] * q.u[0]] }
 pub fn run(v: &[f32]) -> Vec<f32> {

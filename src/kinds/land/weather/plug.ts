@@ -9,7 +9,7 @@ export default {
   finders: [{ names: ['rainbow cloud', 'nacreous cloud'], read: async ask => (await import('./find')).findRainbowCloud(ask) }],
   jobs: {
     // source: sky/layer.ts, and sky/jobs.ts, which lays every sky in the same hand
-    resting: { job: 'sky-layer', estimateMs: 640, sector: 0.99 },
+    resting: { job: 'sky-layer', estimateMs: 320, sector: 0.99, alone: 'cloud noise' },
     open: async (_group, takeFor) => [(await import('./columns/jobs')).openCloudJobs(takeFor!)],
   },
   fields: { science: 'climate', open: async () => (await import('./fields')).cloudFields },

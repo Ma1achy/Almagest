@@ -111,7 +111,7 @@ export interface JobPlug {
   readonly topics?: readonly string[];
   readonly eager?: readonly string[];
   readonly first?: string;
-  readonly resting?: { readonly job: string; readonly estimateMs: number; readonly sector: number };
+  readonly resting?: { readonly job: string; readonly estimateMs: number; readonly sector: number; readonly alone?: string };
   atRest?(): Promise<{ job: string; plan: JobPlan & { atRest: true; inPieces: true } }>;
   open(group?: 'eager' | 'rest', takeFor?: TakeFor): Promise<readonly JobSource[]>;
   news?(topic: string, value: unknown): Promise<void> | void;

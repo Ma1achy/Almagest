@@ -14,7 +14,11 @@ type MadeRain = Answer<RainTable | undefined>;
 const plan = { id: 'weather', jobs: {
   // source: seed 1 A2 in Node on an M3, 1.0 to 1.1 s of processor time for the 18 bands of a world, some 50 ms each, of which the storms of its 24 dates are .1 s
   rain: { world: (asked: WorldOf) => asked, estimateMs: 1100, sliceMs: () => 8, keep: 'rain-share-1 ' + WEATHER_LAW, remember: true,
-    tells: (_: WorldOf, made: object) => { const told = made as MadeRain; return told.ok && told.value ? { topic: RAIN_TOPIC, name: told.value.of, value: told.value } : undefined; } },
+    tells: (_: WorldOf, made: object) => {
+      const told = made as MadeRain;
+      if (!told.ok || !told.value) return;
+      return { topic: RAIN_TOPIC, name: told.value.of, value: told.value };
+    } },
 } } satisfies Plan;
 
 export const rainJobs = (takeFor: TakeFor) => {

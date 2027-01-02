@@ -1,3 +1,4 @@
+import { catalogueOf } from '../../universe/catalogue/shared';
 import { record, type StatePicture, type Step } from '../../core/tape/record.dev';
 import { tape } from '../../core/tape/writer';
 import { CELLS, direction, nodeAt, texelM } from '../../core/math/geometry/cube';
@@ -14,7 +15,7 @@ import { growing } from '../../makers/land/planet-sites/living/ground/growing';
 import { livingMatter } from '../../makers/land/planet-sites/living/ground/soils';
 import { TREES } from '../../makers/life/flora/trees/all';
 import { grow } from '../../makers/life/flora/growth/grow';
-import { openCatalogue, NOW } from '../../universe/catalogue/index';
+import { NOW } from '../../universe/catalogue/index';
 import { HOME } from '../../universe/address/home';
 import { drawnSeed } from '../../universe/address/index';
 import { catalogueAddress, galaxyScene } from '../../session/galaxy/scene';
@@ -106,7 +107,7 @@ function galaxy(words: string[], inputs: Changes) {
   const destination = words.length ? catalogueAddress(words.join('/')) : undefined;
   if (destination && !destination.ok) usage('Choose a galaxy in the catalogue');
   const address = destination?.value ?? HOME;
-  const found = openCatalogue({ seed: universe }).recordNow(address, NOW.etaNow);
+  const found = catalogueOf(universe).recordNow(address, NOW.etaNow);
   if (!found.ok) usage(found.error.message);
   const entry = found.value;
   tape?.step('web: the record at this address', { universe, address }, entry);

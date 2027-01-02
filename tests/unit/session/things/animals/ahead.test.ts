@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { childFrame, PC_PER_KM, positionAt, universeFrame } from '../../../../../src/core/physics/frames/coordinates';
-import { failed } from '../../../../../src/core/result';
+import { failed, succeeded } from '../../../../../src/core/result';
 import type { BareRequest, EyeThen } from '../../../../../src/engine/render/frame/choice';
 import type { WorldHost } from '../../../../../src/engine/render/level/open-world';
 import { defaultCamera } from '../../../../../src/engine/render/camera/flight/state';
@@ -39,6 +39,17 @@ it('asks for the herds of the place that an eye flies to, by their seed and the 
   if (!place.ok) expect.fail(asked.tile);
   expect([place.value.galaxy, place.value.star, place.value.body]).toEqual(['10/273/448/247/0', [8, 12, 3, 0, 17], 'A1']);
   expect(place.value.ground).toBeDefined();
+});
+
+it('asks at once as for a world that nobody changed, and again when it has read that somebody took an animal away', async () => {
+  request.mockClear().mockImplementation(() => new Promise(() => {}));
+  const wake = vi.fn(), changes = { of: async () => succeeded({ state: 'one taken' }) };
+  const world = animalWorld({ seed: 5, how: NONE, take: async (face: string) => face === 'changes' ? succeeded(changes) : failed({ kind: 'part-not-in-yet', what: 'test' }), cause: () => 0, wake } as unknown as WorldHost);
+  const look = () => { world.begin!({ ahead: [arrival(2)], pictureBands: {}, debug: {} } as unknown as BareRequest); };
+  look();
+  await vi.waitFor(() => { expect(wake).toHaveBeenCalled(); });
+  look();
+  expect((request.mock.calls as [object, string, HerdAsked][]).map(([, , { changes: state }]) => state)).toEqual(['as made', 'one taken']);
 });
 
 it('asks for the herd of the next tile before an eye that walks or flies there can see it, and for none that it leaves behind', () => {

@@ -7,7 +7,7 @@ import { vi } from 'vitest';
 import { READY, sharedInput, type CrewCall, type CrewNews, type CrewStep, type CrewReply } from '../../../../src/engine/run/jobs/crew';
 import { GROUND_MAP } from '../../../../src/engine/run/fields/near';
 import { galaxyJobs } from '../../../../src/engine/render/web/galaxy-work';
-import { webCatalogue, webTileJobs } from '../../../../src/engine/simulate/web/work';
+import { webTileJobs } from '../../../../src/engine/simulate/web/work';
 import { searchCatalogueHere } from '../../../../src/universe/catalogue/here';
 import { takeMap, type MapNote } from '../../../../src/makers/land/planet-sites/living/ground/relief';
 import { groundJobs } from '../../../../src/kinds/land/planet/land/page/work';
@@ -17,7 +17,7 @@ import { WORLD_KINDS } from '../../../../src/kinds/shared/registry/world';
 
 export function localWorkers(use?: (call: CrewCall) => Promise<CrewReply | undefined> | undefined, finished?: (call: CrewCall) => void, hardwareConcurrency = 1,
   observe?: (worker: object, message: CrewCall | CrewNews | CrewStep) => void) {
-  searchCatalogueHere(webCatalogue);
+  searchCatalogueHere();
   const calls = new Map<number, CrewCall>();
   const run = slices([interstellarJobs, ...thingJobs(WORLD_KINDS), galaxyJobs, webTileJobs, catalogueWork, webBandWork, clusterWork, { id: planetPlan.id, jobs: groundJobs },
     { id: 'code of the makers', jobs: { load: { estimateMs: 0, run: () => ({ systems: [] }) } } }]);

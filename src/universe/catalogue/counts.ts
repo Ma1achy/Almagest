@@ -1,5 +1,5 @@
+import { catalogueOf } from './shared';
 import * as det from '../../core/math/det';
-import { openCatalogue } from './index';
 import { KNOTS } from '../interface';
 import { hydrogen, lightAt } from '../time/light';
 import { magnitudeOfNmgy } from '../units';
@@ -8,7 +8,7 @@ import { dimming } from '../sky/index';
 // source: Hubble F606W counts (error 0.06 dex ESTIMATE)
 export const HUBBLE: readonly [magnitude: number, log: number, error: number][] = [[23.5, 4.594, .08], [24.5, 4.864, .06], [25.5, 5.134, .06], [26.5, 5.404, .06], [27.5, 5.674, .06], [28.5, 5.94, .1]];
 // source: tools/studies/objects/universe/counts.ts, shell volume d(chi³)/3 with samples interpolated in log(1+z).
-export function countBins(um: number, edges: readonly number[], sky = openCatalogue()): number[] {
+export function countBins(um: number, edges: readonly number[], sky = catalogueOf(1)): number[] {
   const out = edges.slice(1).map(() => 0);
   for (let k = 0; k < KNOTS.length - 1; k++) {
     if (um / (1 + KNOTS[k]!) < .0912) break;
@@ -33,7 +33,7 @@ export function countBins(um: number, edges: readonly number[], sky = openCatalo
   return out;
 }
 
-export function fieldCounts(um: number, magnitudes: readonly number[], sky = openCatalogue()): number[] {
+export function fieldCounts(um: number, magnitudes: readonly number[], sky = catalogueOf(1)): number[] {
   const edges = [...new Set(magnitudes.flatMap(m => [m - .5, m + .5]))].sort((a, b) => a - b);
   const bins = countBins(um, edges, sky);
   return magnitudes.map(m => bins.slice(edges.indexOf(m - .5), edges.indexOf(m + .5)).reduce((a, b) => a + b, 0));

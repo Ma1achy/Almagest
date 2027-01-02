@@ -119,7 +119,8 @@ export function nebulaeAt(laws: GalaxyLaws, moment: Moment, kinds: readonly Nebu
 export function eachNebula(laws: GalaxyLaws, moment: Moment, kinds: readonly NebulaChildKind[], bright?: Bright): Result<Iterable<NebulaChildRecord>, GalaxyLawsError> {
   if (kinds.includes('pillars')) return failed({ kind: 'not-in-yet', what: 'pillars' });
   const wanted = new Set(kinds);
-  const some = !bright && wanted.size === 1 && wanted.has('hii-region') ? censusAt(laws, moment, 'regions') : undefined, census = bright ? succeeded(bright.census) : some ? succeeded(null) : censusAt(laws, moment);
+  const some = !bright && wanted.size === 1 && wanted.has('hii-region') ? censusAt(laws, moment, 'regions') : undefined;
+  const census = bright ? succeeded(bright.census) : some ? succeeded(null) : censusAt(laws, moment);
   if (some && !some.ok) return some;
   if (!census.ok) return census;
   return succeeded(nebulaChildren(laws, moment, wanted, census.value, census.value ?? some?.value ?? null, bright));

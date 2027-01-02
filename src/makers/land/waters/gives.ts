@@ -1,4 +1,3 @@
-import { succeeded } from '../../../core/result';
 import type { ChannelReading } from './channel/reading';
 import type { WaterReading } from './face';
 import type { RiverRunoffReading } from './rivers/runoff';
@@ -16,13 +15,6 @@ export interface Waters {
   floatAt?(body: FloatingBodyRecord, spot: Spot): Answer<BuoyancyReading>;
   shoreAt?(tile: TileAt): Promise<Answer<ShoreMap | undefined>>;
   runoffAt?(spot: Spot): Answer<RiverRunoffReading>;
-}
-
-// source: OURS, whoever wants only to know whether water lies somewhere asks here, and on dry ground no wave, wind or ice is worked out
-export function waterOn(waters: Pick<Waters, 'at' | 'dryAt'>, spot: Spot): Answer<WaterReading | undefined> {
-  if (waters.dryAt?.(spot)) return succeeded(undefined);
-  const read = waters.at(spot);
-  return read.ok && !read.value.surfacePresent ? succeeded(undefined) : read;
 }
 
 declare module '../../../universe/address/faces' {

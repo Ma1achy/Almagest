@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../core/memory/cache';
 import { byName, draw } from '../../../../core/random/chain';
 import { failed, succeeded, type Result } from '../../../../core/result';
 import { KINDS as ALOFT_KINDS } from '../../fauna/aloft/kinds';
@@ -29,7 +30,9 @@ export function isParkedDesignId(designId: string): boolean {
 
 type Make = () => BaseBodyDesign;
 let makers: ReadonlyMap<string, Make> | undefined;
-const made = new Map<string, BaseBodyDesign>();
+// source: ESTIMATE, a herd wears a few designs, and a hand makes the herds of some tiles
+const MOST_MADE = 64;
+const made = new BoundedMap<string, BaseBodyDesign>(MOST_MADE);
 
 // source: .14 to .23 s of the first herd of each hand for all of them at once, in Node on an M3, seed 1 A2; a herd wears a few, so each is made when it is asked for
 function makersOf(): ReadonlyMap<string, Make> {
@@ -61,6 +64,9 @@ function designNamed(id: string): BaseBodyDesign | undefined {
   if (known) made.set(id, known);
   return known;
 }
+
+// source: OURS, a body may be grown from no design at all, and then it has none of their flesh
+export const designWorn = (id: string): BaseBodyDesign | undefined => isParkedDesignId(id) ? undefined : designNamed(id);
 
 export function getBaseBodyDesign(baseId: string): Result<BaseBodyDesign, BodyBuildFault> {
   if (isParkedDesignId(baseId)) {

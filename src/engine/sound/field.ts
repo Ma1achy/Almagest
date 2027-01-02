@@ -1,4 +1,4 @@
-import { waterOn } from '../../makers/land/waters/gives';
+import { waterOn } from '../../core/physics/matter/weather/wet';
 import { failed, succeeded } from '../../core/result';
 import type { Answer, PlaceAsked, Take } from '../../universe/address/faces';
 import { atPlace } from '../run/fields/addressed';

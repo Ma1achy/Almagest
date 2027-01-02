@@ -2,16 +2,17 @@ import type { CellAsk, NearAsk, PointAsk, RootAsk, TreeAsk } from './catalogue-p
 import { universeFrame } from '../../core/physics/frames/coordinates';
 import { broken, failed, succeeded, type Result } from '../../core/result';
 import { atOnce } from '../../makers/cosmos/galaxy/slices';
-import { webCatalogue } from '../../engine/simulate/web/work';
+import { catalogueOf } from '../../universe/catalogue/shared';
 import type { JobSource } from '../../engine/run/jobs/queue';
 import type { Address, PickFault } from '../../universe/interface';
 import { galaxyIn } from '../galaxy/frame';
 import { stateAt } from '../../universe/ages/face';
+import { lifeOfSystem } from '../../universe/ages/system';
 import { read } from '../../universe/time/clock';
-import { catalogueJobs, type AgeAsk, type AgesAsk, type CatalogueAsk, type GalaxyAnswer, type GalaxyAsk, type PopulationAsk, type StartAsk, type PickAnswerFault } from './catalogue-plan';
+import { catalogueJobs, type AgeAsk, type AgesAsk, type CatalogueAsk, type GalaxyAnswer, type GalaxyAsk, type PastAsk, type PopulationAsk, type StartAsk, type PickAnswerFault } from './catalogue-plan';
 
 function* pickSteps({ seed, causes, wish, centre }: StartAsk): Generator<void, Result<Address, PickAnswerFault>> {
-  const sky = webCatalogue(seed, causes);
+  const sky = catalogueOf(seed, causes);
   let nearest: Address | undefined;
   for (const batch of sky.searchGalaxies({ wish, most: 1, skipFarther: true, budget: Infinity }, centre)) {
     if (batch && !batch.ok) return failed(batch.error);
@@ -22,7 +23,7 @@ function* pickSteps({ seed, causes, wish, centre }: StartAsk): Generator<void, R
 }
 
 function agesOf({ seed, causes, how, address }: Omit<AgeAsk, 'ticks'>) {
-  const place = { sky: webCatalogue(seed, causes), address, how };
+  const place = { sky: catalogueOf(seed, causes), address, how };
   return (ticks: string) => {
     const moment = read(ticks);
     return moment.ok ? stateAt(place, moment.value) : broken(moment.error.message);
@@ -41,7 +42,7 @@ function* agesSteps(ask: AgesAsk): Generator<void, ReturnType<ReturnType<typeof 
 export const catalogueWork = { ...catalogueJobs, jobs: {
   pick: { ...catalogueJobs.jobs.pick, steps: pickSteps, run: (ask: StartAsk) => atOnce(pickSteps(ask)) },
   record: { ...catalogueJobs.jobs.record, run: ({ seed, causes, how, address, now, observer }: GalaxyAsk): GalaxyAnswer => {
-    const sky = webCatalogue(seed, causes), found = galaxyIn(sky, universeFrame(), address, now, observer, how), hosts = found.ok && sky.hostsOf(address);
+    const sky = catalogueOf(seed, causes), found = galaxyIn(sky, universeFrame(), address, now, observer, how), hosts = found.ok && sky.hostsOf(address);
     return hosts && hosts.ok && found.ok ? succeeded({ ...found.value, hosts: structuredClone(hosts.value) }) : found;
   } },
   age: { ...catalogueJobs.jobs.age, run: (ask: AgeAsk) => agesOf(ask)(ask.ticks) },
@@ -55,7 +56,8 @@ export const catalogueWork = { ...catalogueJobs, jobs: {
   cellStar: { ...catalogueJobs.jobs.cellStar, run: async ({ question, record }: CellAsk) => (await import('../../search/distance/addressed')).starOfCellAt(question, record) },
   stellarDraw: { ...catalogueJobs.jobs.stellarDraw, run: async (ask: TreeAsk) => atOnce((await import('./stellar-work')).preparedDrawSteps(ask)),
     async *steps(ask: TreeAsk) { return yield* (await import('./stellar-work')).preparedDrawSteps(ask); } },
-  savedHosts: { ...catalogueJobs.jobs.savedHosts, run: ({ seed, causes }: CatalogueAsk) => webCatalogue(seed, causes).save() },
+  past: { ...catalogueJobs.jobs.past, run: ({ spec }: PastAsk) => lifeOfSystem(spec).past },
+  savedHosts: { ...catalogueJobs.jobs.savedHosts, run: ({ seed, causes }: CatalogueAsk) => catalogueOf(seed, causes).save() },
   population: { ...catalogueJobs.jobs.population, run: ({ seed, causes, now }: PopulationAsk) =>
-    succeeded(webCatalogue(seed, causes).standPopulation(now)) },
+    succeeded(catalogueOf(seed, causes).standPopulation(now)) },
 } } satisfies JobSource;

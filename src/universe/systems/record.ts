@@ -80,6 +80,7 @@ export interface StarSystem { discs?: Record<string, import('./orbits/birth-disc
 export const AU = astronomicalUnitM, SUN_KG = solarMassKg, SUN_M = solarRadiusM, SUN_K = solarTemperatureK, EARTH_KG = 5.9722e24, EARTH_M = 6.371e6, DAY = 86400, STEFAN = stefanWm2K4;
 
 export { faceSeed, ownSeed, worldSeed } from './seed';
+export const specKey = (spec: Spec): string => JSON.stringify(spec);
 export const bodyOf = (s: StarSystem, id: string) => s.bodies.find(b => b.id === id);
 export const pairOf = (s: StarSystem, id: string) => s.pairs.find(p => p.id === id);
 export function massOf(s: StarSystem, id: string): number {

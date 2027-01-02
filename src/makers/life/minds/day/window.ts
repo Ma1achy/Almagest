@@ -11,7 +11,9 @@ import {
   hypot2,
   lengthVec3,
   travelDurationS,
+  unraised,
   ZERO_VEC3,
+  type FlatM,
   type Vec3M,
 } from '../math';
 import type { ScheduledMeeting } from './meetings';
@@ -34,8 +36,8 @@ export interface GroupWindowPlan {
   readonly start: Moment;
   readonly end: Moment;
   readonly durationS: number;
-  readonly fromM: Vec3M;
-  readonly toM: Vec3M;
+  readonly fromM: FlatM;
+  readonly toM: FlatM;
   readonly route: PlaceWay;
   readonly cruiseSpeedMps: number;
   readonly travelDurationS: number;
@@ -102,7 +104,7 @@ function pickScoredAnchorM(
   changes: readonly MindChange[],
   happenings: readonly PlaceHappening[],
   wantShelter: boolean,
-): { pointM: Vec3M; whySuffix: string } {
+): { pointM: FlatM; whySuffix: string } {
   const { seed: regionSeed, ground } = world;
   if (wantShelter) {
     const shelters = changes.filter(c => c.kind === 'shelter');
@@ -110,7 +112,7 @@ function pickScoredAnchorM(
       const chosen = shelters[shelters.length - 1]!;
       if (chosen.kind === 'shelter' && ground.isOpenAt(chosen.placeM[0], chosen.placeM[1], changes)) {
         return {
-          pointM: [chosen.placeM[0], chosen.placeM[1], ground.face.heightM(chosen.placeM[0], chosen.placeM[1])],
+          pointM: [chosen.placeM[0], chosen.placeM[1]],
           whySuffix: chosen.label ? `at ${chosen.label}` : 'at visitor shelter',
         };
       }
@@ -120,7 +122,7 @@ function pickScoredAnchorM(
   const home = groupHomeOf(world, record, groupIndex, groupCount);
   const seed = windowSeedOf(kindSeedOf(regionSeed, record.id), groupIndex, anchorNumber, 0x101);
   let bestScore = -1e9;
-  let bestPoint: Vec3M = home.centerM;
+  let bestPoint = home.centerM;
   let bestWhy = '';
 
   const lures = changes.filter(c => c.kind === 'lure');
@@ -129,11 +131,10 @@ function pickScoredAnchorM(
     if (lure.kind !== 'lure') continue;
     const distFromHome = hypot2(lure.placeM[0] - home.centerM[0], lure.placeM[1] - home.centerM[1]);
     if (distFromHome <= home.radiusM * 1.5 && ground.isOpenAt(lure.placeM[0], lure.placeM[1], changes)) {
-      const z = ground.face.heightM(lure.placeM[0], lure.placeM[1]);
       const score = 2.0 + lure.yieldBoost;
       if (score > bestScore) {
         bestScore = score;
-        bestPoint = [lure.placeM[0], lure.placeM[1], z];
+        bestPoint = [lure.placeM[0], lure.placeM[1]];
         bestWhy = lure.label ? `drawn to ${lure.label}` : 'drawn to placed food lure';
       }
     }
@@ -181,7 +182,7 @@ function pickScoredAnchorM(
 
     if (score > bestScore) {
       bestScore = score;
-      bestPoint = [x, y, ground.face.heightM(x, y)];
+      bestPoint = [x, y];
       if (note) bestWhy = note;
     }
   }
@@ -196,7 +197,7 @@ function windowEndPlaceM(
   groupCount: number,
   windowNumber: bigint,
   yearBook: YearBook,
-): { anchorM: Vec3M; endM: Vec3M; stayActivity: MindActivity; waterStop?: DrinkingPlace; reason: string; meetingHit: { meeting: ScheduledMeeting; side: 'A' | 'B' } | null } {
+): { anchorM: FlatM; endM: FlatM; stayActivity: MindActivity; waterStop?: DrinkingPlace; reason: string; meetingHit: { meeting: ScheduledMeeting; side: 'A' | 'B' } | null } {
   const { grid, climate } = world, parts = record.cycle.windowsPerDay;
   const windowStart = grid.windowStart(windowNumber, parts), windowEnd = grid.windowStart(windowNumber + 1n, parts);
   const meetingHit = findMeetingForGroup(yearBook, record.id, groupIndex, windowStart, windowEnd);
@@ -208,7 +209,7 @@ function windowEndPlaceM(
 
   if (meetingHit) {
     const { meeting, side } = meetingHit;
-    const afterM = side === 'A' ? meeting.afterPlaceAM : meeting.afterPlaceBM;
+    const afterM = side === 'A' ? meeting.afterPlaceAM : meeting.afterPlaceBM, gatherM = side === 'A' ? meeting.gatherAM : meeting.gatherBM;
     const activityMap: Record<ScheduledMeeting['kind'], MindActivity> = {
       hunt: 'hunt',
       mating: 'mate',
@@ -224,8 +225,8 @@ function windowEndPlaceM(
           ? `courting mate (${meeting.outcome})`
           : `border quarrel (${meeting.outcome})`;
     return {
-      anchorM: side === 'A' ? meeting.gatherAM : meeting.gatherBM,
-      endM: afterM,
+      anchorM: [gatherM[0], gatherM[1]],
+      endM: [afterM[0], afterM[1]],
       stayActivity: activityMap[meeting.kind],
       reason: reasonText,
       meetingHit,
@@ -284,7 +285,7 @@ function windowEndPlaceM(
     const activeParts = Array.from({ length: parts }, (_, part) => part).filter(part => isWindowActivePart(record, part));
     const waterStop = drinkingPlaceOf(world.ground, home, midMoment, changes, partInDay, activeParts, record.needs.waterShare);
     if (waterStop) {
-      const pointM = world.ground.on(...waterStop.bankM);
+      const pointM = waterStop.bankM;
       return { anchorM: pointM, endM: pointM, stayActivity: 'rest', waterStop, reason: `drinking at ${waterStop.name}`, meetingHit: null };
     }
   }
@@ -372,14 +373,14 @@ export function buildGroupWindowPlan(
 
   const arrivalTargetS = durationS * 0.34;
   if (lengthVec3(creepVelocityMps) > 0) {
-    const startOfCreep = addVec3(curr.anchorM, creepVelocityMps, -(durationS - arrivalTargetS));
+    const startOfCreep = addVec3(unraised(curr.anchorM), creepVelocityMps, -(durationS - arrivalTargetS));
     if (!ground.isOpenAt(startOfCreep[0], startOfCreep[1], activeChanges)) {
       creepVelocityMps = ZERO_VEC3;
     }
   }
 
-  const routeGoalM = addVec3(curr.anchorM, creepVelocityMps, -(durationS - arrivalTargetS));
-  const route = world.ways.between(prev.endM, routeGoalM, blocksOf(activeChanges));
+  const routeGoalM = addVec3(unraised(curr.anchorM), creepVelocityMps, -(durationS - arrivalTargetS));
+  const route = world.ways.between(unraised(prev.endM), routeGoalM, blocksOf(activeChanges));
   const minSpeedNeeded = route.lengthM / Math.max(30, arrivalTargetS - 40);
   const cruiseSpeedMps = Math.max(record.body.cruiseSpeedMps, Math.min(record.body.topSpeedMps * 0.9, minSpeedNeeded));
   const walkDurationS = route.lengthM < 1.5 ? 0 : travelDurationS(route.lengthM, cruiseSpeedMps);

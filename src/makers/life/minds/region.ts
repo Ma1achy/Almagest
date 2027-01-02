@@ -394,7 +394,7 @@ export class MindRegion {
       const { alive, id } = this.isSlotAliveAt(record, g, s, time);
       if (!alive || !id) return [];
       const plan = this.groupWindowPlan(record, g, this.windowAt(record, time));
-      return { id, positionM: memberPlainAt(plan, s, time, ground, this.solveScheduledMeeting).positionM, shoulderHeightM: shoulderHeightAtAgeM(record, this.ageYearsOf(record, id, time)) };
+      return { id, placeM: memberPlainAt(plan, s, time, ground, this.solveScheduledMeeting).placeM, shoulderHeightM: shoulderHeightAtAgeM(record, this.ageYearsOf(record, id, time)) };
     });
   }
 

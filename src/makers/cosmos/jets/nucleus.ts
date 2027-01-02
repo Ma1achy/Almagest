@@ -4,6 +4,7 @@ import { across, cross, len, scale, unit } from '../../../core/math/vec';
 import { smoothstep01 } from '../../../core/math/smooth';
 import type { Vec3 } from '../../../core/physics/frames/coordinates';
 import { childOf, draw } from '../../../core/random/chain';
+import { succeeded, type Result } from '../../../core/result';
 import { gravityRadius } from '../../../universe/systems/stars/hole';
 import type { Moment } from '../../../universe/time/clock';
 import type { Feeding } from '../holes/feeding';
@@ -19,6 +20,7 @@ import type {
   FlowShock,
   FlowTube,
   JetBaseRecord,
+  JetFault,
   JetPointPacket,
   JetSystemRecord,
   OutflowCavityRecord,
@@ -275,7 +277,7 @@ function outburstAgeingState(
   };
 }
 
-export function buildGalacticHeartJet(input: GalacticHeartJetInput): JetSystemRecord {
+export function buildGalacticHeartJet(input: GalacticHeartJetInput): Result<JetSystemRecord, JetFault> {
   const axis = unit(input.axis);
   const basisU = across(axis);
   const halfKpc = Math.max(input.lobes.lengthKpc, 0.25);
@@ -303,6 +305,14 @@ export function buildGalacticHeartJet(input: GalacticHeartJetInput): JetSystemRe
     Math.min(55, Math.hypot(input.ambientMagneticMicroG, cocoonFieldMicroG)),
   );
   const ageing = outburstAgeingState(input.history, lobeAgeMyr, meanFieldMicroG, input.redshiftZ, activeJetShare);
+  const headBreak = input.history
+    ? breakFrequencyFromLossGHz(meanFieldMicroG * (1 + 0.35 * frIndex * activeJetShare), ageing.headLossMicroG2Myr, input.redshiftZ)
+    : breakFrequencyGHz(meanFieldMicroG * (1 + 0.35 * frIndex), ageing.headAgeMyr, input.redshiftZ);
+  const coreBreak = input.history
+    ? breakFrequencyFromLossGHz(meanFieldMicroG, ageing.coreLossMicroG2Myr, input.redshiftZ)
+    : breakFrequencyGHz(meanFieldMicroG, ageing.coreAgeMyr, input.redshiftZ);
+  if (!headBreak.ok) return headBreak;
+  if (!coreBreak.ok) return coreBreak;
   const nuBase = breakBaseGHz(meanFieldMicroG, input.redshiftZ);
   const galSpeedKmS = len(input.galaxyVelocityKmS);
   const windDir = galSpeedKmS > 10 ? scale(unit(input.galaxyVelocityKmS), -1) : basisU;
@@ -684,18 +694,10 @@ export function buildGalacticHeartJet(input: GalacticHeartJetInput): JetSystemRe
       }));
     }
 
-    const headBreakRes = input.history
-      ? breakFrequencyFromLossGHz(meanFieldMicroG * (1 + 0.35 * frIndex * activeJetShare), ageing.headLossMicroG2Myr, input.redshiftZ)
-      : breakFrequencyGHz(meanFieldMicroG * (1 + 0.35 * frIndex), ageing.headAgeMyr, input.redshiftZ);
-    const coreBreakRes = input.history
-      ? breakFrequencyFromLossGHz(meanFieldMicroG, ageing.coreLossMicroG2Myr, input.redshiftZ)
-      : breakFrequencyGHz(meanFieldMicroG, ageing.coreAgeMyr, input.redshiftZ);
-    const headBreakGHz = headBreakRes.ok ? headBreakRes.value : 10;
-    const coreBreakGHz = coreBreakRes.ok ? coreBreakRes.value : 0.5;
     for (let k = 0; k < 6; k++) {
       const idxP = Math.min(nLobe - 1, Math.round(((k + 0.5) / 6) * (nLobe - 1)));
       const frac = idxP / (nLobe - 1);
-      const localBreak = coreBreakGHz * (1 - frac) + headBreakGHz * frac;
+      const localBreak = coreBreak.value * (1 - frac) + headBreak.value * frac;
       points.push({
         positionUnit: lobePts[idxP]!,
         radiation: 'synchrotron',
@@ -707,13 +709,6 @@ export function buildGalacticHeartJet(input: GalacticHeartJetInput): JetSystemRe
       });
     }
   }
-
-  const headBreak = input.history
-    ? breakFrequencyFromLossGHz(meanFieldMicroG * (1 + 0.35 * frIndex * activeJetShare), ageing.headLossMicroG2Myr, input.redshiftZ)
-    : breakFrequencyGHz(meanFieldMicroG * (1 + 0.35 * frIndex), ageing.headAgeMyr, input.redshiftZ);
-  const coreBreak = input.history
-    ? breakFrequencyFromLossGHz(meanFieldMicroG, ageing.coreLossMicroG2Myr, input.redshiftZ)
-    : breakFrequencyGHz(meanFieldMicroG, ageing.coreAgeMyr, input.redshiftZ);
 
   const subRadiusPc = Math.max(0.02, input.dustRadiusM > 0 ? input.dustRadiusM / parsecM : 0.4 * Math.sqrt(Math.max(input.luminosityW, 1e34) / 1e38));
   const openDeg = 52 - 22 * smoothstep01(0.005, 0.15, input.eddington);
@@ -776,7 +771,7 @@ export function buildGalacticHeartJet(input: GalacticHeartJetInput): JetSystemRe
         ? 'edge-brightened-double'
         : 'edge-dimmed-plume';
 
-  return {
+  return succeeded({
     address: input.address,
     seed: input.seed,
     moment: input.moment,
@@ -799,8 +794,8 @@ export function buildGalacticHeartJet(input: GalacticHeartJetInput): JetSystemRe
       ageMyr: ageing.coreAgeMyr,
       redshiftZ: input.redshiftZ,
       magneticMicroG: meanFieldMicroG,
-      breakHeadGHz: headBreak.ok ? headBreak.value : 0,
-      breakCoreGHz: coreBreak.ok ? coreBreak.value : 0,
+      breakHeadGHz: headBreak.value,
+      breakCoreGHz: coreBreak.value,
       ramPressurePa,
       bendRadiusKpc,
       ambientVelocityKmS: input.galaxyVelocityKmS,
@@ -812,5 +807,5 @@ export function buildGalacticHeartJet(input: GalacticHeartJetInput): JetSystemRe
         dustRing ? `Clumpy nuclear dust ring begins at ${subRadiusPc.toFixed(2)} pc with covering share ${input.torusCover.toFixed(2)}.` : 'Dusty nuclear ring is optically thin at this feeding rate.',
       ],
     },
-  };
+  });
 }

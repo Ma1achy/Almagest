@@ -38,10 +38,14 @@ export function skiesAhead(universe: UniverseAsked, jobs: Pick<Jobs, 'request' |
     }
     return succeeded(air.length ? air : undefined);
   }
+  async function airFor(request: SkyRequest, radiusPx: number) {
+    const air = await attemptAsync(() => read(request, radiusPx), (why): AnswerFault => ({ kind: 'not-loaded', face: 'clouds', why: String(why) }));
+    return air.ok ? air.value : air;
+  }
   async function laid(request: SkyRequest, radiusPx: number, signal: AbortSignal): Promise<Made> {
     const known = await jobs.kept<MadeSky>(skyJobs, 'sky', request);
     if (known) return known.result;
-    const { address, ticks } = request, key = JSON.stringify([address, ticks, revision]), air = await airs.getOrMake(key, () => read(request, radiusPx)).catch((why: unknown) => { airs.delete(key); throw why; });
+    const { address, ticks } = request, key = JSON.stringify([address, ticks, revision]), air = await airs.getOrMake(key, () => airFor(request, radiusPx));
     if (!air.ok) { airs.delete(key); return air; }
     if (!air.value) return succeeded(undefined);
     return (await jobs.request<MadeSky>(skyJobs, 'sky', { ...request, air: air.value }, 'screen', signal, () => radiusPx)).result;

@@ -3,11 +3,12 @@ import { groundRelief, type World } from '../land/ground/relief';
 import { atOnce } from '../../../../core/workers/steps';
 import { climateUnderSteps } from './globe';
 import type { Planet } from './record';
+import { keepHere } from '../../../../core/memory/kept';
 
 const climates = new WeakMap<World, WorldClimate>();
 export const heldClimate = (w: World) => climates.get(w);
 export function keepClimate(w: World, made: WorldClimate) {
-  climates.set(w, made);
+  climates.set(w, keepHere(made));
   return made;
 }
 export function* climateOverSteps(w: World, p: Planet): Generator<void, WorldClimate> {

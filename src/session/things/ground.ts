@@ -439,7 +439,7 @@ export class FlatGround {
       }, PAGE_BYTES * this.waitsSeen > PAGES_SHARE * room.wholeBytes ? 'whole' : this.arriving || this.waitingPx > ARRIVING_PX ? 'quick' : 'soft', Math.max(0, room.leftBytes / PAGE_BYTES - this.disturbed), (slot, reaches) => {
         const read = { slot, name: table.nameOf(slot), when: 0 };
         return !!was && seenFrom(read, shownTo, reaches) && seenFrom(read, was, reaches);
-      }, stoodS);
+      }, stoodS, (this.overShownM(view.eye) ?? EYES) - EYES);
     } else {
       this.blend(pages, view, blended ? texelPx : 0);
       this.bytes -= this.parents.bytes;
@@ -783,9 +783,10 @@ export class FlatGround {
 
   get raised() { return this.trueEye && this.eye.raisedM ? { radiusM: this.radiusM, altitudeM: this.altitudeM(this.trueEye) + this.eye.raisedM } : undefined; }
   // source: OURS, how far the eye of the picture stands over the ground that is drawn under it, less than nothing where it stands inside
-  get eyeOverM() {
-    const under = this.trueEye && this.drawnUnder(this.trueEye, this.onScreen);
-    return under && this.altitudeM(this.trueEye!) + this.eye.raisedM - under.heightM;
+  get eyeOverM() { return this.trueEye && this.overShownM(this.trueEye); }
+  private overShownM(eye: Vec3) {
+    const under = this.drawnUnder(eye, this.onScreen);
+    return under && this.altitudeM(eye) + this.eye.raisedM - under.heightM;
   }
 
   get whole() { return FACES.every(face => this.table.find(root(face)) >= 0); }

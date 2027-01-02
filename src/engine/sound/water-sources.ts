@@ -1,7 +1,8 @@
 import { scale, unit } from '../../core/math/vec';
 import { broken, failed, succeeded } from '../../core/result';
 import { byName } from '../../core/random/chain';
-import { waterOn, type Waters } from '../../makers/land/waters/gives';
+import { waterOn } from '../../core/physics/matter/weather/wet';
+import type { Waters } from '../../makers/land/waters/gives';
 import { SOUND_RECORDS } from '../../makers/shared/sound/records/catalogue';
 import { causesOf, type SoundRecord } from '../../makers/shared/sound/records/form';
 import type { Numbers } from '../../makers/shared/sound/making';

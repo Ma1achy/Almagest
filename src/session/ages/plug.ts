@@ -1,4 +1,5 @@
 import type { StarNote } from '../../search/distance/notes';
+import type { PastNote } from '../../universe/ages/system';
 import type { HostsNote } from '../workers/catalogue-plan';
 import type { Plug } from '../plug/contract';
 
@@ -8,10 +9,11 @@ export default {
   ticket: 'ages',
   reads: ['ages'],
   jobs: {
-    topics: ['catalogue star', 'galaxy hosts'],
+    topics: ['catalogue star', 'galaxy hosts', 'past of a system'],
     open: async () => [],
     news: async (topic, value) => {
       if (topic === 'catalogue star') { (await import('../../search/distance/notes')).rememberStar(value as StarNote); return; }
+      if (topic === 'past of a system') { (await import('../../universe/ages/system')).takePast(value as PastNote); return; }
       (await import('./hosts')).takeHosts(value as HostsNote);
     },
   },

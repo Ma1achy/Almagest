@@ -39,7 +39,7 @@ it('poses the grown animal against solid contact and reports absent ground at a 
   const motion = await motionPlug.gives.motion.open(take, { seed: 29, how: NONE });
   const opened = await motion.of(asked);
   if (!opened.ok) expect.fail(JSON.stringify(opened.error));
-  const tracked = opened.value.posed('this-horse');
+  const tracked = await opened.value.posed('this-horse');
   if (!tracked.ok) expect.fail(JSON.stringify(tracked.error));
   const { body, way, wind, environment, heightAt } = tracked.value;
   expect(wind.meanMps).toEqual([3, 0, 0]);
