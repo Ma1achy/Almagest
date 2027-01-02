@@ -44,7 +44,8 @@ const OTHER_SEED_FAILURES: readonly { readonly seed: number; readonly address: s
   { seed: 3, address: '12/-10/-30/-67/0' },
 ];
 
-// source: pre-fix SHA-256 digests of every cluster (address, kind, count, mass, light, age, radius, position, first); the exact arithmetic of e62d8564f moved no number by more than 6 in 10^8 of itself
+// source: pre-fix SHA-256 digests of every cluster (address, kind, count, mass, light, age, radius, position, first)
+// source: the exact arithmetic of e62d8564f moved no number by more than 6 in 10^8 of itself
 const SPIRAL_DIGESTS: readonly { readonly address: string; readonly sha256: string; readonly gcCount: number; readonly ycCount: number }[] = [
   { address: '10/273/448/247/0', sha256: '6a43bbf7656c340a9e25e1ee9b1222a5b55e300f18a08e6ba8ad5dbec380bfd9', gcCount: 178, ycCount: 22085 },
   { address: 'record/milky-way', sha256: '9de0f3847c48c4db97b437e5588f526458b0731a7243b96c72b330faff671357', gcCount: 94, ycCount: 35989 },

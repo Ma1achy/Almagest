@@ -125,9 +125,17 @@ export class FlatRows {
     else this.releaseAhead();
   }
 
-  take(): FlatEdits | undefined {
+  take(full = false): FlatEdits | undefined {
+    if (full) {
+      for (let i = 1; i < this.end; i += 2) this.known = Math.max(this.known, this.spans[i]!);
+      const end = Math.max(this.known, this.count * this.stride);
+      const spans = end ? Uint32Array.of(0, end) : new Uint32Array(0);
+      this.clean();
+      return { count: this.count, spans, data: this.words.slice(0, end) };
+    }
     if (!this.changed) return;
     const spans = joinedSpans(this.spans.subarray(0, this.end));
+    this.known = Math.max(this.known, spans.at(-1) ?? 0);
     let size = 0;
     for (let i = 0; i < spans.length; i += 2) size += spans[i + 1]! - spans[i]!;
     const data = new Uint32Array(size);

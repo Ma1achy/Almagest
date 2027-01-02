@@ -98,12 +98,12 @@ export class FlatScene {
     for (const c in font) this.signs.set(c, glyph(font[c]!));
   }
 
-  take(transfer: ArrayBuffer[]) {
-    const groups = this.relief.changed ? [...this.groups, this.spectra, this.soil, this.water, this.waves, this.relief] :
+  take(transfer: ArrayBuffer[], full = false) {
+    const groups = full || this.relief.changed ? this.tables :
       this.water.changed || this.waves.changed ? [...this.groups, this.spectra, this.soil, this.water, this.waves] :
       this.soil.changed ? [...this.groups, this.spectra, this.soil] : this.litStars || this.spectra.changed ? [...this.groups, this.spectra] : this.groups;
     return groups.map(rows => {
-      const edit = rows.take();
+      const edit = rows.take(full);
       if (edit) transfer.push(edit.spans.buffer, edit.data.buffer);
       return edit;
     });

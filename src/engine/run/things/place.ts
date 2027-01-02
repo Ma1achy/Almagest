@@ -283,7 +283,10 @@ export class Placer {
           g.body, g.frame, g.seed, g.radiusM, g.gravity, g.land, [...choices].map(([kind, chosen]) => [kind.id, chosen]),
         ])))].sort()
       ]);
-    const key = JSON.stringify([whole, focalPx, grounds.map(g => [g.early, g.terrain && 'seasonal' in g.terrain, g.highM, ...g.eyeM.map(x => Math.round(x / least)), ...g.view?.axes.flatMap(axis => axis.map(x => Math.round(x * TURNS))) ?? []])]);
+    const key = JSON.stringify([whole, focalPx, grounds.map(g => [
+      g.early, g.terrain && 'seasonal' in g.terrain, g.highM, g.view?.width, g.view?.height,
+      ...g.eyeM.map(x => Math.round(x / least)), ...g.view?.axes.flatMap(axis => axis.map(x => Math.round(x * TURNS))) ?? [],
+    ])]);
     if (key !== this.key || ahead !== this.ahead) {
       this.ahead = ahead;
       const want = new Map<string, Held>();

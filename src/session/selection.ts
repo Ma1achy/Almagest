@@ -12,6 +12,7 @@ import type { BareAnswer, BareRequest, ChangeMark } from '../engine/render/frame
 import type { SystemView } from '../engine/render/level/system';
 import type { BodyScene } from '../engine/simulate/worlds/scene';
 import { FlatScene } from '../engine/render/debug-picture/scene';
+import { roomForHeldRows } from '../engine/render/debug-picture/rows/places';
 import { settledNews } from '../engine/render/picture/volume-shelf';
 import { FlatStars } from '../engine/render/debug-picture/points/stars';
 import { StarSelection } from '../engine/render/star-life/level';
@@ -150,16 +151,21 @@ export class BareSelection {
 
   private stands(data: BareRequest, last: BareAnswer) {
     return !(this.underWay || last.coarse || data.picture && !last.reading.made || last.error && !this.worlds?.onlyThrew(last.error) || last.late || data.afresh || data.systemRecords || this.worlds?.news(data) || data.viewChanged ||
-      data.items || data.changeMarks !== undefined || data.wake || data.look || data.bodies !== undefined) && data.address === last.reading.eye.address && data.time === last.reading.eye.time;
+      data.items || data.changeMarks !== undefined || data.wake || data.look || data.bodies !== undefined) &&
+      data.address === last.reading.eye.address && data.time === last.reading.eye.time &&
+      !(last.rowsHeld && roomForHeldRows(last.rowsHeld, data.nowS ?? 0, data.frameMs, data.othersBytes, data.freeRowsBytes));
   }
 
   private rowsBytes?: number;
   answer(data: BareRequest & WorkPort, coarse = false, timeFault?: DarkTime) {
     connectWork(data);
     const start = profileMs(), last = this.previous;
+    const fullRows = !!last && data.rowsSeen !== undefined && data.rowsSeen !== last.reading.selectionId;
     if (last && !coarse && !timeFault && this.stands(data, last)) {
       const ms = { clock: 0, eye: 0, ask: 0, choose: 0, make: 0, place: 0, draw: 0, count: 0 };
-      return { result: { ...last, reading: { ...last.reading, allocatedRowBytes: 0, ms }, workerMs: profileMs() - start }, transfer: [] };
+      const transfer: ArrayBuffer[] = [];
+      const edits = fullRows ? this.out.take(transfer, true) : last.edits;
+      return { result: { ...last, edits, reading: { ...last.reading, allocatedRowBytes: 0, ms, isWhole: fullRows }, workerMs: profileMs() - start }, transfer };
     }
     const { reading, tree, stats, count, visited, patches, galaxies, standsFor, web, open, finish } = this.select(data, undefined, coarse, timeFault);
     const finishMs = profileMs();
@@ -180,8 +186,9 @@ export class BareSelection {
     const fresh = !!stars && stars !== this.told;
     if (stars) this.told = stars;
     reading.selectionId = ++this.selectionId;
+    reading.isWhole = fullRows;
     const takenMs = profileMs();
-    const edits = out.take(transfer), spaces = withoutRows(out.spaces, out.volumes), volumes = out.volumes.take(transfer);
+    const edits = out.take(transfer, fullRows), spaces = withoutRows(out.spaces, out.volumes), volumes = out.volumes.take(transfer);
     const solids = out.solidsOut.take();
     pieceTold(reading, 'rows taken', takenMs);
     for (const { what, ms } of reading.long ?? []) {
@@ -200,7 +207,8 @@ export class BareSelection {
       if (web.update.words) transfer.push(web.update.words.buffer);
       transfer.push(web.update.drawn.buffer);
     }
-    const result: BareAnswer & { workMs?: number } = { workMs, coarse, rowsBytes: this.rowsBytes, epoch: this.around.epoch, timeFault, reading: data.measure || data.picture || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces, edits, volumes, solids,
+    const rowsHeld = timeFault ? undefined : this.ground?.rowsHeld;
+    const result: BareAnswer & { workMs?: number } = { workMs, coarse, rowsBytes: this.rowsBytes, rowsHeld, epoch: this.around.epoch, timeFault, reading: data.measure || data.picture || data.look || data.debug.items ? reading : { ...reading, choices: [] }, spaces, edits, volumes, solids,
       stars: stats, tree, visited, structure: fresh ? stars.data.structureCtx : undefined, base, dynamic, galaxies, standsFor,
       web: web.update, webLight, patches, things: count, late: reading.late.length, coming: reading.coming, error: reading.faults.join('\n'),
       workerMs: profileMs() - start };

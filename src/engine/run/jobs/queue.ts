@@ -37,6 +37,8 @@ export interface JobPlan<R = unknown> {
   sliceMs?(data: R): number;
   // source: OURS, set for the cheap true form that a kind shows before its fine ones
   first?: true;
+  // source: OURS, set instead where a kind makes its coarse and its fine forms by one job
+  isFirst?(data: R): boolean;
   keep?: string;
   // source: OURS, work that leaves its hand ready and answers nothing else has nothing to keep
   readies?: true;

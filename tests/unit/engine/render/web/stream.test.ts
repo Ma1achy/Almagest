@@ -392,7 +392,8 @@ describe('the web flown through', () => {
         await nextTurn();
         expect(tried.filter(name => name === first)).toHaveLength(times);
         expect(deadlines.length).toBeGreaterThan(0);
-        const due = deadlines.at(-1)!;
+        // source: engine/run/jobs/setbacks.ts, one second and then two; the catalogue of the tests before has a rest of its own under way
+        const due = deadlines.filter(({ waitMs }) => Math.abs(waitMs - 1000 * times) < 50).at(-1)!;
         nowMs += due.waitMs;
         wake.mockClear();
         due.expiry.abort();

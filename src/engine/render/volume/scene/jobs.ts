@@ -217,6 +217,9 @@ async function* olderStarsSteps(req: OlderStarsAsk): AsyncGenerator<void, OlderS
 export const matterKey = (req: GalaxyMatterAsk): string =>
   `${galaxyCacheKey(req)}|matter|${req.side}`;
 
+// source: tests/unit/session/workers/first-light.test.ts, a galaxy is lit by this coarse matter before its star population is made
+export const FIRST_SIDE = 64;
+
 export const interstellarJobs = {
   id: INTERSTELLAR_JOB_ID,
   jobs: {
@@ -226,6 +229,7 @@ export const interstellarJobs = {
       // source: tests/unit/engine/render/galaxies, 512 a side with its shadows on a loaded M3
       estimateMs: 8000,
       keep: 'galaxy-matter-9',
+      isFirst: ({ side }: GalaxyMatterAsk) => side === FIRST_SIDE,
       hungMs: 20000,
       key: matterKey,
       move: ({ older }: GalaxyMatterAsk) => older?.flat().map(({ buffer }) => buffer as ArrayBuffer) ?? [],

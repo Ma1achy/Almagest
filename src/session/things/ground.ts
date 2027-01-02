@@ -10,7 +10,7 @@ import { feetTiles, finestUnder, forecastPages, Landing, landingTiles, WAIT_HIGH
 import { GroundTerms } from './terms';
 import { StageMoves } from './stages';
 import { groundWishes, inPicture, type GroundHere } from './wishes';
-import { MOST_ROOM_FRAMES, PAGES_SHARE, ROWS_A_FRAME_BYTES, RowRoom, keptPlaces } from '../../engine/render/debug-picture/rows/places';
+import { MOST_ROOM_FRAMES, PAGES_SHARE, ROWS_A_FRAME_BYTES, RowRoom, keptPlaces, type HeldRows } from '../../engine/render/debug-picture/rows/places';
 import { withGroundStar } from '../ages/ground';
 import { addressedMaker, type GroundSource } from '../../kinds/land/planet/land/page/addressed';
 import { ParentPages } from '../../kinds/land/planet/land/page/parents';
@@ -252,6 +252,8 @@ export class FlatGround {
       for (const { name, page } of pages ?? []) this.answered({ name, page, ms: 0, ahead: false });
       this.wake(pages);
     }, view ? 'screen' : soon ? 'pressed' : 'chosen');
+    // source: OURS, ground that is not chosen waits for no room, and it is chosen anew once its terms are there
+    if (!ready) this.heldForRoom = undefined;
     if (!ready && view) this.landing.follow(this.table, { radiusM: this.radiusM, land: this.land }, view, nowS);
     return ready;
   }
@@ -263,20 +265,20 @@ export class FlatGround {
     return !!stage && (stage === 'form' ? this.terms.told !== 'form' : !this.terms.told);
   }
 
-  private stood?: { readonly shown: GroundPatch[]; readonly from: string; readonly arrivals: number };
+  private stood?: { readonly shown: GroundPatch[]; readonly from: string; readonly arrivals: number; readonly most: number };
   private stateOf(blended: boolean) { return [this.rests, this.terms.solving, this.terms.told, !!this.maker.districted, this.heights.waterKm, blended, this.setbacks.retries.length].join(); }
 
   // source: OURS, from the same place over the same pages the last choice stands
   private readonly pictures = new PicturesStood();
-  private stands(view: GroundView, blended: boolean, nowS: number) {
-    const { stood } = this, shown = (this.rests || !!this.lateNow || !this.whole) && this.seenFrom === JSON.stringify(view) && stood && stood.arrivals === this.arrivals && !this.answers.length && !this.waits.size && !this.moves && stood.from === this.stateOf(blended) ? stood.shown : undefined;
+  private stands(view: GroundView, blended: boolean, nowS: number, most: number) {
+    const { stood } = this, shown = (this.rests || !!this.lateNow || !this.whole) && this.seenFrom === JSON.stringify(view) && stood && stood.most === most && stood.arrivals === this.arrivals && !this.answers.length && !this.waits.size && !this.heldForRoom && !this.moves && stood.from === this.stateOf(blended) ? stood.shown : undefined;
     if (shown) this.pictures.next(nowS);
     return shown;
   }
 
   select(view: GroundView, blended = false, nowS = 0, room = new RowRoom(), most = ROOM): GroundPatch[] {
     if (this.going.open) this.finish();
-    const stood = this.stands(view, blended, nowS);
+    const stood = this.stands(view, blended, nowS, most);
     if (stood) { this.count = this.beneath = 0; return stood; }
     this.askedS = nowS;
     this.comeIn(nowS);
@@ -303,7 +305,7 @@ export class FlatGround {
     this.comeIn(nowS);
     if (this.left) this.finish();
     if (!this.going.open) {
-      const stood = this.stands(view, true, nowS);
+      const stood = this.stands(view, true, nowS, most);
       if (stood) { this.count = this.beneath = this.spareBytes = 0; return stood; }
       if (room.leftBytes < Infinity) room.leftBytes = Math.min(MOST_ROOM_FRAMES * ROWS_A_FRAME_BYTES, room.leftBytes + this.spareBytes);
       this.spareBytes = 0;
@@ -322,6 +324,12 @@ export class FlatGround {
   private readonly going: Going<GroundPatch[]> = new Going(() => this.wake());
   private shown: GroundPatch[] = [];
   private front?: Shown & { readonly covered: ArrayLike<number>; readonly late: number; readonly whole: boolean };
+  private heldForRoom?: Readonly<HeldRows>;
+  get rowsHeld() {
+    const held = this.heldForRoom;
+    return held && this.spareBytes && held.needBytes <= MOST_ROOM_FRAMES * ROWS_A_FRAME_BYTES
+      ? { count: held.count, needBytes: Math.max(0, held.needBytes - this.spareBytes) } : held;
+  }
 
   private *steps(view: GroundView, blended: boolean, nowS: number, room: RowRoom, most: number): Generator<void, GroundPatch[]> {
     const { radiusM, table, answers, under } = this;
@@ -334,6 +342,7 @@ export class FlatGround {
     const waiting: typeof answers = [];
     // source: OURS, a page that stands and gets new ground changes about one beside it
     const forOthers = room.leftBytes === Infinity ? 0 : 2 / 3 * room.leftBytes;
+    const rowsHeld: HeldRows = { count: 0, needBytes: Infinity };
     let held = 0;
     const renewed = new Set<number>();
     for (const answer of answers.sort((a, b) => a.name.level - b.name.level || a.name.face - b.name.face || (a.name.i >> 1) - (b.name.i >> 1) || (a.name.j >> 1) - (b.name.j >> 1))) {
@@ -345,7 +354,13 @@ export class FlatGround {
         continue;
       }
       const previous = table.find(name);
-      if (previous >= 0 && this.places.has(previous) && (room.leftBytes - PAGE_BYTES < forOthers || !room.take(PAGE_BYTES))) { waiting.push(answer); held++; continue; }
+      if (previous >= 0 && this.places.has(previous) && (room.leftBytes - PAGE_BYTES < forOthers || !room.take(PAGE_BYTES))) {
+        waiting.push(answer);
+        held++;
+        rowsHeld.count++;
+        rowsHeld.needBytes = Math.min(rowsHeld.needBytes, 3 * PAGE_BYTES);
+        continue;
+      }
       const slot = table.take(name, this.picture, true);
       if (previous >= 0) renewed.add(slot);
       if (previous < 0) this.places.delete(slot);
@@ -395,7 +410,8 @@ export class FlatGround {
       }, slot => this.needsTerms(slot), this.picture, slot => !this.fields[slot]?.stage && !this.terms.changing(slot));
     }
     yield;
-    const { pages: chosen, texelPx } = room.leftBytes === Infinity || !this.agreed ? this.read(view, most) : this.around(view, most), pages = [...this.admit(chosen, view, nowS, room), ...this.leaving(chosen, room, most)];
+    const { pages: chosen, texelPx } = room.leftBytes === Infinity || !this.agreed ? this.read(view, most) : this.around(view, most);
+    const pages = [...this.admit(chosen, view, nowS, room, rowsHeld), ...this.leaving(chosen, room, most)];
     this.wanted = chosen.length;
     this.count = this.beneath = this.lateNow = this.sheets = this.asks = 0;
     this.lateNow = held + this.waitsSeen;
@@ -448,7 +464,7 @@ export class FlatGround {
       this.lower(pages, widthKm);
     }
     yield;
-    if (this.whole) yield* this.wish(!unseen ? chosen : chosen.filter(read => !drowned(read)), view, here, this.held);
+    if (this.whole) yield* this.wish(!unseen ? chosen : chosen.filter(read => !drowned(read)), view, here, this.held, most);
     else this.askRoots(view.focalPx, view);
     this.holdsUp(waiting, chosen, drowned);
     yield;
@@ -463,7 +479,7 @@ export class FlatGround {
       (slot < 0 ? lacking : shown).push({ name, slot, edges, ...slot < 0 && drowned(read) && { drowned: true as const }, distanceM: distanceKm * 1000, radiusM: reach * 1000, errorM: widthKm(level) * 1000 });
     }
     if (!this.offScreen) this.standEye(view, pages, nowS);
-    if (!this.lateNow && !this.moves && (this.waits.size || this.asks >= MOST_ASKED)) this.wake();
+    if (!this.lateNow && !this.moves && (this.waits.size && !rowsHeld.count || this.asks >= MOST_ASKED)) this.wake();
     if (same && !this.rests && this.whole && !this.lateNow && !this.moves) {
       this.rests = this.finerDue = true;
       this.wake();
@@ -471,7 +487,8 @@ export class FlatGround {
     const laid = keptPlaces(shown, ({ slot }) => this.places.get(slot));
     this.places = new Map(laid.map(({ slot }, place) => [slot, place]));
     const drawn = [...laid, ...lacking.sort((a, b) => b.errorM / b.distanceM - a.errorM / a.distanceM)];
-    this.stood = { shown: drawn, from: state, arrivals: this.arrivals };
+    this.stood = { shown: drawn, from: state, arrivals: this.arrivals, most };
+    this.heldForRoom = rowsHeld.count ? rowsHeld : undefined;
     return drawn;
   }
 
@@ -496,7 +513,7 @@ export class FlatGround {
     return out.reverse();
   }
 
-  private admit(pages: Read[], view: GroundView, nowS: number, room: RowRoom): Read[] {
+  private admit(pages: Read[], view: GroundView, nowS: number, room: RowRoom, rowsHeld: HeldRows): Read[] {
     const { waits, before } = this, held = new Set<string>(), why = this.why = noWaits();
     this.waitingPx = this.disturbed = this.waitsSeen = 0;
     this.before = { view, nowS };
@@ -524,12 +541,19 @@ export class FlatGround {
       come.push({ read, key: nameKey(read.name), needPx });
     }
     if (!come.length) { waits.clear(); return pages; }
-    const { agreed } = this, forPassing = room.leftBytes / (agreed?.moving ? 2 : 3);
+    const { agreed } = this, passingDivisor = agreed?.moving ? 2 : 3, forPassing = room.leftBytes / passingDivisor;
     // source: OURS, ground that was whole before it left tells its own on every line at once, so those beside it change in the same frame
     const beside = new Set<number>(), roomFor = (slot: number) => {
-      const whole = agreed?.whole(slot), more = whole ? agreed!.beside(slot).filter(other => places.has(other) && !beside.has(other) && table.nameOf(other).level === table.nameOf(slot).level) : [];
+      const whole = agreed?.whole(slot), neighbours = whole ? agreed!.beside(slot).filter(other => places.has(other) && table.nameOf(other).level === table.nameOf(slot).level) : [];
+      const more = neighbours.filter(other => !beside.has(other));
       // source: OURS, a page that comes back is laid anew where the lines beside it have changed, so its relief counts too, though it may still lie on the chip
-      if (room.leftBytes - PAGE_BYTES * (1 + beside.size + more.length) < (whole && !agreed!.moving ? 0 : forPassing) && places.size) return false;
+      const reservesRoom = !!places.size && !(whole && !agreed!.moving);
+      if ((places.size && room.leftBytes - PAGE_BYTES * (1 + beside.size + more.length) < (reservesRoom ? forPassing : 0)) || room.leftBytes < PAGE_BYTES) {
+        rowsHeld.count++;
+        const reservedShare = reservesRoom ? 1 / passingDivisor : 0;
+        rowsHeld.needBytes = Math.min(rowsHeld.needBytes, PAGE_BYTES * (1 + neighbours.length) / (1 - reservedShare));
+        return false;
+      }
       for (const other of more) beside.add(other);
       return room.take(PAGE_BYTES);
     };
@@ -592,8 +616,8 @@ export class FlatGround {
     return { lowestKm: lowestKm(this.table, heights, 0, [view.eye], heights.unmadeKm ?? UNMADE_KM), heightKm, highKm, relief: reliefOf };
   }
 
-  private *wish(pages: readonly Read[], view: GroundView, here: GroundHere, answered: ReadonlySet<string>): Generator<void, void> {
-    const seenFrom = [...view.eye, ...view.axes.flat(), view.focalPx, view.widthPx, view.heightPx, this.arrivals, this.rests, this.terms.solving, this.terms.told, this.maker.districted, this.expecting].join();
+  private *wish(pages: readonly Read[], view: GroundView, here: GroundHere, answered: ReadonlySet<string>, most: number): Generator<void, void> {
+    const seenFrom = [...view.eye, ...view.axes.flat(), view.focalPx, view.widthPx, view.heightPx, this.arrivals, this.rests, this.terms.solving, this.terms.told, this.maker.districted, this.expecting, most].join();
     if (seenFrom === this.contentFrom) return;
     const renew = function* (this: FlatGround, most: number, bare: boolean): Generator<void, void> {
       for (const { slot, name } of pages) if (slot >= 0 && this.asks < most && (this.fields[slot]?.stage === 'form') === bare && this.needsTerms(slot) && !answered.has(nameKey(name))) {
@@ -876,6 +900,7 @@ export class FlatGround {
   }
 
   private read(view: GroundView, most = ROOM, leastPx?: number) {
+    if (most < FACES.length) return { pages: [], texelPx: Infinity };
     // source: OURS, pages of a giant have no texels and grow out of the one above by their size, so a finer choice at rest would set them down half grown
     const { table } = this, finest = this.land.planet?.giant ? 4 : undefined;
     const ask = (texelPx: number) => choose(table, this.heights, 0, this.radiusM / 1000, [view], texelPx, Infinity, finest);
@@ -1044,6 +1069,7 @@ export class FlatGround {
     this.newToEye = true;
     this.finerDue = false;
     this.stood = undefined;
+    this.heldForRoom = undefined;
     this.places.clear();
     this.waits.clear();
     this.before = this.askedS = undefined;
@@ -1056,6 +1082,7 @@ export class FlatGround {
     this.blending.clear();
     this.shares.fill(1);
     if (!stays) this.letGo();
+    this.heldForRoom = undefined;
     this.waits.clear();
     this.before = this.askedS = undefined;
     for (const { drop } of this.pending.values()) drop?.();

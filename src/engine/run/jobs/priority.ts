@@ -29,7 +29,7 @@ export const leads = (w: Wish) => w.plan.opens !== undefined && rank(w) >= urgen
 const changesNothing = (w: Wish) => lack(w) < PERHAPS_PX;
 export const unseen = (w: Wish) => rank(w) === urgency.going && changesNothing(w);
 // source: OURS, the cheap true first form of a kind comes before every fine form of any other, so that nothing is missing while another thing grows sharper
-export const isFirstForm = (w: Wish) => !!w.plan.first && (rank(w) >= urgency.screen || rank(w) === urgency.going && !changesNothing(w));
+export const isFirstForm = (w: Wish) => (w.plan.first ?? w.plan.isFirst?.(w.data) ?? false) && (rank(w) >= urgency.screen || rank(w) === urgency.going && !changesNothing(w));
 export const isAhead = (w: Wish) => isFirstForm(w) || leads(w);
 export function order(w: Wish) {
   if (w.plan.atRest) return -2;

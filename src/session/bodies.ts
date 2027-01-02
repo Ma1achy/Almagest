@@ -311,6 +311,16 @@ export class FlatBodies {
   }
 
   get rowsBytes() { return this.room.wholeBytes; }
+  get rowsHeld() {
+    let count = 0, needBytes = Infinity;
+    for (const key of this.active) {
+      const held = this.ground(key).rowsHeld;
+      if (!held) continue;
+      count += held.count;
+      needBytes = Math.min(needBytes, held.needBytes);
+    }
+    return this.room.waiting({ count, needBytes }, this.nowS);
+  }
 
   private come(address: string, isReady: boolean): UnitInterval {
     let one = this.comes.get(address);

@@ -11,6 +11,7 @@ import { SOLVED_PLACE, charterOf, charterWithClimate, groundPage, tellMap, type 
 import type { Page } from './index';
 import type { Patch } from '../ground/patch';
 import type { PageJob } from './work';
+import { drawnWhole } from './districted';
 import { openChipSheet } from './chip';
 
 export interface Opening {
@@ -28,7 +29,6 @@ export interface PageMaker<P = Page> {
   ask(job: PageJob, done: (page: P, ms: number) => void, failed: (why: string) => void, reason?: Reason, errorPx?: () => number): (() => void) | void;
   stop(): void;
 }
-export const drawnWhole = ({ land, level }: PageJob) => !!land.made && level > 0 && !siteGridOnly(land);
 export function drawnMaker(side: number, pool?: Jobs): PageMaker<Page | Patch> {
   const patch = pageMaker(side, pool), whole = pageMaker(undefined, pool);
   return {

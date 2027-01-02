@@ -81,6 +81,7 @@ export interface FrameReading {
   hostBytes: number;
   drawn: boolean;
   allocatedRowBytes: number;
+  isWhole?: boolean;
   soil?: { batches: SoilBatch[]; other: boolean };
   made?: { packed?: boolean; level: string; address: string; ends: number[]; page?: GroundSamples; pendingGround?: boolean; bare?: number }[];
   ms: { clock: number; eye: number; ask: number; choose: number; make: number; place: number; draw: number; count: number };

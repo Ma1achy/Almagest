@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
-import type { Alias, Plugin } from 'vite';
+import type { Alias, Plugin, Rollup } from 'vite';
 import { filesOf } from '../../cli/twin/file-patterns.mjs';
 import { jobFaceClosure, keptPlugKeysFor, stripPlugSource } from './worker-plugs.ts';
 
@@ -375,6 +375,11 @@ function inputEntries(input: unknown, root: string): string[] {
   return raw.filter((value): value is string => typeof value === 'string').map(entry => toPosix(isAbsolute(entry) ? entry : resolve(root, entry)));
 }
 
+// source: MEASURED, a heap snapshot of a build of four workers (2 January 2027): Vite keeps the files that a worker sends until the page is written, and the two deprecated names that Rollup gives each are read through the options of that bundle, whose plugins hold its whole graph. Each worker that was the last to send some file stayed in memory with all its modules
+function letGo(file: Rollup.OutputAsset) {
+  Object.defineProperties(file, { name: { value: file.names[0], enumerable: true, configurable: true }, originalFileName: { value: file.originalFileNames[0] ?? null, enumerable: true, configurable: true } });
+}
+
 export function workersOnce(root: string) {
   const normalizedRoot = toPosix(resolve(root));
   const made = new Map<string, Promise<void>>();
@@ -422,6 +427,12 @@ export function workersOnce(root: string) {
             made.set(plan.key, work);
             await work;
           }
+        },
+      },
+      generateBundle: {
+        order: 'post',
+        handler(_, bundle) {
+          if (isWorker) for (const file of Object.values(bundle)) if (file.type === 'asset') letGo(file);
         },
       },
       load(id) {

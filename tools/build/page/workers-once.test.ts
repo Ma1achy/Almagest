@@ -43,6 +43,20 @@ it('holds one bundle at a time: the workers of a page before the page, each afte
   expect(after.made.filter(name => !name.startsWith('right'))).toEqual(before.made.filter(name => !name.startsWith('right')));
 });
 
+it('keeps of a finished worker its files alone, and nothing that reads back into its bundle', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'workers-files-')));
+  roots.push(root);
+  writeFileSync(join(root, 'page.ts'), start('a'));
+  writeFileSync(join(root, 'a.ts'), "import at from './note.txt?url'; self.name = at;");
+  writeFileSync(join(root, 'note.txt'), 'note '.repeat(2000));
+  const sent: object[] = [], plugin = workersOnce(root);
+  const see: Plugin = { name: 'see', enforce: 'pre', generateBundle(_, bundle) { sent.push(...Object.values(bundle).filter(file => file.type === 'asset')); } };
+  await build({ root, configFile: false, logLevel: 'silent', plugins: [plugin()], worker: { format: 'es', plugins: () => [see, plugin()] }, build: { rollupOptions: { input: join(root, 'page.ts') } } });
+  expect(sent).toHaveLength(1);
+  expect(Object.values(Object.getOwnPropertyDescriptors(sent[0]!)).filter(({ get }) => get)).toEqual([]);
+  expect(sent[0]).toMatchObject({ name: 'note.txt', type: 'asset' });
+});
+
 it('does not hang where a worker starts one that stands behind it in the line of the page', async () => {
   const files = { page: "import './left'; import './right';", left: start('a'), right: start('b') + start('shared'), a: start('shared') + start('b'), b: start('shared'), shared: 'self.name = "shared";' };
   expect((await bundled(files, true)).begun).toEqual(['a.ts', 'b.ts', 'shared.ts']);

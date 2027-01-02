@@ -1,6 +1,6 @@
 import { inSlices } from '../../../../../makers/cosmos/galaxy/slices';
 import { profileMs } from '../../../../../core/tape/profile';
-import { showsDistricts } from './districted';
+import { drawnWhole, showsDistricts } from './districted';
 import { heard } from '../../../../../core/workers/spawn';
 import { failed, succeeded } from '../../../../../core/result';
 import { atPlace } from '../../../../../engine/run/fields/addressed';
@@ -9,7 +9,7 @@ import type { PlacedPassage } from '../../../../../makers/land/terrain/landforms
 import { sayFault, type Answer, type PlaceAsked, type Take, type UniverseAsked } from '../../../../../universe/address/faces';
 import { groundPart, placeKey, placeParts, WITHIN, type TileAt } from '../../../../../universe/address/place-key';
 import type { Ground } from '../ground/gives';
-import { drawnWhole, type Opening, type PageMaker } from './maker';
+import type { Opening, PageMaker } from './maker';
 import type { PageJob } from './work';
 import { existingWork } from '../../../../../engine/run/jobs/index';
 

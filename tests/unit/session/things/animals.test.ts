@@ -28,7 +28,7 @@ it('asks the live herds and the motion face for what the picture draws, and says
   const way = { kind: 'track', originMoment: 0n, stepS: 0.5, blockSteps: 64, firstBlock: 0, phase0: 0, xM: steady, yM: steady, yawRad: steady, grazeShare: steady };
   const faces = inWordsOf({
     minds: { herds: async () => succeeded({ near: () => succeeded([{ address: tile + '>thing animal/horse/0/0', individual: 7, species: 'horse', atM: [0, 0, 0], doing: 'rest', why: 'midday' }]) }) },
-    motion: { of: () => succeeded({ body, way, environment: { gravityMps2: 9.81, seed: 3 }, wind: { waves: [] }, frame: { originM: [6e6, 0, 0], axes: [[0, 1, 0], [0, 0, 1], [1, 0, 0]] } }) },
+    motion: () => ({ of: () => succeeded({ body, way, environment: { gravityMps2: 9.81, seed: 3 }, wind: { waves: [] }, frame: { originM: [6e6, 0, 0], axes: [[0, 1, 0], [0, 0, 1], [1, 0, 0]] } }) }),
     ground: { radiusM: 6e6, at: () => succeeded({ reliefM: 12, figureRiseM: 0 }) },
     bodies: { grown: () => grown },
   });

@@ -18,7 +18,7 @@ import type { LayerChoice } from '../debug-picture/draws';
 import { FlatScene, WATER_TABLES } from '../debug-picture/scene';
 import type { Ahead } from '../debug-picture/rows/ahead.gpu';
 import { RowsAhead } from '../debug-picture/rows/ahead.gpu';
-import { FreeRows } from '../debug-picture/rows/places';
+import { FreeRows, roomForHeldRows } from '../debug-picture/rows/places';
 import { prepareRowTables, rowsNeedRoom } from '../debug-picture/rows/upload.gpu';
 import { CopyBudget } from '../memory/room';
 import { SentBytes } from '../memory/sent.gpu';
@@ -76,7 +76,7 @@ export class BareRenderer {
   readonly scene = new FlatScene();
   readonly numbers = { framesPerSecond: 0, worstMs: 0, p99Ms: 0, late: 0, coming: 0, error: '', workerMs: 0, advanceMs: 0, prepareMs: 0, chooseMs: 0, receiveMs: 0, pageMs: 0, firstMs: null as number | null,
     answeredAtMs: 0, answerMs: 0,
-    visited: 0, galaxies: 0, standsFor: 0, patches: 0, things: 0, requests: 0, replies: 0, movingFrames: 0, skipped: 0,
+    visited: 0, galaxies: 0, standsFor: 0, patches: 0, things: 0, requests: 0, replies: 0, movingFrames: 0, skipped: 0, wholeAnswers: 0,
     lightPixels: 0, lightEntries: 0, lightEntriesLost: 0, lightPointsLost: 0, raySamples: 0, maxRaySamples: 0, referenceWm2Sr: 0, lightTiles: 0, lightPasses: 0,
     lightBinDispatches: 0, lightComposeDispatches: 0, lightMaxPtSlots: 0,
     lightStride: 1, lightCoverMs: 0, lightShownMixed: 0, groundUnshaded: 0, groundUnshadedX: 0, groundUnshadedY: 0, groundUnshadedBehind: 0, lightOpenRays: 0, lightOpenSteps: 0, lightSolidRays: 0, lightSolidSteps: 0, lightStepsBehind: 0, lightBoundedRays: 0, lightLeftAtMostWm2: 0, lightExact: 0, lightSettled: 0, lightRounds: 0, lightRestarts: 0, lightRestartsByEye: 0, lightRestartsByProgram: 0, lightRestartsByMatter: 0, lightRestartsByGround: 0, lightRestartsByChoice: 0, lightRestartsByRest: 0, lightRestartsStood: 0, lightStoodMs: 0, lightStoodRayMs: 0, lightStoodFrames: 0, lightStoodFreeMs: 0, lightEyeStep: 0, waterTriangles: 0, lightWaterTriangles: 0, lightLooks: 0, lightLooksOwed: 0, lightRenewals: 0, lightRaysThrown: 0, lightThrownMs: 0, lightRaysUnsound: 0, lightRaysCut: 0, lightRaysFull: 0, lightSweepsSent: 0, lightRaysSent: 0, lightRayMs: 0, lightByWall: 0, lightFramesWaited: 0, lightBatchRays: 0, lightLongestMs: 0, lightEveryPixelMs: 0, lightEveryPixelRayMs: 0, lightSettledMs: 0, lightPageMs: 0, lightGatherMs: 0, lightPackMs: 0, lightUploadMs: 0, lightMatterUploadedBytes: 0, lightPrimitiveCount: 0,
@@ -226,7 +226,7 @@ export class BareRenderer {
 
   get seenMs() { return this.nowS * 1000; }
   get ready() { return !!this.answer && !this.failed; }
-  get waiting() { return !this.failed && (this.rowsAhead.holds || this.busy && !this.behind || !!this.queued || this.pending > this.pendingBehind || !this.answer || this.host.picture.waiting || this.host.lightWaiting || this.questions.awaiting); }
+  get waiting() { return !this.failed && (this.rowsAhead.holds || this.busy && !this.behind || !!this.queued || this.pending > this.pendingBehind || !this.answer || !!this.answer.rowsHeld || this.host.picture.waiting || this.host.lightWaiting || this.questions.awaiting); }
   get adapting() { return this.host.adapting; }
   get choosing() { return this.busy || !!this.queued || this.host.picture.making; }
   get saturated() { return this.pending >= 2; }
@@ -322,6 +322,7 @@ export class BareRenderer {
     if (!data.coarse) numbers.replies++;
     if (!this.answer) startup.firstWorkerMs = data.workerMs;
     numbers.workerMs = data.workerMs;
+    if (data.reading.isWhole) numbers.wholeAnswers++;
     numbers.error = data.error;
     this.accept(data, start, ahead);
     this.sendQueued();
@@ -331,7 +332,8 @@ export class BareRenderer {
   private countLate(includeHost = true) {
     const { answer } = this;
     const hostLate = includeHost && (this.host.picture.waiting || this.host.lightWaiting);
-    this.numbers.late = Number(this.busy && !this.behind || !!this.queued || !answer) + (answer?.late ?? 0) + Number(hostLate);
+    const workerLate = Math.max(answer?.late ?? 0, Number(!!answer?.rowsHeld));
+    this.numbers.late = Number(this.busy && !this.behind || !!this.queued || !answer) + workerLate + Number(hostLate);
   }
 
   private takeStructure(structure: NonNullable<BareAnswer['structure']>, address: string) {
@@ -400,15 +402,17 @@ export class BareRenderer {
     const { depthBar, showCauses } = visit.worldView ?? {};
     const key = [address, eye, camera.flyVel, camera.goToFlight?.endPos, camera.goToFlight?.endQuat, debug.showOctree, debug.fillCells, debug.octreeChannel, debug.showAxesAndDustBox, debug.items, debug.system, JSON.stringify(debug.overlays), litMode ? this.host.light.revision : '', debug.fields && JSON.stringify(debug.fields), debug.without?.join(), depthBar, showCauses || undefined].join('/');
     const changed = key !== this.sent || this.plan !== visit.forecast;
+    const frameMs = this.numbers.pageMs || undefined, held = this.answer?.rowsHeld;
+    const rowsFit = held && roomForHeldRows(held, this.nowS, frameMs, this.othersBytes, this.freeRows.available(this.rowsAhead.waitingBytes));
     const query = this.questions.next, look = this.look || !!query;
     if (!this.measure && !look && !changed && !systemRecords && bodies === this.bodies &&
-        edits === this.edits && time === this.time && !newMarks) {
+        edits === this.edits && time === this.time && !newMarks && !rowsFit) {
       if (!this.wake) return;
       // source: MEASURED on the ground of spring-air (31 December 2026), its water takes seven frames to the chip and a page of ground came in each of them, so that ground and water were never of one moment
       if (litMode && (this.undrawn || this.host.lightGathers || this.host.lightTableComes)) { this.gpu.onOpticsReady?.(true); return; }
     }
     this.behind = behind && this.wake !== 'now' && !changed;
-    const request: BareRequest & ForecastRequest = { address, time, nowS: this.nowS, viewChanged: changed,
+    const request: BareRequest & ForecastRequest = { address, time, nowS: this.nowS, viewChanged: changed, rowsSeen: this.answer?.reading.selectionId ?? 0,
       camera, room: TURN_ROOM, frames: { scene: frames.scene, known: frames.known }, debug, systemRecords };
     if (depthBar !== undefined) request.depthBar = depthBar;
     if (showCauses) request.cause = visit.causeChain?.();
@@ -419,7 +423,7 @@ export class BareRenderer {
     if (picture || litMode) request.picture = true;
     if (debug.fields || picture || litMode) request.seed = visit.obs?.universeSeed;
     if (this.host.picture.needs('points') || litMode) request.litStars = true;
-    if (this.numbers.pageMs) request.frameMs = this.numbers.pageMs;
+    if (frameMs !== undefined) request.frameMs = frameMs;
     if (this.othersBytes) request.othersBytes = this.othersBytes;
     request.freeRowsBytes = this.freeRows.take(this.rowsAhead.waitingBytes);
     if (litMode) { request.pictureBands = this.host.light.bands; request.volumeBytes = this.host.volumeBytes; }
@@ -490,7 +494,7 @@ export class BareRenderer {
         return telemetry;
       }
       this.othersBytes = sent.others();
-      this.freeRows.frame(this.othersBytes, sent.rowsInFrame);
+      this.freeRows.frame(this.othersBytes, sent.rowsInFrame, this.answer?.rowsHeld);
     }
     Object.assign(numbers, this.hosts.counts);
     const lightStats = this.host.lightMode ? this.host.lightStats : undefined;
@@ -512,6 +516,7 @@ export class BareRenderer {
       }
     }
     telemetry.cpuMs = telemetry.frameMs = numbers.pageMs = profileMs() - start + numbers.receiveMs + numbers.prepareMs + numbers.advanceMs;
+    if (this.answer?.rowsHeld && !this.busy && !this.failed) this.gpu.onOpticsReady?.(true);
     return telemetry;
   }
 

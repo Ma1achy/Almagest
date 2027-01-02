@@ -25,6 +25,7 @@ import type { TreePicture } from '../volume/scene/look';
 import type { Span } from '../../run/profile/span-log.dev';
 import type { WebLightUpdate } from '../picture/contract';
 import type { StructurePiece } from './structure-pieces';
+import type { RowWait } from '../debug-picture/rows/places';
 
 export interface ChangeMark {
   frame: string;
@@ -67,6 +68,7 @@ export interface BareRequest {
     measure?: boolean;
     look?: boolean;
   viewChanged: boolean;
+  rowsSeen?: number;
   nowS?: number;
   passing?: Passing;
   frameMs?: number;
@@ -112,6 +114,7 @@ export interface BareAnswer {
   spaces: FlatSpace[];
   edits: (FlatEdits | undefined)[];
   rowsBytes?: number;
+  rowsHeld?: RowWait;
   volumes?: VolumeNews;
   solids?: SolidEdit;
   stars?: CameraStarfieldStats;

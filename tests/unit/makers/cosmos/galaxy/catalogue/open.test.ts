@@ -20,7 +20,9 @@ afterEach(() => { vi.restoreAllMocks(); });
 const sky = openCatalogue({ seed: 1 });
 const digest = (data: ArrayBufferView) => createHash('sha256').update(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)).digest('hex').slice(0,16);
 
-// source: Seed 1 at clock zero with the live equilibrium gas and molecular birth records, measured by this test; the exact arithmetic of e62d8564f moved its gas and young clusters by 3 in 10^9 at most, and 973e2f882 gives each galaxy of a merger its share of the star formation, so the two have half as many young clusters.
+// source: Seed 1 at clock zero with the live equilibrium gas and molecular birth records, measured by this test
+// source: the exact arithmetic of e62d8564f moved its gas and young clusters by 3 in 10^9 at most
+// source: 973e2f882 gives each galaxy of a merger its share of the star formation, so the two have half as many young clusters.
 const baseline = {
   group: ['5a46691a7b32626f','81b01704a1cd9890','8128ba2d60e0077a','59fb62ba1bd6370a','5386997cac319761','040d6f4912706a2c'],
   // source: 1e92702e0 gave bars their lens and took the young stars from beside them, 468e28325 weighs the swept gas on the disc's own rings

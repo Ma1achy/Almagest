@@ -31,14 +31,41 @@ const MS_A_BYTE = 3 / (1 << 20), OF_LATE = 1 / 5;
 // source: OURS, rows and all others share one bound; rows keep half of the named number, so that ground still comes while others send much
 export const besideOthers = (boundBytes: number, othersBytes: number) => Math.max(ROWS_A_FRAME_BYTES / 2, boundBytes - othersBytes);
 
+const rowFactor = (frameMs = FRAME_MS) => frameMs > FRAME_MS ? DOWN : frameMs < QUICK * FRAME_MS ? UP : 1;
+const lateRoomBytes = (stoodMs = 0) => Math.min(MOST_ROWS_BYTES,
+  Math.max(ROWS_A_FRAME_BYTES, stoodMs > FRAME_MS ? OF_LATE * stoodMs / MS_A_BYTE : 0));
+
+export interface HeldRows {
+  count: number;
+  needBytes: number;
+}
+
+export interface RowWait extends Readonly<HeldRows> {
+  readonly leftBytes: number;
+  readonly wholeBytes: number;
+  readonly roomBytes: number;
+  readonly nowS: number;
+}
+
+export function roomForHeldRows(wait: RowWait, nowS: number, frameMs?: number, othersBytes?: number, freeBytes?: number) {
+  const pictureMs = frameMs === undefined ? undefined : 1000 * Math.max(0, nowS - wait.nowS);
+  const room = new RowRoom(wait.leftBytes, wait.wholeBytes, wait.roomBytes);
+  return room.next(frameMs, othersBytes, freeBytes, pictureMs).leftBytes >= wait.needBytes;
+}
+
 // source: OURS, 9 MB: all rows of an answer are copied to their places in the frame that shows it, and stars, light and names wait behind them, so an answer stays this small until the chip has been timed with more
 export const MOST_ROOM_FRAMES = 3;
 // source: OURS, what the frames that went by since the last question could have sent and did not, less what still waits beside the tables, so that no more is chosen than goes to the chip meanwhile
 export class FreeRows {
   private bytes = 0;
-  frame(othersBytes: number, rowsBytes: number) { this.bytes = Math.min(MOST_ROOM_FRAMES * ROWS_A_FRAME_BYTES, this.bytes + Math.max(0, ROWS_A_FRAME_BYTES - othersBytes - rowsBytes)); }
+  frame(othersBytes: number, rowsBytes: number, waiting?: RowWait) {
+    const owedBytes = Math.max(0, -(waiting?.leftBytes ?? 0)) / PAGES_SHARE;
+    const limitBytes = MOST_ROOM_FRAMES * ROWS_A_FRAME_BYTES + owedBytes;
+    this.bytes = Math.min(limitBytes, this.bytes + Math.max(0, ROWS_A_FRAME_BYTES - othersBytes - rowsBytes));
+  }
+  available(waitingBytes: number) { return Math.max(0, this.bytes - waitingBytes); }
   take(waitingBytes: number) {
-    const free = Math.max(0, this.bytes - waitingBytes);
+    const free = this.available(waitingBytes);
     this.bytes = 0;
     return free;
   }
@@ -49,13 +76,17 @@ export class RowRoom {
   // source: MEASURED, Mars on the chip (1 January 2027), pictures that stood 1.2 to 2 s let in 1.6 pages each, for the page's own 25 to 41 ms were taken for the whole of them; what a picture can send goes by how long it stands
   next(frameMs?: number, othersBytes = 0, freeBytes = 0, pictureMs = frameMs) {
     const used = this.roomBytes - this.leftBytes > this.wholeBytes / 3;
-    const factor = frameMs === undefined ? 1 : frameMs > FRAME_MS ? DOWN : used && frameMs < QUICK * FRAME_MS ? UP : 1, stoodMs = Math.max(frameMs ?? 0, pictureMs ?? 0), late = stoodMs > FRAME_MS ? OF_LATE * stoodMs / MS_A_BYTE : 0;
-    const whole = Math.min(MOST_ROWS_BYTES, Math.max(ROWS_A_FRAME_BYTES, late, factor * this.wholeBytes));
+    const timing = rowFactor(frameMs), factor = timing === UP && !used ? 1 : timing;
+    const stoodMs = Math.max(frameMs ?? 0, pictureMs ?? 0);
+    const whole = Math.min(MOST_ROWS_BYTES, Math.max(lateRoomBytes(stoodMs), factor * this.wholeBytes));
     const room = PAGES_SHARE * Math.max(besideOthers(whole, othersBytes), freeBytes) + Math.min(0, this.leftBytes);
     return new RowRoom(room, whole, room);
   }
   // source: OURS, what has to come in this frame is owed by the next ones
   owe(bytes: number) { this.leftBytes -= bytes; }
+  waiting(held: HeldRows, nowS: number): RowWait | undefined {
+    if (held.count) return { ...held, nowS, leftBytes: this.leftBytes, wholeBytes: this.wholeBytes, roomBytes: this.roomBytes };
+  }
   take(bytes: number) {
     if (this.leftBytes < bytes) return false;
     this.leftBytes -= bytes;
